@@ -77,6 +77,8 @@ node daily.js --only scrape,oneprice  just these steps (scrape = bidding, histor
 node daily.js --skip history          everything except these
 node daily.js --day tuesday           the bidding scrape picks Tuesday on the USS site and unticks that day's skipped venues; also today / tomorrow
 ```
+The sheet reading (`enrich.js`) reads 6 cars at the same time (`--parallel 1` to `12`, or `ENRICH_PARALLEL` in `.env`). The cost per car is the same; the first car is read alone so the instructions are cached once. If it keeps saying Claude is busy, use a lower number.
+
 Steps: `scrape` → `oneprice` → `photos` → `history` → `enrich` → `features` → `link` → `snapshot` → `alerts` → `kpi` → `housekeeping`.
 
 ## ASNET

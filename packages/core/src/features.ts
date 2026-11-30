@@ -8,9 +8,11 @@
 
 export type FeatureSource = 'factory' | 'dealer_option' | 'aftermarket' | 'unknown'
 export interface Feature { key: string; label: string; group: string; source: FeatureSource; evidence?: string }
-interface Def { key: string; label: string; group: string; re: RegExp }
+interface Def { key: string; label: string; group: string; re: RegExp; common?: boolean }
 
 const D = (key: string, label: string, group: string, re: RegExp): Def => ({ key, label, group, re })
+// common equipment a seller writes, often several in one phrase. `common`: a name alone never makes Claude's own tag be thrown away (see normalizeFeatures)
+const C = (key: string, label: string, group: string, re: RegExp): Def => ({ key, label, group, re, common: true })
 export const CATALOG: Def[] = [
   D('jbl', 'JBL audio', 'Audio', /\bJBL\b|ジェービーエル/i),
   D('mark_levinson', 'Mark Levinson', 'Audio', /MARK\s*LEVINSON|マークレビンソン/i),
@@ -49,6 +51,25 @@ export const CATALOG: Def[] = [
   D('sport_exhaust', 'Sports exhaust', 'Exhaust', /AKRAPOVI[CČ]|アクラポ|FUJITSUBO|フジツボ|(SPORTS?|AFTERMARKET)\s*(EXHAUST|MUFFLER)|(社外|スポーツ)\s*(マフラー(?!カッター)|エキゾースト)|(HKS|BLITZ|TRD|MUGEN|無限|NISMO|ニスモ|SPOON|スプーン|MODELLISTA|モデリスタ)[^、,・\/\n]{0,15}(マフラー(?!カッター)|エキゾースト|EXHAUST|MUFFLER)/i),
   D('large_display', 'Large display / navi', 'Infotainment', /(?<![\d.])(9|1[0-4])(\.\d)?\s*(INCH|")\s*(DISPLAY|NAVI|MONITOR)|(?<![\d.])(9|1[0-4])(\.\d)?インチ(?!\s*(AW|アルミ|ホイール))/i),
   D('android_carplay', 'CarPlay / Android Auto', 'Infotainment', /CARPLAY|ANDROID\s*AUTO/i),
+  C('display_audio', 'Display audio', 'Infotainment', /DISPLAY\s*AUDIO|ディスプレイオーディオ/i),
+  C('digital_mirror', 'Digital rear-view mirror', 'Safety', /DIGITAL\s*(INNER|ROOM|REAR[\s-]*VIEW)?\s*MIRROR|デジタル(インナー|ルーム)ミラー/i),
+  C('blind_spot', 'Blind spot monitor', 'Safety', /BLIND[\s-]*SPOT|(?<![A-Z])BSM(?![A-Z])|ブラインドスポット/i),
+  C('back_camera', 'Back camera', 'Safety', /(BACK|REVERSE|REAR[\s-]*VIEW)[\s-]*(UP[\s-]*)?CAMERA|バックカメラ|リ[アヤ]カメラ/i),
+  C('front_camera', 'Front camera', 'Safety', /FRONT\s*CAMERA|フロントカメラ/i),
+  C('side_camera', 'Side camera', 'Safety', /SIDE\s*CAMERA|サイドカメラ/i),
+  C('drive_recorder', 'Drive recorder', 'Safety', /DRIVE\s*RECORDER|DASH[\s-]*CAM|ドラレコ|ドライブレコーダー/i),
+  C('pre_collision', 'Pre-collision braking', 'Safety', /PRE[\s-]*COLLISION|衝突(被害)?軽減|プリクラッシュ/i),
+  C('lane_assist', 'Lane keeping assist', 'Safety', /LANE\s*(KEEP|DEPARTURE|TRAC|ASSIST)|レーン(キープ|アシスト|トレーシング)|車線(逸脱|維持)/i),
+  C('toyota_teammate', 'Toyota Teammate', 'Safety', /TEAM\s*MATE|チームメイト/i),
+  C('advanced_park', 'Advanced Drive / Park', 'Safety', /ADVANCED\s*(DRIVE|PARK)|アドバンスト?ド?(ドライブ|パーク)/i),
+  C('power_seats', 'Power seats', 'Interior', /POWER\s*SEATS?(?!\s*HEAT)|パワーシート/i),
+  C('ottoman', 'Ottoman seats', 'Interior', /OTTOMAN|オットマン/i),
+  C('steering_heater', 'Heated steering wheel', 'Interior', /HEATED\s*STEERING|STEERING\s*(WHEEL\s*)?HEATER|(ステアリング|ハンドル)ヒーター/i),
+  C('universal_step', 'Universal step', 'Convenience', /UNIVERSAL\s*STEP|ユニバーサルステップ/i),
+  C('smart_key', 'Smart key', 'Convenience', /SMART\s*KEY|スマートキー|インテリジェントキー/i),
+  C('wireless_charger', 'Wireless phone charger', 'Convenience', /WIRELESS\s*(PHONE\s*)?CHARG|置くだけ充電|置型充電|ワイヤレス(充電|チャージ)/i),
+  C('etc', 'ETC toll reader', 'Convenience', /(?<![A-Za-z])ETC(?![A-Za-z.])/),
+  C('led_headlights', 'LED headlights', 'Exterior', /LED\s*HEAD\s*(LIGHT|LAMP)|LEDヘッド(ライト|ランプ)/i),
 ]
 
 export const FEATURE_SCHEMA = {
@@ -104,9 +125,27 @@ export function normalizeFeatures(list: { name: string; source?: FeatureSource; 
     const ev = String(f.evidence || '').normalize('NFKC').trim(), source: FeatureSource = 'unknown'      // origin is not recorded
     const name = plainText(f.name || '')
     const hits = CATALOG.filter((d) => d.re.test(ev))
-    if (!hits.length && (!ev || CATALOG.some((d) => d.re.test(String(f.name || '').normalize('NFKC'))))) continue      // no proof, or it names a known feature the printed words do not show (a JBL guess)
+    if (!hits.length && (!ev || CATALOG.some((d) => !d.common && d.re.test(String(f.name || '').normalize('NFKC'))))) continue      // no proof, or it names a known feature the printed words do not show (a JBL guess)
     if (hits.length) hits.forEach((h) => { if (!out.has(h.key)) out.set(h.key, { key: h.key, label: h.label, group: h.group, source, evidence: f.evidence }) })
     else if (name && slug(name) && namesSamePart(name, ev)) { const k = 'x:' + slug(name); if (!out.has(k)) out.set(k, { key: k, label: name, group: 'Other', source, evidence: f.evidence }) }
+  }
+  return [...out.values()]
+}
+
+// a written part that says something is missing, broken or damaged names no feature
+const NOT_FITTED = /欠品|欠損|なし|無し|ナシ|不良|故障|不可|不灯|キズ|傷|汚れ|ヨゴレ|割れ|ワレ|劣化|取外|取り外|後日|別送/
+
+/** The features named in the lines the sheet reading copied word for word (selling points, notes, grade box). The code finds them itself,
+ *  so one that the reading forgot to list, or wrote together with others in one phrase, is not lost. The evidence is the written part. */
+export function writtenFeatures(lines: (string | null | undefined)[] | null | undefined): Feature[] {
+  const out = new Map<string, Feature>()
+  // a sheet may break a word over two printed lines: each line is read, then each pair of neighbours put together
+  const all = (lines || []).map((l) => String(l || ''))
+  for (const line of [...all, ...all.slice(1).map((next, i) => all[i] + next)]) {
+    for (const part of String(line || '').normalize('NFKC').split(/[☆★◆◇●■□!。、,\n|]+/)) {
+      if (!part.trim() || NOT_FITTED.test(part)) continue
+      for (const d of CATALOG) if (!out.has(d.key) && d.re.test(part)) out.set(d.key, { key: d.key, label: d.label, group: d.group, source: 'unknown', evidence: part.trim().slice(0, 100) })
+    }
   }
   return [...out.values()]
 }

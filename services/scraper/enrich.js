@@ -17,6 +17,7 @@
  *   node enrich.js --force         redo cars that were already done (the first ones by deadline: add --limit or --model)
  *   node enrich.js --force --model "GT-R"   redo only the cars whose model name contains this text
  *   node enrich.js --source asnet --limit 3   only One price cars from this source (asnet or uss)
+ *   node enrich.js --parallel 3    how many cars are read at the same time (default 6, 1 to 12; the cost per car is the same)
  *   node enrich.js --dry           show what it would do, change nothing, no AI call
  *
  * Needs ANTHROPIC_API_KEY in scraper/.env. Without it the run stops before touching anything.
@@ -29,12 +30,14 @@ const { enrichLot } = require('./lib/enrich')
 const { loadRef } = require('./lib/ref')
 const { saveDecision, saveFeatures } = require('./lib/lotdecision')
 const { refreshBatchCopies } = require('./lib/batchcopy')
+const { runPool, patiently } = require('./lib/parallel')
 
 const arg = (n) => { const i = process.argv.indexOf(n); return i > -1 ? process.argv[i + 1] : null }
 const FEATURES = process.argv.includes('--features')       // re-read only the cars whose features were never read from the sheet picture
 const FORCE = process.argv.includes('--force') || FEATURES
 const DRY = process.argv.includes('--dry')
 const LIMIT = parseInt(arg('--limit') || '100', 10)
+const PARALLEL = Math.min(12, Math.max(1, parseInt(arg('--parallel') || process.env.ENRICH_PARALLEL || '6', 10) || 6))      // cars read at the same time
 const MODEL = arg('--model')
 const SOURCE = (arg('--source') || '').toLowerCase()                          // '' = both; asnet / uss = One price cars of that source only
 if (process.argv.includes('--source') && !['asnet', 'uss'].includes(SOURCE)) { console.log('--source needs asnet or uss'); process.exit(1) }
@@ -163,21 +166,35 @@ async function enrichOnePrice(o, ref) {
 async function pass(label, rows, ref, work, table) {
   console.log(`\n${rows.length} ${label} to do${DRY ? ' (dry run)' : ''}`)
   if (DRY) { rows.slice(0, 20).forEach((l) => console.log(' -', l.brand, l.model, l.lot_no || l.ex_key, l.sheet_url ? '' : '(no sheet)')); if (rows.length > 20) console.log(`   ... and ${rows.length - 20} more`); return }
-  for (const lot of rows) {
-    if (stop) break
+  let finished = 0
+  const started = Date.now()
+  // handles one car and never throws. { alone: true }: no Claude reading yet, so the next car must still wait
+  const one = async (lot) => {
     try {
-      const r = await work(lot, ref)
-      if (r.copied) { console.log(`${lot.brand} ${lot.model} ${lot.ex_key}: copied from the bidding record`); continue }
+      // an error here comes from before anything is saved (the sheet is read first), so the same car can be tried again
+      const r = await patiently(() => work(lot, ref), { stopped: () => stop })
+      const at = `[${++finished}/${rows.length}]`
+      if (r.copied) { console.log(`${at} ${lot.brand} ${lot.model} ${lot.ex_key}: copied from the bidding record`); return { alone: true } }
       stats.done++
       if (r.patch?.needs_review) stats.flagged++
-      console.log(`${lot.brand} ${lot.model} ${lot.lot_no || lot.ex_key}: ${r.cost ? 'duty RM ' + r.cost.duty_myr : 'no duty'} (${r.decided ? r.decided.decision.status : r.docketSource || 'no docket'}) [${(r.features || []).length} features]${r.patch?.needs_review ? ' ⚠ CHECK SHEET: ' + r.patch.review_note : ''}${r.notes.length ? ' · ' + r.notes[0] : ''}`)
+      console.log(`${at} ${lot.brand} ${lot.model} ${lot.lot_no || lot.ex_key}: ${r.cost ? 'duty RM ' + r.cost.duty_myr : 'no duty'} (${r.decided ? r.decided.decision.status : r.docketSource || 'no docket'}) [${(r.features || []).length} features]${r.patch?.needs_review ? ' ⚠ CHECK SHEET: ' + r.patch.review_note : ''}${r.notes.length ? ' · ' + r.notes[0] : ''}`)
+      return {}
     } catch (e) {
+      // nothing else can be read either: start nothing more (the cars stay unread and are read by the next run)
+      if (/token cap|not set up|credit balance is too low/i.test(e.message)) {
+        if (!stop) console.log('STOPPED: Claude cannot be used now. ' + (/credit/i.test(e.message) ? 'The API credit is used up: add credit under Plans & Billing in the Claude Console, then run again.' : e.message))
+        stop = true
+        process.exitCode = 1
+        return {}
+      }
       stats.failed++
-      console.log(`${lot.brand} ${lot.model} ${lot.lot_no || lot.ex_key}: FAILED ${e.message}`)
-      if (/token cap|not set up/.test(e.message)) { stop = true; break }
+      console.log(`[${++finished}/${rows.length}] ${lot.brand} ${lot.model} ${lot.lot_no || lot.ex_key}: FAILED ${e.message}`)
       await supabase.from(table).update({ enrich_note: ('AI: ' + e.message).slice(0, 300) }).eq('id', lot.id)
+      return {}
     }
   }
+  await runPool(rows, one, { parallel: PARALLEL, stopped: () => stop })
+  if (finished) console.log(`  ${finished} car(s) in ${((Date.now() - started) / 60000).toFixed(1)} minutes (${((Date.now() - started) / 1000 / finished).toFixed(1)} s a car, ${PARALLEL} at a time)`)
 }
 
 async function main() {

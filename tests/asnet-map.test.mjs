@@ -315,5 +315,55 @@ for (const [name, words, key] of [['Rear entertainment system', 'リアエンタ
 }
 ok(!F.normalizeFeatures([{ name: 'Ventilated seats', evidence: 'エアコン' }]).length && !F.normalizeFeatures([{ name: 'JBL audio', evidence: 'ナビ' }]).length, 'words that do not name the feature still do not prove it')
 
+// ── several features written in one phrase, and features the reading forgot to list ──
+const keys7 = F.writtenFeatures(['MOP（デジタルインナーミラー・サンルーフ・ヘッドアップディスプレイ）☆全方位カメラ☆14インチコネクトナビ/TV', '☆両側パワースライド☆セーフティセンス☆ブラインドスポットモニター☆合皮シート/ヒーター/ベンチレーション/パワーシート☆']).map((f) => f.key)
+ok(['digital_mirror', 'sunroof', 'head_up_display', 'surround_camera', 'large_display', 'power_sliding_doors', 'safety_package', 'blind_spot', 'ventilated_seats', 'power_seats'].every((k) => keys7.includes(k)), 'every feature of a real packed line is found (car 7871a0ff)')
+ok(F.writtenFeatures(['左右独立ムーンルーフ・BSM']).some((f) => f.key === 'blind_spot') && F.writtenFeatures(['全周囲カメラ/フロントカメラ/サイドカメラ/スマートキー/キーレスエントリー']).map((f) => f.key).sort().join() === 'front_camera,side_camera,smart_key,surround_camera', 'two or more in one phrase')
+ok(F.writtenFeatures(['ドラレコ欠品', 'ETC不良', 'スマートキー後日送り', '左Rアルミホイール傷', 'デジタルインナーミラー割れ']).length === 0, 'missing, broken, damaged or sent-later things are not features')
+ok(!F.writtenFeatures(['Navigation etc.', '現状車']).some((f) => f.key === 'etc') && F.writtenFeatures(['ビルトインETC2.0']).some((f) => f.key === 'etc'), 'the toll reader ETC is not the word "etc."')
+ok(F.writtenFeatures(['電動リアゲート/全周囲カメラ/フロントカ', 'メラ/サイドカメラ']).some((f) => f.key === 'front_camera'), 'a word broken over two printed lines is found')
+ok(F.writtenFeatures(['ﾌﾞﾗｲﾝﾄﾞｽﾎﾟｯﾄﾓﾆﾀｰ']).some((f) => f.key === 'blind_spot'), 'half-width katakana counts')
+ok(F.normalizeFeatures([{ name: 'Back camera', evidence: 'リヤビューモニター' }]).some((f) => f.key === 'x:back_camera') && !F.normalizeFeatures([{ name: 'JBL audio', evidence: 'プレミアムサウンド' }]).length, 'common equipment in an unknown spelling is kept as its own tag; a brand still needs its printed name')
+ok(F.applyPageEquipment(F.writtenFeatures(['サンルーフ・本革シート・BSM']), 'AAC AW').map((f) => f.key).join() === 'blind_spot', 'sunroof and leather found in the lines still follow the listing equipment')
+
+// ── several cars read at the same time ──
+const P = require('../services/scraper/lib/parallel.js')
+const nap = (ms) => new Promise((done) => setTimeout(done, ms))
+async function pool(items, parallel, { copies = 0, stopAfter = 0 } = {}) {
+  let running = 0, stop = false
+  const log = { most: 0, started: [], done: [], aloneAtFirst: true, firstReadDone: false }
+  await P.runPool(items, async (i) => {
+    running++; log.started.push(i); log.most = Math.max(log.most, running)
+    if (!log.firstReadDone && running > 1) log.aloneAtFirst = false
+    await nap(3)
+    running--; log.done.push(i)
+    if (stopAfter && log.done.length >= stopAfter) stop = true
+    if (i < copies) return { alone: true }
+    log.firstReadDone = true
+    return {}
+  }, { parallel, stopped: () => stop })
+  return log
+}
+const thirty = Array.from({ length: 30 }, (_, i) => i)
+let pl = await pool(thirty, 6)
+ok(pl.most === 6 && pl.done.length === 30 && new Set(pl.started).size === 30, 'six at a time, every car once')
+ok(pl.aloneAtFirst, 'the first reading is made alone, so the instructions are cached once')
+pl = await pool(thirty, 6, { copies: 4 })
+ok(pl.aloneAtFirst && pl.done.length === 30, 'copied cars (no Claude call) do not count as the first reading')
+pl = await pool(thirty, 1)
+ok(pl.most === 1 && pl.done.join() === thirty.join(), '--parallel 1 reads one after another, in order')
+pl = await pool(thirty, 6, { stopAfter: 8 })
+ok(pl.started.length <= 8 + 6 && pl.started.length >= 8, 'after a stop nothing new is started')
+ok((await pool([], 6)).done.length === 0 && (await pool([1], 6)).done.length === 1, 'no cars, or one car')
+let calls = 0
+const busy = Object.assign(new Error('429 {"type":"error","error":{"type":"rate_limit_error"}}'), { status: 429 })
+ok((await P.patiently(async () => { if (++calls < 3) throw busy; return 'read' }, { wait: 1, log: () => {} })) === 'read' && calls === 3, 'a "too many requests" answer is waited out')
+calls = 0
+await P.patiently(async () => { calls++; throw new Error('400 credit balance is too low') }, { wait: 1, log: () => {} }).catch(() => {})
+ok(calls === 1, 'other errors are not tried again')
+calls = 0
+await P.patiently(async () => { calls++; throw busy }, { wait: 1, log: () => {} }).catch(() => {})
+ok(calls === 4, 'it gives up after four tries')
+
 console.log(fails ? `\n${fails} FAILED` : '\nALL PASSED')
 process.exit(fails ? 1 : 0)
