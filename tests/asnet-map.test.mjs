@@ -309,5 +309,11 @@ ok(opened.join() === 'A,C' && rowsHere[0].equipment === 'AW A' && rowsHere[1].eq
 const withEq = await (async () => { const { db, log } = fakeDb({ slot: ours }); await saveCar({ db, car: { ...full, equipment: 'AAC AW' }, write: true, isGone: async () => false, removePhotos: async () => {}, cleanup: async () => null, fetchPhotos: async () => ({ photos: ['n'], sheet: null, keys: [], error: null }) }); return log })()
 ok(withEq.updates[0].equipment === 'AAC AW' && !('equipment' in (await run({ slot: ours })).log.updates[0]), 'a saved car gets the equipment when it was read, and keeps what it has otherwise')
 
+// ── printed words the code used to throw away although they name the feature (real sheets, 30 Nov 2026) ──
+for (const [name, words, key] of [['Rear entertainment system', 'リアエンターテイメントシステム', 'rear_entertainment'], ['Rear entertainment', 'Rエンター', 'rear_entertainment'], ['Ventilated seats', 'エアシート', 'ventilated_seats'], ['Heated seats', 'シート/ヒーター', 'heated_seats'], ['360 camera', '全周囲カメラ', 'surround_camera'], ['Power tailgate', '電動リアゲート', 'power_tailgate']]) {
+  ok(F.normalizeFeatures([{ name, evidence: words }]).some((f) => f.key === key), `${words} is kept as ${key}`)
+}
+ok(!F.normalizeFeatures([{ name: 'Ventilated seats', evidence: 'エアコン' }]).length && !F.normalizeFeatures([{ name: 'JBL audio', evidence: 'ナビ' }]).length, 'words that do not name the feature still do not prove it')
+
 console.log(fails ? `\n${fails} FAILED` : '\nALL PASSED')
 process.exit(fails ? 1 : 0)

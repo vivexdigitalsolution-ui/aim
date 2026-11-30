@@ -142,7 +142,9 @@ async function enrichLot({ lot, ref, ask, imageBlock, today = new Date(), forceD
   content.push({ type: 'text', text: lotText(lot) })
   // v2: the sheet read also lists the car's features (core FEATURE_SCHEMA), so every feature is searchable
   const schema = D.FEATURE_SCHEMA ? { ...READ_SCHEMA, required: [...READ_SCHEMA.required, 'features'], properties: { ...READ_SCHEMA.properties, features: D.FEATURE_SCHEMA.properties.features } } : READ_SCHEMA
-  const read = (await ask({ system: READ_SYSTEM, content, schema, maxTokens: 2500 })).data
+  // effort high: at low effort whole lists of written extras were skipped and a month misread (5 problem cars, 30 Nov 2026). The thinking counts
+  // toward maxTokens, so the limit is wide. Only this read: the docket choice stays at the default effort.
+  const read = (await ask({ system: READ_SYSTEM, content, schema, effort: 'high', maxTokens: 12000 })).data
   dropGuesses(read)
   if (!lot.sheet_url) notes.push('no auction sheet picture')
   ;(read.doubts || []).forEach((d) => notes.push(d))
