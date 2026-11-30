@@ -19,11 +19,12 @@ async function unitsFound(page) {
  * @param {{extractRows:Function, getPagingInfo:Function, goToNextPage:Function}} o.site
  * @param {number} o.maxPages
  * @param {(msg:string) => void} [o.log]
+ * @param {(page:object, rows:object[]) => Promise<void>} [o.onPage]   called while these rows are on the page that is showing
  * @param {() => void} [o.onTurn]            called just before the next page is asked for
  * @param {(page:number) => Promise<void>} [o.onStuck]   called when that page does not show
  * @returns {Promise<{rows:object[], complete:boolean, why:string|null, units:number|null}>}
  */
-async function readAllPages({ page, site, maxPages, log = () => {}, onTurn, onStuck }) {
+async function readAllPages({ page, site, maxPages, log = () => {}, onPage, onTurn, onStuck }) {
   const rows = [], totals = new Set()
   let offset = 0, why = null
   for (let p = 1; ; p++) {
@@ -34,6 +35,7 @@ async function readAllPages({ page, site, maxPages, log = () => {}, onTurn, onSt
     offset += here.length
     rows.push(...here)
     log(`[page ${current}/${total}] ${here.length} rows${units != null ? ` (${units} units found)` : ''}`)
+    await onPage?.(page, here)
     if (current >= total) break
     if (p >= maxPages) { why = `stopped at the page limit (${maxPages})`; break }
     const first = here[0]?.lot_no

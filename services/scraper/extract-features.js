@@ -53,6 +53,7 @@ async function main() {
           const r = await claude.ask({ system: C.FEATURE_SYSTEM, content: `Car: ${lot.brand} ${lot.model} ${lot.grade || ''}\n\n${text.slice(0, 2500)}`, schema: C.FEATURE_SCHEMA, maxTokens: 1500 })
           features = C.normalizeFeatures(r.data.features || [])
         } else features = C.textFeatures(text).map((k) => ({ key: k, label: C.featureLabel(k), group: C.CATALOG.find((c) => c.key === k)?.group || 'Other', source: 'unknown', evidence: 'text match' }))
+        features = C.applyPageEquipment(features, lot.equipment)      // sunroof and leather as the listing's equipment says
         if (features.length) withAny++
         features.forEach((f) => tally.set(f.label, (tally.get(f.label) || 0) + 1))
         if (!DRY) { const e = await saveFeatures(supabase, lot.id, features); if (e) { failed++; console.log(`   ${lot.lot_no}: not saved: ${e}`) } }

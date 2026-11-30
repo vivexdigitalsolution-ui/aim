@@ -64,6 +64,7 @@ async function saveCar({ db, car, write, fetchPhotos, isGone, removePhotos, clea
   if (old && !replace) {
     const patch = {
       venue: car.venue, price_jpy: car.price_jpy, price_masked: false, maker_code: car.maker_code, car_code: car.car_code, last_seen_at: now,
+      ...(car.equipment != null ? { equipment: car.equipment } : {}),
       ...(fresh && !fresh.error ? { photos: fresh.photos, ...(fresh.sheet ? { sheet_url: fresh.sheet } : {}) } : {}),
     }
     const { data, error } = await db.from('one_price_lots').update(patch).eq('id', old.id).eq('source', 'asnet').eq('ex_key', car.ex_key).select('id')

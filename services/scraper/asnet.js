@@ -33,6 +33,7 @@ const { codeMatches } = require('./lib/filters')
 const { saveCar, removeGone } = require('./lib/asnet/save')
 const { findPhotos, withoutRepeats, inGroups } = require('./lib/asnet/photos')
 const storage = require('./lib/asnet/storage')
+const { detailReader } = require('./lib/asnet/detail')
 
 const has = (n) => process.argv.includes(n)
 const arg = (n) => { const i = process.argv.indexOf(n); return i > -1 ? process.argv[i + 1] : null }
@@ -255,6 +256,42 @@ async function search(page, target) {
   }
 }
 
+const DRY_DETAILS = 10      // a dry run opens this many car pages, to show their equipment
+
+/** Which cars need their own page opened: those of this search that are to be saved and have no equipment saved yet. */
+async function equipmentReader(target) {
+  const supabase = require('./lib/db')
+  const saved = new Map()      // key -> has equipment
+  if (target.car_code) {
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await supabase.from('one_price_lots').select('ex_key,equipment').eq('source', 'asnet').eq('maker_code', target.maker_code).eq('car_code', target.car_code).order('id').range(from, from + 999)
+      if (error) throw new Error('saved cars: ' + error.message)
+      // (a line saved with codes like &#x27; in it is read again)
+      for (const c of data) saved.set(c.ex_key, c.equipment !== null && !/&#?w+;/.test(c.equipment))
+      if (data.length < 1000) break
+    }
+  }
+  const taken = new Set()      // cars of this search that will be processed (--max-cars) or have been shown (dry run)
+  return detailReader({
+    want: (row) => {
+      const car = rowToCar(row)
+      if (!car || !isAsOne(row.auction_method) || !codeMatches(target, car.model_code) || !wantedScore(target, car.auction_grade) || taken.has(car.ex_key)) return false
+      const limit = WRITE ? MAX_CARS : DRY_DETAILS
+      if (limit && taken.size >= limit) return false
+      taken.add(car.ex_key)
+      return !WRITE || !saved.get(car.ex_key)
+    },
+    onDetail: async (row) => {
+      const car = rowToCar(row)
+      if (!WRITE) return console.log(`    equipment of ${row.lot_no} (${car.grade || ''}): ${row.equipment || '(none listed)'}`)
+      // a car saved earlier gets it at once, so a run that stops keeps what it read (its photos are not fetched again)
+      if (!saved.has(car.ex_key)) return
+      const { error } = await supabase.from('one_price_lots').update({ equipment: row.equipment }).eq('source', 'asnet').eq('ex_key', car.ex_key)
+      if (error) console.log('    equipment not saved: ' + error.message)
+    },
+  })
+}
+
 async function scrapeTarget(page, target, counters) {
   console.log(`\n=== ${target.label} ===`)
   try { await search(page, target) }
@@ -265,10 +302,13 @@ async function scrapeTarget(page, target, counters) {
     if (REMOVES && target.car_code) await removeSold(target, new Set(), counters)
     return
   }
+  const details = await equipmentReader(target)
   const turn = watchPageTurn(page)
   let list
-  try { list = await readAllPages({ page, site: { extractRows, getPagingInfo, goToNextPage }, maxPages: MAX_PAGES, log: (m) => console.log(m), onTurn: turn.start, onStuck: turn.save }) }
+  try { list = await readAllPages({ page, site: { extractRows, getPagingInfo, goToNextPage }, maxPages: MAX_PAGES, log: (m) => console.log(m), onPage: details.onPage, onTurn: turn.start, onStuck: turn.save }) }
   finally { turn.stop() }
+  counters.equipment_read = (counters.equipment_read || 0) + details.count.read
+  counters.equipment_failed = (counters.equipment_failed || 0) + details.count.failed
 
   const unread = list.rows.filter((r) => !rowToCar(r))
   if (unread.length && !counters.sample) {
@@ -292,6 +332,7 @@ async function scrapeTarget(page, target, counters) {
     if (!wantedScore(target, car.auction_grade)) { counters.filtered++; console.log(`  - ${line}   (score not ticked on the target)`); continue }
     if (MAX_CARS && done_ >= MAX_CARS) continue
     done_++
+    if (row.equipment !== undefined) car.equipment = row.equipment
     if (WRITE && !target.car_code) throw new Error('--write needs one model: add --car <code>')
     const done = await saveCar({
       db: supabase, car: { ...car, maker_code: target.maker_code, car_code: target.car_code }, write: WRITE, isGone,

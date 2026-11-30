@@ -38,7 +38,8 @@ const READ_SCHEMA = {
 }
 
 const FEATURE_RULE = `
-- features: list every notable feature, option, package or modification written on THIS car's auction sheet or listing text (an audio brand only when its name is printed, sunroof, leather, a body kit such as GR or Modellista, 4WD, safety packages, fitted parts). Only what is written, never what the model usually has, and never from how the car looks in a photo: if the sheet and text do not show it, the car does not have it. evidence is required and must be the exact printed words, and the name must be the same thing those words name (a brand name alone does not say what the part is). Do not say whether a part is original or aftermarket.`
+- BASIC EQUIPMENT is taken from the listing, not from your reading. Ignore the pre-printed equipment checkbox block completely (装備, 装備品, 純正装備品, 純正品: a grid such as PS PW AW SR サンルーフ 革シート ナビ TV エアB ABS キーレス), whether a name in it is circled or not: never use it for features, selling_points or any note. Never list as a feature: air conditioning, power steering, power windows, plain alloy wheels, plain navigation or TV, airbags, ABS, keyless entry.
+- features: read what is WRITTEN FOR THIS CAR (セールスポイント, selling points, 注意事項, 特記事項, other free notes on the sheet and in the listing text) and list EVERY extra feature and added equipment written there, one by one, leaving none out: an audio brand (only when its name is printed), a body kit such as GR or Modellista, wheels with a brand or size, head-up display, cameras and monitors, rear entertainment, power doors, safety packages, seat heaters, 4WD, fitted parts; also a sunroof or leather when the written notes name it. Only what is written, never what the model usually has, and never from how the car looks in a photo. evidence is required and must be the exact printed words (never a description of a circle or mark), and the name must be the same thing those words name (a brand name alone does not say what the part is). Do not say whether a part is original or aftermarket. Never write that something is not marked or not fitted.`
 
 /** Safety net for the "sheet is the truth" rule: when Claude itself says a value was assumed, guessed or blank, the value is not used (null), whatever it filled in. */
 const GUESS = /assum|guess|infer|probabl|likely|blank|not printed|not shown|not visible|missing|no month|estimat/i
@@ -200,6 +201,13 @@ async function enrichLot({ lot, ref, ask, imageBlock, today = new Date(), forceD
     // only the listing's own text (equipment codes, seller notes, inspector report): never Claude's English summary, which can say more than the sheet does
     D.textFeatures(lot.equipment, lot.notes, lot.inspector_report)
       .filter((k) => !have.has(k)).forEach((k) => features.push({ key: k, label: D.featureLabel(k), group: D.CATALOG.find((c) => c.key === k)?.group || 'Other', source: 'unknown', evidence: 'text match' }))
+  }
+
+  // sunroof and leather are what the listing's equipment says; the reading cannot add or keep one the listing does not list
+  if (D.applyPageEquipment) {
+    features = D.applyPageEquipment(features, lot.equipment)
+    if (patch.sales_points) patch.sales_points = D.dropUnlisted(patch.sales_points, lot.equipment) || null
+    if (patch.pick_reason && D.dropUnlisted(patch.pick_reason, lot.equipment) !== patch.pick_reason) patch.pick_reason = null
   }
 
   return { patch, cost, mapEntry, notes, docketSource: source, decided, features }

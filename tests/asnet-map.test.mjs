@@ -274,5 +274,40 @@ ok(!failedFix.log.cleaned.length, 'a failed fetch deletes nothing')
 const other = await run({ slot: { ...ours, brand: 'NISSAN' } })
 ok(other.log.cleaned.length === 1 && other.log.cleaned[0].keep.includes('new-f'), 'a replaced car leaves only the new pictures')
 
+// ── basic equipment comes from the listing page, not from the sheet reading ──
+const F = await import('../packages/core/src/features.ts')
+const feat = (key, label, evidence = '') => ({ key, label, group: 'Other', source: 'unknown', evidence })
+const keysOf = (list) => list.map((f) => f.key).sort().join()
+const osakaPage = 'AAC AW PS PW TV Airbag Navigation Leather Sheet'
+ok(keysOf(F.applyPageEquipment([feat('sunroof', 'Sunroof', 'サンルーフ')], osakaPage)) === 'leather', 'the wrong sunroof of the real Osaka car goes, and its leather comes from the page')
+ok(keysOf(F.applyPageEquipment([feat('leather', 'Leather seats', '黒革')], 'AAC AW PS PW')) === '' && keysOf(F.applyPageEquipment([], 'AAC,Navi,SR,AW,Leather,PS,PW')) === 'leather,sunroof', 'sunroof and leather are what the page lists (USS writes SR)')
+const extras = [feat('jbl', 'JBL audio', 'JBL'), feat('x:navigation_system', 'Navigation system', 'ナビ'), feat('x:tv_tuner', 'TV tuner', 'TV'), feat('x:abs', 'ABS', 'ABS'), feat('x:driver_airbag', 'driver airbag', '運転席エアバック'), feat('x:14_inch_alloy_wheels', '14-inch alloy wheels', '14インチアルミ'), feat('x:memory_navigation', 'memory navigation', 'メモリーナビ'), feat('x:smart_key', 'smart key', 'スマートキー'), feat('modellista', 'Modellista kit', 'モデリスタ'), feat('panoramic_roof', 'Panoramic roof', 'パノラマルーフ')]
+ok(keysOf(F.applyPageEquipment(extras, 'AAC AW PS PW')) === 'jbl,modellista,x:14_inch_alloy_wheels,x:memory_navigation,x:smart_key', 'bare basic items go; the extras the seller wrote stay; no panoramic roof without a listed sunroof')
+ok(F.applyPageEquipment(extras, 'AAC Sunroof').some((f) => f.key === 'panoramic_roof'), 'a panoramic roof stays when the page lists a sunroof')
+ok(F.dropUnlisted('Sunroof\nModellista kit, leather seats\nSunroof not marked; ABS, airbags', 'AAC AW') === 'Modellista kit\nABS, airbags', 'buyer text does not speak of a sunroof or leather the page does not list')
+ok(F.dropUnlisted('Sunroof and JBL\nLow mileage', 'SR') === 'Sunroof and JBL\nLow mileage', 'a listed sunroof may be spoken of')
+
+const D2 = require('../services/scraper/lib/asnet/detail.js')
+const carPage = (lot, eq, ac = 'AAC') => `<dl class="exhibitionNumber"><dt>Lot No.</dt><dd> <strong>${lot}</strong> </dd></dl><dl class="equipment"><dt>Equipment</dt><dd>  ${eq}\n </dd></dl><dl class="airConditioning"><dt>Air conditioner</dt><dd>${ac}</dd></dl>`
+ok(D2.parseDetail(carPage('F551260634', 'ABS AW PS PW TV Airbag Navigation')).equipment === 'AAC ABS AW PS PW TV Airbag Navigation', 'the equipment line is read with the air conditioner')
+ok(D2.parseDetail(carPage('X1', '', '')).equipment === '' && D2.parseDetail('<p>The search timed out</p>') === null, 'nothing listed is not the same as no car page')
+const pageWith = (html) => ({ evaluate: async () => ({ html }) })
+ok(D2.parseDetail(carPage('F1', 'Guarantee User&#x27;s manual &amp; &#39;A&#39;')).equipment === "AAC Guarantee User's manual & 'A'", 'codes in the equipment line become the characters')
+for (const shown of ['F757603302 （Manage 0003891480）', 'F757603302 (Manage 0003891480)']) ok((await D2.fetchDetail(pageWith(carPage(shown, 'AW')), { lot_no: 'F757603302' })).equipment === 'AAC AW', 'a management number behind the lot number is not part of it: ' + shown)
+ok((await D2.fetchDetail(pageWith(carPage('F7576033021 （Manage 1）', 'AW')), { lot_no: 'F757603302' })).error?.includes('another car'), 'a longer lot number is still another car')
+ok((await D2.fetchDetail(pageWith(carPage('F999', 'AW')), { lot_no: 'F111' })).error?.includes('another car'), "another car's equipment is never taken")
+ok((await D2.fetchDetail(pageWith(carPage('F111', 'AW')), { lot_no: 'F111' })).equipment === 'AAC AW', 'the right car page is used')
+let asks = 0
+const failing = D2.detailReader({ want: () => true, fetch: async () => { asks++; return { error: 'refused' } }, pause: 0, log: () => {} })
+await failing.onPage(null, Array.from({ length: 40 }, (_, i) => ({ lot_no: 'L' + i })))
+ok(asks === 5 && failing.count.stopped, 'after 5 failures in a row no more car pages are asked for')
+const opened = []
+const reader = D2.detailReader({ want: (r) => r.lot_no !== 'B', fetch: async (_, r) => ({ equipment: 'AW ' + r.lot_no }), onDetail: async (r) => opened.push(r.lot_no), pause: 0 })
+const rowsHere = [{ lot_no: 'A' }, { lot_no: 'B' }, { lot_no: 'C' }]
+await reader.onPage(null, rowsHere)
+ok(opened.join() === 'A,C' && rowsHere[0].equipment === 'AW A' && rowsHere[1].equipment === undefined, 'only the wanted cars are opened, and each gets its own equipment')
+const withEq = await (async () => { const { db, log } = fakeDb({ slot: ours }); await saveCar({ db, car: { ...full, equipment: 'AAC AW' }, write: true, isGone: async () => false, removePhotos: async () => {}, cleanup: async () => null, fetchPhotos: async () => ({ photos: ['n'], sheet: null, keys: [], error: null }) }); return log })()
+ok(withEq.updates[0].equipment === 'AAC AW' && !('equipment' in (await run({ slot: ours })).log.updates[0]), 'a saved car gets the equipment when it was read, and keeps what it has otherwise')
+
 console.log(fails ? `\n${fails} FAILED` : '\nALL PASSED')
 process.exit(fails ? 1 : 0)

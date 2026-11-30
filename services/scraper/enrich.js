@@ -95,6 +95,12 @@ async function onePriceRows(limit) {
   const now = new Date().toISOString()
   let q = supabase.from('one_price_lots').select('*')
   q = hasSource ? q.or(`deadline.gt."${now}",and(source.eq.asnet,deadline.is.null)`) : q.gt('deadline', now)
+  // an ASNET car waits until the scrape has saved its page's equipment line: its basic equipment comes only from there
+  if (hasSource) {
+    q = q.or('source.neq.asnet,equipment.not.is.null')
+    const waiting = await supabase.from('one_price_lots').select('id', { count: 'exact', head: true }).eq('source', 'asnet').is('equipment', null)
+    if (waiting.count && SOURCE !== 'uss') console.log(`${waiting.count} ASNET car(s) wait for their equipment (node asnet.js --from-db --write saves it): not read`)
+  }
   if (SOURCE) q = q.eq('source', SOURCE)
   q = q.order('deadline', { ascending: true, nullsFirst: false }).limit(limit)
   if (!FORCE) q = q.is('enriched_at', null)

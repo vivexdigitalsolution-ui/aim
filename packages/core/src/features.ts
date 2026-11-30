@@ -117,6 +117,38 @@ export function textFeatures(...texts: (string | null | undefined)[]): string[] 
   return CATALOG.filter((d) => d.re.test(hay)).map((d) => d.key)
 }
 
+// BASIC EQUIPMENT comes from the listing page (the "equipment" line), never from reading the sheet: the sheet's printed checkbox grid
+// was misread (an unmarked "sunroof" reported, circled leather missed). Decided 30 Nov 2026.
+const PAGE_SUNROOF = /(?<![A-Z])SR(?![A-Z])|(SUN|MOON)\s*ROOF|サンルーフ|ムーンルーフ/i
+const PAGE_LEATHER = /LEATHER|レザー|革/i
+/** a free tag that is only a basic item (the equipment line shows these): "Navigation system", "TV tuner", "alloy wheels". Anything more
+ *  ("14-inch alloy wheels", "memory navigation") is an extra and stays. */
+const BASIC_TAG = /^(air[\s-]?condition(er|ing)?|a\/?c|aac|power steering|ps|power windows?|pw|(alloy|alumini?um) wheels?|aw|sun ?roof|moon ?roof|sr|leather( seats?)?|(car )?navi(gation)?( system)?|tv( tuner)?|television|((driver'?s?|passenger|side|curtain) )?air ?bags?|abs|keyless( entry)?)$/i
+
+export function pageEquipment(equipment: string | null | undefined): { sunroof: boolean; leather: boolean } {
+  const t = String(equipment || '').normalize('NFKC')
+  return { sunroof: PAGE_SUNROOF.test(t), leather: PAGE_LEATHER.test(t) }
+}
+
+/** The features of a car, with sunroof and leather exactly as the listing's equipment says, and no other basic item from the reading.
+ *  Extras written by the seller stay. A sunroof or leather the listing does not list is removed. */
+export function applyPageEquipment(features: Feature[], equipment: string | null | undefined): Feature[] {
+  const has = pageEquipment(equipment)
+  const out = features.filter((f) => f.key !== 'sunroof' && f.key !== 'leather' && !(f.key === 'panoramic_roof' && !has.sunroof) && !(f.key.startsWith('x:') && BASIC_TAG.test(f.label.trim())))
+  for (const key of ['sunroof', 'leather'] as const) {
+    const d = CATALOG.find((c) => c.key === key)!
+    if (has[key]) out.push({ key, label: d.label, group: d.group, source: 'unknown', evidence: 'text match' })
+  }
+  return out
+}
+
+/** Takes the parts of a short buyer text that speak of a sunroof or leather the listing does not list (or of what is not marked). */
+export function dropUnlisted(text: string, equipment: string | null | undefined): string {
+  const has = pageEquipment(equipment)
+  const bad = (s: string) => /not (marked|circled|ticked)/i.test(s) || (!has.sunroof && /(sun|moon)[\s-]*roof/i.test(s)) || (!has.leather && /leather/i.test(s))
+  return String(text || '').split('\n').map((line) => (bad(line) ? line.split(/\s*[,;\/]\s*/).filter((s) => !bad(s)).join(', ') : line)).filter((l) => l.trim()).join('\n')
+}
+
 /** Does a car (its feature keys) have ALL the wanted features? `aftermarket` can be excluded or required per search. */
 export function hasAllFeatures(have: Feature[], wanted: string[], opts: { sources?: FeatureSource[] } = {}): boolean {
   return wanted.every((k) => have.some((f) => f.key === k && (!opts.sources || opts.sources.includes(f.source))))

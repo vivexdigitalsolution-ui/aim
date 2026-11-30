@@ -105,7 +105,13 @@ function matchModels(brand, ours, cars) {
 
 /** Some listing texts arrive encoded twice: "SOUND &amp; MONITOR" -> "SOUND & MONITOR". */
 const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'", apos: "'" }
-const decode = (s) => String(s || '').replace(/&(amp|lt|gt|quot|apos|#39);/gi, (_, e) => ENTITIES[e.toLowerCase()])
+// named ones, and numbered ones (&#39; &#x27;)
+const decode = (s) => String(s || '').replace(/&(amp|lt|gt|quot|apos|#x[0-9a-f]{1,5}|#[0-9]{1,6});/gi, (whole, e) => {
+  const k = e.toLowerCase()
+  if (k[0] !== '#') return ENTITIES[k]
+  const code = k[1] === 'x' ? parseInt(k.slice(2), 16) : Number(k.slice(1))
+  return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : whole
+})
 
 /**
  * @param {object} row  from extractRows()
@@ -136,4 +142,4 @@ function rowToCar(row) {
   }
 }
 
-module.exports = { exKey, slotOwner, venueName, isAsOne, bareModel, nameKey, wantedModel, stripCount, onAsnet, ourMake, savedModel, matchModels, rowToCar }
+module.exports = { decode, exKey, slotOwner, venueName, isAsOne, bareModel, nameKey, wantedModel, stripCount, onAsnet, ourMake, savedModel, matchModels, rowToCar }
