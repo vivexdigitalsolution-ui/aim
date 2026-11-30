@@ -190,9 +190,9 @@ async function loadBrands(src: 'uss' | 'asnet') {
   if (brandsBy[src].length) return
   loadingBrands.value = true
   try {
-    if (src === 'uss') brandsBy.uss = (await pageAll(() => db.from('scraper_brands').select('code,name').order('name'))) as Opt[]
+    if (src === 'uss') brandsBy.uss = (await pageAll(() => db.from('scraper_brands').select('code,name').order('name').order('code'))) as Opt[]
     else {
-      const rows = await pageAll(() => db.from('asnet_catalog').select('maker_code,maker').order('maker'))
+      const rows = await pageAll(() => db.from('asnet_catalog').select('maker_code,maker').order('maker').order('maker_code').order('car_code'))
       brandsBy.asnet = [...new Map(rows.map((r: any) => [r.maker_code, { code: r.maker_code, name: r.maker }])).values()] as Opt[]
     }
   } catch (e: any) { err.value = e.message } finally { loadingBrands.value = false }
@@ -200,8 +200,8 @@ async function loadBrands(src: 'uss' | 'asnet') {
 async function loadModels(src: 'uss' | 'asnet', brand: string) {
   const key = `${src}:${brand}`
   if (modelCache[key]) return
-  if (src === 'uss') modelCache[key] = (await pageAll(() => db.from('scraper_models').select('code,name').eq('brand_code', brand).order('name'))) as Opt[]
-  else modelCache[key] = (await pageAll(() => db.from('asnet_catalog').select('car_code,car').eq('maker_code', brand).order('car'))).map((r: any) => ({ code: r.car_code, name: r.car }))
+  if (src === 'uss') modelCache[key] = (await pageAll(() => db.from('scraper_models').select('code,name').eq('brand_code', brand).order('name').order('code'))) as Opt[]
+  else modelCache[key] = (await pageAll(() => db.from('asnet_catalog').select('car_code,car').eq('maker_code', brand).order('car').order('car_code'))).map((r: any) => ({ code: r.car_code, name: r.car }))
 }
 
 const brandGroups = computed<Group[]>(() => [{ key: 'b', items: brandsBy[source.value].map((b) => ({ value: b.code, label: b.name })).sort((a, b) => cmp(a.label, b.label)) }])

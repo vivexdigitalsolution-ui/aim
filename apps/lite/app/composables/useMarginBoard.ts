@@ -52,7 +52,7 @@ export function useMarginBoard() {
     const open: any[] = []
     for (let from = 0; ; from += 1000) {
       const { data, error } = await db.from('lots').select('id,brand,model,model_code,grade,mfg_year,mileage_km,start_price_jpy,photos,venue,auction_date,lot_no,bid_deadline')
-        .gt('bid_deadline', new Date().toISOString()).eq('my_eligible', true).order('bid_deadline').range(from, from + 999)
+        .gt('bid_deadline', new Date().toISOString()).eq('my_eligible', true).order('bid_deadline').order('id').range(from, from + 999)
       if (error) throw error
       open.push(...(data || []))
       if ((data || []).length < 1000) break
@@ -76,7 +76,7 @@ export function useMarginBoard() {
     const fetchRows = async (q: () => any) => {
       const out: any[] = []
       for (let from = 0; ; from += 1000) {
-        const { data, error } = await q().range(from, from + 999)
+        const { data, error } = await q().order('level').order('ref_id').order('year_from').order('year_to').range(from, from + 999)
         if (error) throw error
         out.push(...(data || []))
         if ((data || []).length < 1000) break

@@ -12,9 +12,10 @@
     </div>
 
     <div class="card filters">
-      <input v-model="q" placeholder="Search make or model" style="flex: 1; min-width: 180px" @keyup.enter="reload" />
-      <select v-model="kind" aria-label="Type of sale" @change="reload"><option value="bidding">Bidding</option><option value="one_price">One price</option></select>
-      <select v-model="brand" @change="reload"><option value="">All makes</option><option v-for="b in brands" :key="b" :value="b">{{ b }}</option></select>
+      <div class="sbox"><input v-model="q" placeholder="Search make or model" @keyup.enter="reload" /><button v-if="q" class="clr" type="button" aria-label="Clear the search" title="Clear" @click="clearQ"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" /></svg></button></div>
+      <select v-model="kind" aria-label="Type of sale" @change="kindChanged"><option value="bidding">Bidding</option><option value="one_price">One price</option></select>
+      <select v-model="brand" aria-label="Make" @change="brandChanged"><option value="">All makes</option><option v-for="b in brandOptions" :key="b" :value="b">{{ b }}</option></select>
+      <select v-model="model" aria-label="Model" :disabled="!brand" :title="brand ? '' : 'Choose a make first'" @change="reload"><option value="">{{ !brand ? 'Select a make first' : modelsLoading ? 'Loading models ...' : 'All models' }}</option><option v-for="m in modelOptions" :key="m" :value="m">{{ m }}</option></select>
       <select v-model.number="yearFrom" aria-label="Year from" @change="reload"><option :value="0">Year from</option><option v-for="y in years" :key="y" :value="y">{{ y }}</option></select>
       <select v-model.number="yearTo" aria-label="Year to" @change="reload"><option :value="0">Year to</option><option v-for="y in years" :key="y" :value="y">{{ y }}</option></select>
       <NumInput v-model="maxRm" placeholder="Max price RM" style="width: 150px" @keyup.enter="reload" />
@@ -120,6 +121,7 @@ function money(v: number | null | undefined, unit: 'jpy' | 'myr' = 'jpy') {
   const myr = unit === 'jpy' ? v * rate.value : v
   return rate.value > 0 || unit === 'myr' ? 'RM ' + Math.round(myr).toLocaleString('en-US') : '—'
 }
+function clearQ() { q.value = ''; reload() }
 async function star(id: string, op = false) { try { await watch.toggle(id, op) } catch (e: any) { err.value = e.message } }
 // the margin at the usual winning price (staff and Member plan); the cars page shows only this one number
 const marginMap = computed(() => {
@@ -129,12 +131,27 @@ const marginMap = computed(() => {
   return m
 })
 const marginOf = (id: string) => marginMap.value.get(id) ?? null
-const q = ref(''), brand = ref(''), yearFrom = ref(0), yearTo = ref(0), kind = ref('bidding'), maxRm = ref<number | null>(null), sort = ref('closing')
+const q = ref(''), brand = ref(''), model = ref(''), yearFrom = ref(0), yearTo = ref(0), kind = ref('bidding'), maxRm = ref<number | null>(null), sort = ref('closing')
 const prefId = ref(''), hide = ref(0), feat = ref(''), ftext = ref('')
 const viewed = useViewed()
 const flags = useCarFlags()
-const url = useUrlFilters('cars', { q, brand, kind, yearFrom, yearTo, maxRm, sort, pref: prefId, hide, feat, ftext }, { sort: 'closing' })
-const cars = ref<any[]>([]), total = ref(0), loading = ref(true), err = ref(''), brands = ref<string[]>([])
+const url = useUrlFilters('cars', { q, brand, model, kind, yearFrom, yearTo, maxRm, sort, pref: prefId, hide, feat, ftext }, { sort: 'closing' })
+const cars = ref<any[]>([]), total = ref(0), loading = ref(true), err = ref('')
+// the make and model lists come from the open cars of the chosen type of sale
+const { brands, models, modelsLoading, modelColumn, loadBrands, loadModels } = useCarFilterOptions()
+// the chosen value stays in its list while the list is loading (a filter remembered from before)
+const brandOptions = computed(() => (brand.value && !brands.value.includes(brand.value) ? [brand.value, ...brands.value] : brands.value))
+const modelOptions = computed(() => (model.value && !models.value.includes(model.value) ? [model.value, ...models.value] : models.value))
+const listError = (e: any) => { err.value = 'The make and model lists could not be loaded: ' + e.message }
+async function brandChanged() { model.value = ''; loadModels(kind.value, brand.value).catch(listError); await reload() }
+async function kindChanged() {
+  // bidding and One price have their own cars: the make stays only if this type has it, the model is chosen again
+  model.value = ''
+  try { await loadBrands(kind.value) } catch (e: any) { listError(e) }
+  if (brand.value && brands.value.length && !brands.value.includes(brand.value)) brand.value = ''
+  loadModels(kind.value, brand.value).catch(listError)
+  await reload()
+}
 const PAGE = 24
 // ── Est. import price (shows over the photo when the card is hovered) ──
 // Duty: the saved duty of the car, or the one docket the car page would pick. Car price: the suggested bid from the sold history (One price car: its fixed price).
@@ -200,6 +217,7 @@ const glassCls = (iso: string) => { const c = closesInfo(iso, now.value).cls; re
 async function fetchOnePrice(from: number) {
   let query = openOffers(db.from('one_price_lots').select('id,brand,model,grade,auction_grade,mfg_year,mfg_month,mileage_km,venue,price_jpy,photos,deadline,needs_review,docket_id,engine_cc,transmission', { count: 'exact' }))
   if (brand.value) query = query.eq('brand', brand.value)
+  if (brand.value && model.value) query = query.eq(modelColumn(kind.value), model.value)
   const t = q.value.trim().replace(/[,()%]/g, ' ')
   if (t) query = query.or(`model.ilike.%${t}%,brand.ilike.%${t}%`)
   if (yearFrom.value) query = query.gte('mfg_year', yearFrom.value)
@@ -207,7 +225,7 @@ async function fetchOnePrice(from: number) {
   if (maxRm.value && rate.value > 0) query = query.lte('price_jpy', Math.round(maxRm.value / rate.value))
   const order: Record<string, [string, boolean]> = { closing: ['deadline', true], price_asc: ['price_jpy', true], price_desc: ['price_jpy', false], year_desc: ['mfg_year', false], km_asc: ['mileage_km', true] }
   const [col, asc] = order[sort.value] || order.closing!
-  const { data, error, count } = await query.order(col, { ascending: asc, nullsFirst: false }).range(from, from + PAGE - 1)
+  const { data, error, count } = await query.order(col, { ascending: asc, nullsFirst: false }).order('id').range(from, from + PAGE - 1)      // the id: many cars share a value, and without it a car comes on two pages and another on none
   if (error) throw error
   total.value = count || 0
   const rows = (data || []).map((r: any) => ({ ...r, op: true, model: trimmedName(r.model, r.grade), grade: r.auction_grade, start_price_jpy: r.price_jpy, bid_deadline: r.deadline }))
@@ -233,6 +251,7 @@ async function fetchPage(from: number) {
     if (ap.min_score != null) { const min = Number(ap.min_score); query = query.in('grade', SCORE_ORDER.filter((s) => (s === 'S' ? 7 : Number(s)) >= min)) }
   }
   if (brand.value) query = query.eq('brand', brand.value)
+  if (brand.value && model.value) query = query.eq(modelColumn(kind.value), model.value)
   const t = q.value.trim().replace(/[,()%]/g, ' ')
   if (t) query = query.or(`model.ilike.%${t}%,brand.ilike.%${t}%`)
   if (yearFrom.value) query = query.gte('mfg_year', yearFrom.value)
@@ -240,7 +259,7 @@ async function fetchPage(from: number) {
   if (maxRm.value && rate.value > 0) query = query.lte('start_price_jpy', Math.round(maxRm.value / rate.value))
   const order: Record<string, [string, boolean]> = { closing: ['bid_deadline', true], price_asc: ['start_price_jpy', true], price_desc: ['start_price_jpy', false], year_desc: ['mfg_year', false], km_asc: ['mileage_km', true] }
   const [col, asc] = order[sort.value] || order.closing!
-  const { data, error, count } = await query.order(col, { ascending: asc, nullsFirst: false }).range(from, from + PAGE - 1)
+  const { data, error, count } = await query.order(col, { ascending: asc, nullsFirst: false }).order('id').range(from, from + PAGE - 1)      // the id: many cars share a value, and without it a car comes on two pages and another on none
   if (error) throw error
   total.value = count || 0
   flags.load((data || []).map((r: any) => r.id)).catch(() => {})
@@ -259,7 +278,7 @@ async function openFeat() {
   try {
     const rows: { key: string; brand: string }[] = []
     for (let from = 0; ; from += 1000) {
-      const { data, error } = await db.from('lot_features').select('key,lots!inner(bid_deadline,brand,my_eligible)').gt('lots.bid_deadline', new Date().toISOString()).eq('lots.my_eligible', true).range(from, from + 999)
+      const { data, error } = await db.from('lot_features').select('key,lots!inner(bid_deadline,brand,my_eligible)').gt('lots.bid_deadline', new Date().toISOString()).eq('lots.my_eligible', true).order('lot_id').order('key').range(from, from + 999)
       if (error) throw error
       for (const r of (data || []) as any[]) rows.push({ key: r.key, brand: r.lots?.brand })
       if ((data || []).length < 1000) break
@@ -293,9 +312,9 @@ onMounted(async () => {
   try {
     await loadRate()
     await loadPrefs()
-    const { data } = await db.from('lots').select('brand').gt('bid_deadline', new Date().toISOString()).eq('my_eligible', true).limit(3000)
-    brands.value = [...new Set((data || []).map((r: any) => r.brand))].sort() as string[]
   } catch (e: any) { err.value = e.message }
+  loadBrands(kind.value).catch(listError)
+  loadModels(kind.value, brand.value).catch(listError)
   await reload()
   await listBack.restore()
 })
@@ -303,6 +322,9 @@ onMounted(async () => {
 
 <style scoped>
 .filters { display: flex; flex-wrap: wrap; gap: 10px; }
+.sbox { position: relative; flex: 1; min-width: 180px; display: flex; } .sbox input { width: 100%; padding-right: 36px; }
+.clr { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 24px; height: 24px; border-radius: 50%; border: 0; background: var(--s3); color: var(--mu); cursor: pointer; display: grid; place-items: center; padding: 0; }
+.clr svg { width: 11px; height: 11px; display: block; } .clr:hover, .clr:focus-visible { background: var(--ac); color: #1a0b05; }
 .cars { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); row-gap: 0; }
 .car { padding: 0; overflow: hidden; color: inherit; text-decoration: none; transition: border-color .2s; display: grid; grid-template-rows: subgrid; grid-row: span 6; row-gap: 0; margin-bottom: 16px; }
 .car:hover { border-color: var(--ac); }
