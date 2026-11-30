@@ -1,5 +1,5 @@
 // The recommended (history) price: what cars LIKE THIS ONE sold for. Like for like, agreed 30 Nov 2026.
-// The database function recommended_bid (supabase/migrations/66) follows the same steps: change both together.
+// The database function recommended_bid (supabase/migrations/67) follows the same steps: change both together.
 //   1. ALWAYS the same: make (the caller's sales are of this make), the whole model name with its trim ("N-BOX G" is not "N-BOX CUSTOM L"),
 //      the chassis code and the exact auction score (4.5B is not 4.5A or 5A). Never another trim or score.
 //   2. Recent first: the sales of the last 1 month; only when there is none, the last 2 months, then 3, and so on.
@@ -12,7 +12,7 @@
 
 export interface HistorySale { grade: string | null; price: number; model?: string | null; model_code?: string | null; mfg_year?: number | null; mileage_km?: number | null; color?: string | null; auction_date?: string | null }
 export interface HistoryCar { model: string | null; grade: string | null; model_code?: string | null; mfg_year?: number | null; mileage_km?: number | null; color?: string | null }
-export interface HistoryResult { price: number; low: number; high: number; n: number; months: number; basis: string; few: boolean }
+export interface HistoryResult { price: number; low: number; high: number; n: number; months: number; basis: string; few: boolean; used: HistorySale[] }
 
 /** `grade` of a bidding car and of a past sale is the auction score: "4.5B" = score 4.5, interior B. */
 export function gradeParts(g: string | null | undefined): { main: string; letter: string } | null {
@@ -42,7 +42,7 @@ export function monthsBefore(day: string, months: number): string {
 const japanToday = () => new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10)
 
 /** @param sales sold results of the car's make (any models and years: they are narrowed here) */
-export function historyPrice(sales: HistorySale[], car: HistoryCar, today: string = japanToday()): HistoryResult | null {
+export function historyPrice(sales: HistorySale[], car: HistoryCar, today: string = japanToday(), period?: number | null): HistoryResult | null {
   const score = gradeParts(car.grade), name = nameKey(car.model), year = car.mfg_year, code = core(car.model_code)
   // "OTHERS" is not one trim but all the unnamed ones: nothing in it is like for like
   if (!score || !name || !year || /(^|\s)(OTHERS?|その他)$/.test(name)) return null
@@ -55,8 +55,9 @@ export function historyPrice(sales: HistorySale[], car: HistoryCar, today: strin
   set = set.filter((s) => !!s.auction_date)
   if (!set.length) return null
   const newest = set.reduce((a, s) => (String(s.auction_date) > a ? String(s.auction_date) : a), '')
-  let months = 1
-  while (months < 60 && newest < monthsBefore(today, months)) months++
+  // `period`: the number of months the user chose; without it, the shortest one that holds a sale
+  let months = period || 1
+  while (!period && months < 60 && newest < monthsBefore(today, months)) months++
   const since = monthsBefore(today, months)
   set = set.filter((s) => String(s.auction_date) >= since)
   if (!set.length) return null
@@ -77,5 +78,5 @@ export function historyPrice(sales: HistorySale[], car: HistoryCar, today: strin
   const n = set.length
   const basis = [`${n} sale${n === 1 ? '' : 's'}`, String(car.model).trim(), from === to ? String(from) : `${from}–${to}`, score.main + score.letter, ...tags].join(' · ')
   const prices = set.map((s) => s.price)
-  return { price: avg(prices), low: Math.min(...prices), high: Math.max(...prices), n, months, basis, few: n <= FEW }
+  return { price: avg(prices), low: Math.min(...prices), high: Math.max(...prices), n, months, basis, few: n <= FEW, used: set }
 }

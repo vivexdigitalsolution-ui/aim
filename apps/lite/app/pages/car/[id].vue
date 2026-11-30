@@ -42,12 +42,14 @@
 
         <div v-if="recBid" class="card">
           <h2>{{ pick === 'low' ? 'Lowest same-trim sale' : pick === 'high' ? 'Highest same-trim sale' : 'Suggested bid' }} <span v-if="recBid.few" class="chip warn" title="Only 1 or 2 past sales match this car">Few sales</span></h2>
+          <BidPeriods v-if="periods" :periods="periods" :months="recBid.months" @choose="choosePeriod" />
           <div v-if="recBid.low_jpy != null && recBid.sales > 1" class="pickrow" role="group" aria-label="Which price">
             <button v-for="o in PICKS" :key="o.k" type="button" :class="{ on: pick === o.k }" :aria-pressed="pick === o.k" @click="pick = o.k">{{ o.label }}</button>
           </div>
           <div class="price">{{ cur === 'JPY' ? yen(recJpy!) : rm(recJpy!) }}</div>
           <div class="muted small" style="margin-bottom: 4px">{{ cur === 'JPY' ? rm(recJpy!) : yen(recJpy!) }}</div>
           <div class="muted small">{{ pick === 'low' ? 'The lowest price among the sales behind the recommendation' : pick === 'high' ? 'The highest price among the sales behind the recommendation' : 'What cars like this sold for, on average, rounded up to the next ¥5,000' }}: {{ recBid.basis }}. A guide, not a promise: check the sheet for changes made to a car, which past sales do not record.</div>
+          <PriceSales v-if="isStaff" :car="car" :rec="recBid" />
           <button v-if="!isStaff && (!open || open.status === 'pending')" class="btn ghost sm" style="margin-top: 8px" @click="useSuggested">Use it as my bid</button>
         </div>
         <div v-else-if="recNone" class="card">
@@ -160,7 +162,17 @@ const watch = useWatch()
 const watching = computed(() => !!car.value && watch.has(car.value.id))
 async function star() { try { await watch.toggle(car.value.id) } catch (e: any) { err.value = e.message } }
 // suggested bid and import price breakdown
-const recBid = ref<{ price_jpy: number; low_jpy?: number; high_jpy?: number; sales: number; basis: string; few?: boolean } | null>(null), recNone = ref(false), bd = ref<any>(null), costDone = ref(false)
+const recBid = ref<{ price_jpy: number; low_jpy?: number; high_jpy?: number; sales: number; months?: number; basis: string; few?: boolean } | null>(null), recNone = ref(false)
+// the same price worked out over the last 1, 2, 3 and 4 months; choosing one makes it the price of the page
+const periods = ref<Record<string, any> | null>(null)
+function choosePeriod(n: number) { if (periods.value?.[n]) recBid.value = periods.value[n] }
+/** The recommendation of one car. Before migration 67 there are no periods: the one recommendation, as before. */
+async function bidFor(id: string): Promise<{ data: any; error: any }> {
+  const p = await db.rpc('recommended_bid_periods', { p_lot_id: id })
+  if (!p.error && p.data) { periods.value = p.data.periods; return { data: p.data.auto, error: null } }
+  return await db.rpc('recommended_bid', { p_lot_id: id })
+}
+const bd = ref<any>(null), costDone = ref(false)
 // the price shown can be the recommended one (the average) or the lowest / highest of the very same sales: everything on the page follows
 type Pick = 'low' | 'avg' | 'high'
 const pick = ref<Pick>('avg')
@@ -235,7 +247,7 @@ vueWatch(cur, (now, was) => {
   bidInput.value = conv(bidInput.value, BID_STEP)
 })
 async function loadCost(lot: any) {
-  const [r, b] = await Promise.all([db.rpc('recommended_bid', { p_lot_id: lot.id }), db.rpc('ap_lot_breakdown', { p_lot_id: lot.id })])
+  const [r, b] = await Promise.all([bidFor(lot.id), db.rpc('ap_lot_breakdown', { p_lot_id: lot.id })])
   if (!r.error) { if (r.data) recBid.value = r.data; else recNone.value = true }
   if (!b.error && b.data) {
     bd.value = b.data
