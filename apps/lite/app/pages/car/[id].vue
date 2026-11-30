@@ -41,17 +41,25 @@
         </div>
 
         <div v-if="recBid" class="card">
-          <h2>Suggested bid</h2>
-          <div class="price">{{ cur === 'JPY' ? yen(recBid.price_jpy) : rm(recBid.price_jpy) }}</div>
-          <div class="muted small" style="margin-bottom: 4px">{{ cur === 'JPY' ? rm(recBid.price_jpy) : yen(recBid.price_jpy) }}</div>
-          <div class="muted small">What cars like this usually sell for: the average of {{ recBid.sales }} recent sale{{ recBid.sales === 1 ? '' : 's' }} of the same model and grade ({{ recBid.basis }}), rounded up to the next ¥5,000. A guide, not a promise.</div>
+          <h2>{{ pick === 'low' ? 'Lowest same-trim sale' : pick === 'high' ? 'Highest same-trim sale' : 'Suggested bid' }} <span v-if="recBid.few" class="chip warn" title="Only 1 or 2 past sales match this car">Few sales</span></h2>
+          <div v-if="recBid.low_jpy != null && recBid.sales > 1" class="pickrow" role="group" aria-label="Which price">
+            <button v-for="o in PICKS" :key="o.k" type="button" :class="{ on: pick === o.k }" :aria-pressed="pick === o.k" @click="pick = o.k">{{ o.label }}</button>
+          </div>
+          <div class="price">{{ cur === 'JPY' ? yen(recJpy!) : rm(recJpy!) }}</div>
+          <div class="muted small" style="margin-bottom: 4px">{{ cur === 'JPY' ? rm(recJpy!) : yen(recJpy!) }}</div>
+          <div class="muted small">{{ pick === 'low' ? 'The lowest price among the sales behind the recommendation' : pick === 'high' ? 'The highest price among the sales behind the recommendation' : 'What cars like this sold for, on average, rounded up to the next ¥5,000' }}: {{ recBid.basis }}. A guide, not a promise: check the sheet for changes made to a car, which past sales do not record.</div>
           <button v-if="!isStaff && (!open || open.status === 'pending')" class="btn ghost sm" style="margin-top: 8px" @click="useSuggested">Use it as my bid</button>
+        </div>
+        <div v-else-if="recNone" class="card">
+          <h2>Suggested bid</h2>
+          <div><b>No comparable sales</b></div>
+          <div class="muted small">No past sale has the same model and trim, chassis code and auction score within 1 year of this car, so no price is suggested.</div>
         </div>
 
         <div v-if="costDone" class="card">
           <h2>Import price breakdown</h2>
           <div v-if="!bd || selfCalc">
-            <ImportCalc :car="car" :price-jpy="recBid?.price_jpy || (car.start_price_jpy > 0 ? car.start_price_jpy : 0)" :docket-id="docket?.id || null" :price-note="recBid ? '(the suggested bid; change it to try another price)' : '(the starting price; change it to try another price)'" />
+            <ImportCalc :car="car" :price-jpy="recJpy || (car.start_price_jpy > 0 ? car.start_price_jpy : 0)" :docket-id="docket?.id || null" :price-note="recBid ? PICK_NOTE[pick] : '(the starting price; change it to try another price)'" />
             <button v-if="selfCalc" class="btn ghost sm" style="margin-top: 8px" @click="selfCalc = false">Back to the standard breakdown</button>
           </div>
           <template v-else>
@@ -152,7 +160,13 @@ const watch = useWatch()
 const watching = computed(() => !!car.value && watch.has(car.value.id))
 async function star() { try { await watch.toggle(car.value.id) } catch (e: any) { err.value = e.message } }
 // suggested bid and import price breakdown
-const recBid = ref<{ price_jpy: number; sales: number; basis: string } | null>(null), bd = ref<any>(null), costDone = ref(false)
+const recBid = ref<{ price_jpy: number; low_jpy?: number; high_jpy?: number; sales: number; basis: string; few?: boolean } | null>(null), recNone = ref(false), bd = ref<any>(null), costDone = ref(false)
+// the price shown can be the recommended one (the average) or the lowest / highest of the very same sales: everything on the page follows
+type Pick = 'low' | 'avg' | 'high'
+const pick = ref<Pick>('avg')
+const PICKS: { k: Pick; label: string }[] = [{ k: 'low', label: 'Lowest' }, { k: 'avg', label: 'Recommended' }, { k: 'high', label: 'Highest' }]
+const recJpy = computed<number | null>(() => (!recBid.value ? null : (pick.value === 'low' ? recBid.value.low_jpy : pick.value === 'high' ? recBid.value.high_jpy : null) ?? recBid.value.price_jpy))
+const PICK_NOTE: Record<Pick, string> = { avg: '(the suggested bid; change it to try another price)', low: '(the lowest same-trim sale; change it to try another price)', high: '(the highest same-trim sale; change it to try another price)' }
 const features = ref<any[]>([])
 const selfCalc = ref(false)
 const bodyJpy = ref(0), priceBasis = ref('')      // the car price is kept in YEN, so switching RM / ¥ never changes it
@@ -208,10 +222,12 @@ async function saveFees() {
 // the estimate at the top: the import price at the SUGGESTED bid (the same figure as on the cars page), with the fees and rate shown below
 const estTop = computed(() => {
   if (!bd.value || !recBid.value) return null
-  return offerPricing({ historyJpy: recBid.value.price_jpy, rate: rateUsed.value, dutyMyr: dutyMyr.value, portMyr: Number(portIn.value || 0), inlandMyr: Number(inlandIn.value || 0), apFeeMyr: Number(apFeeIn.value || 0) }).importMyr
+  return offerPricing({ historyJpy: recJpy.value!, rate: rateUsed.value, dutyMyr: dutyMyr.value, portMyr: Number(portIn.value || 0), inlandMyr: Number(inlandIn.value || 0), apFeeMyr: Number(apFeeIn.value || 0) }).importMyr
 })
 const pricing = computed(() => offerPricing({ historyJpy: bodyJpy.value > 0 ? Math.round(bodyJpy.value) : null, rate: rateUsed.value, dutyMyr: dutyMyr.value, portMyr: Number(portIn.value || 0), inlandMyr: Number(inlandIn.value || 0), apFeeMyr: Number(apFeeIn.value || 0) }))
-function useSuggested() { if (recBid.value) bidInput.value = fromJpy(recBid.value.price_jpy) }
+function useSuggested() { if (recJpy.value) bidInput.value = fromJpy(recJpy.value) }
+// a choice made goes into the car price of the breakdown
+vueWatch([recJpy, pick], () => { if (recJpy.value) { bodyJpy.value = recJpy.value; priceBasis.value = PICK_NOTE[pick.value] } })
 // switching RM / yen converts what is already typed, so the same bid and price stay the same
 vueWatch(cur, (now, was) => {
   const toJpy = (v: number) => (was === 'JPY' ? v : rate.value > 0 ? v / rate.value : 0)
@@ -220,7 +236,7 @@ vueWatch(cur, (now, was) => {
 })
 async function loadCost(lot: any) {
   const [r, b] = await Promise.all([db.rpc('recommended_bid', { p_lot_id: lot.id }), db.rpc('ap_lot_breakdown', { p_lot_id: lot.id })])
-  if (!r.error && r.data) recBid.value = r.data
+  if (!r.error) { if (r.data) recBid.value = r.data; else recNone.value = true }
   if (!b.error && b.data) {
     bd.value = b.data
     const lf = (await db.rpc('import_fees_lite')).data      // lite has its own shared defaults (0 until staff set them); the dealer's own saved figures still win
@@ -228,9 +244,9 @@ async function loadCost(lot: any) {
     resetFees()
   }
   costDone.value = true
-  const base = recBid.value?.price_jpy || (lot.start_price_jpy > 0 ? lot.start_price_jpy : 0)
+  const base = recJpy.value || (lot.start_price_jpy > 0 ? lot.start_price_jpy : 0)
   bodyJpy.value = base || 0
-  priceBasis.value = recBid.value ? '(the suggested bid; change it to try another price)' : lot.start_price_jpy > 0 ? '(the starting price; change it to try another price)' : '(type the price you expect)'
+  priceBasis.value = recBid.value ? PICK_NOTE[pick.value] : lot.start_price_jpy > 0 ? '(the starting price; change it to try another price)' : '(type the price you expect)'
 }
 const car = ref<any>(null), open = ref<any>(null), loading = ref(true), err = ref(''), pi = ref(0)
 const bidInput = ref<number | null>(null), note = ref(''), busy = ref(false), msg = ref(''), msgOk = ref(false)
@@ -321,4 +337,5 @@ onMounted(async () => {
 .feebar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 8px; } .feeacts { display: inline-flex; gap: 8px; }
 .spec { width: 100%; border-collapse: collapse; margin-top: 8px; } .spec td { padding: 6px 0; border-bottom: 1px solid var(--line); } .spec td:first-child { color: var(--mu); width: 42%; }
 @media (max-width: 860px) { .two { grid-template-columns: minmax(0, 1fr); } }
+.pickrow { display: flex; margin: 10px 0 8px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; } .pickrow button { flex: 1; background: transparent; border: 0; color: inherit; padding: 7px 6px; cursor: pointer; font-weight: 600; font-size: 13px; } .pickrow button + button { border-left: 1px solid var(--line); } .pickrow button.on { background: var(--ac); color: #fff; }
 </style>

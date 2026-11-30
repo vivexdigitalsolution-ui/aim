@@ -42,17 +42,18 @@
           <span v-if="c.bid_deadline" class="gl tm" :class="glassCls(c.bid_deadline)" :title="closingTimeText(c.bid_deadline)">{{ closes(c.bid_deadline) }}</span>
           <button v-if="isStaff" class="rec" :class="{ on: recs.has(c.id) }" :title="recs.has(c.id) ? 'Remove from the recommend list' : 'Recommend this car'" @click.prevent.stop="recommend(c.id, !!c.op)">{{ recs.has(c.id) ? '✔ Recommended' : '＋ Recommend' }}</button>
           <button class="star" :class="{ on: watch.has(c.id), low: isStaff }" :title="watch.has(c.id) ? 'Remove from watchlist' : 'Watch this car'" @click.prevent.stop="star(c.id, !!c.op)"><StarIcon :filled="watch.has(c.id)" /></button>
-          <span v-if="impOf(c)?.kind === 'amt'" class="gl estchip">Est. RM {{ Math.round(impOf(c)!.myr!).toLocaleString('en-US') }}</span>
+          <span v-if="impOf(c)?.kind === 'amt'" class="gl estchip">Est. RM {{ Math.round(impOf(c)!.myr!).toLocaleString('en-US') }}{{ impOf(c)!.few ? ' · few sales' : '' }}</span>
           <div v-if="impOf(c)?.kind === 'amt'" class="estov" aria-hidden="true">
             <span class="el">Est. import price</span>
             <b class="ev">RM {{ Math.round(impOf(c)!.myr!).toLocaleString('en-US') }}</b>
-            <span class="es">{{ c.op ? 'at the One price' : 'at the suggested bid' }}</span>
+            <span class="es">{{ c.op ? 'at the One price' : impOf(c)!.few ? 'at the suggested bid · few sales' : 'at the suggested bid' }}</span>
           </div></div>
         <div class="body">
           <div class="flrow"><CarFlags accent :docket="c.op ? !!c.docket_id : flags.docket(c.id)" :review="c.op ? !!c.needs_review : flags.review(c.id)" /></div>
           <div class="plabel">{{ c.op ? 'One price' : 'Start price' }}</div>
           <div class="price">{{ c.op && !(c.start_price_jpy > 0) ? 'Not open yet' : money(c.start_price_jpy) }}</div>
-          <div v-if="!c.op && marginOf(c.id) != null" class="mg" :class="marginOf(c.id)! >= 0 ? 'up' : 'down'">Margin {{ money(marginOf(c.id)!, 'myr') }}</div>
+          <div v-if="!c.op && marginOf(c.id) != null" class="mg" :class="marginOf(c.id)! >= 0 ? 'up' : 'down'">Margin {{ money(marginOf(c.id)!, 'myr') }}{{ impOf(c)?.few ? ' · few sales' : '' }}</div>
+          <div v-else-if="!c.op && (impOf(c)?.kind === 'nocomp' || impOf(c)?.few)" class="mg muted small">{{ impOf(c)!.kind === 'nocomp' ? 'No comparable sales' : 'Few sales' }}</div>
           <div class="name">{{ carTitle(c) }}</div>
           <div class="pills">
             <span v-if="c.mfg_year" class="cpill">{{ c.mfg_month && c.mfg_year ? c.mfg_year + '/' + String(c.mfg_month).padStart(2, '0') : c.mfg_year }}</span>
@@ -184,12 +185,13 @@ async function loadCardPrices(list: any[]) {
     cardTick.value++
   } catch { canImp.value = false }      // not allowed (customer) or failing: no import price on the cards, the cars still show
 }
-function impOf(c: any): { kind: 'amt' | 'pick' | 'none'; myr?: number } | null {
+function impOf(c: any): { kind: 'amt' | 'pick' | 'none' | 'nocomp'; myr?: number; few?: boolean } | null {
   void cardTick.value
   const ref_ = dutyRef.value, fees = cardFees.value
   if (!canImp.value || !ref_ || !fees || !(rate.value > 0)) return null
   const row = cardRows.get(c.id)
   if (!c.op && !row) return null
+  if (!c.op && row && 'price_jpy' in row && row.price_jpy == null) return { kind: 'nocomp' }      // nothing like this car was sold
   let duty: number | null = row?.duty_myr != null ? Number(row.duty_myr) : null
   if (duty == null) {
     const own = c.op && c.docket_id ? ref_.dockets.find((d) => d.id === c.docket_id) : null
@@ -205,7 +207,7 @@ function impOf(c: any): { kind: 'amt' | 'pick' | 'none'; myr?: number } | null {
   const jpy = c.op ? (c.price_jpy > 0 ? Number(c.price_jpy) : null) : nn(row?.price_jpy)
   if (!jpy || duty == null) return null
   const p = offerPricing({ historyJpy: jpy, rate: rate.value, dutyMyr: duty, portMyr: fees.port, inlandMyr: fees.inland, apFeeMyr: fees.apFee })
-  return p.importMyr != null ? { kind: 'amt', myr: p.importMyr } : null
+  return p.importMyr != null ? { kind: 'amt', myr: p.importMyr, few: !c.op && !!row?.few } : null
 }
 const listBack = useListRestore('aim-cars', () => cars.value.length, () => total.value, more)      // Back from a car returns to the same place in the list
 const years = Array.from({ length: 12 }, (_, i) => new Date().getFullYear() - i)

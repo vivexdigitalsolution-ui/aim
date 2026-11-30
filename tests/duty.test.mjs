@@ -1,5 +1,5 @@
 // Checks the import cost maths against hand-worked numbers.   node tests/duty.test.mjs   (Node 22+ runs the .ts file directly)
-import { historyPrice, gradeParts } from '../packages/core/src/historyPrice.ts'
+import { historyPrice, gradeParts, monthsBefore } from '../packages/core/src/historyPrice.ts'
 import { offerPricing } from '../packages/core/src/offerPricing.ts'
 import { marketKey, findMarketPrice } from '../packages/core/src/market.ts'
 import { guessDocket, docketBrand, docketTransmission, trimMatches, ageMonths, ageBand, calcDuty, calcDutyAt, calcCost, matangFrom, maxBodyPrice, matchDockets, dutyRateFor, dutyMonth } from '../packages/core/src/duty.ts'
@@ -140,16 +140,38 @@ const op = offerPricing({ historyJpy: 5235000, rate: 0.0257055, dutyMyr: 31000, 
 ok(op.agentJpy === 300000 && op.bodyMyr === 134568 && op.agentMyr === 7712 && op.importMyr === 134568 + 7712 + 31000 + 13250, 'offer pricing: 5,235,000 -> agent 300,000 (RM 7,712); import = all lines added')
 ok(offerPricing({ historyJpy: null, rate: 0.0272, dutyMyr: 1, ...F }).importMyr === null, 'offer pricing: no history price, no import price')
 ok(offerPricing({ historyJpy: 3000000, rate: 0.0272, dutyMyr: null, ...F }).bodyMyr === 81600 && offerPricing({ historyJpy: 3000000, rate: 0.0272, dutyMyr: null, ...F }).importMyr === null, 'offer pricing: no duty, body shown but no import price')
-// history price: same grade first, then 4.5B / 5A / 5B; same model code only
-const S = (grade, price, model_code = null) => ({ grade, price, model_code })
-const hp = historyPrice([S('4.5A', 5000000), S('4.5A', 5200000), S('4.5B', 4000000), S('5A', 6000000)], '4.5A')
-ok(hp && hp.price === 5100000 && hp.n === 2 && hp.basis === '4.5A', 'history price: only the 4.5A sales when there are some (avg 5,100,000)')
-const hp2 = historyPrice([S('4.5B', 4000000), S('5B', 5000000), S('5A', 6000000), S('4A', 1000000), S('3.5A', 1000000), S('5C', 1000000)], '4.5A')
-ok(hp2 && hp2.price === 5000000 && hp2.n === 3 && hp2.basis === '4.5B / 5A / 5B', 'history price: no 4.5A, so 4.5B / 5A / 5B together (avg 5,000,000)')
-ok(historyPrice([S('4A', 1), S('3.5B', 1)], '4.5A') === null, 'history price: nothing of that grade or near it gives no price')
-ok(historyPrice([S('4.5A', 5000000, '3BA-AGH30W'), S('4.5A', 5400000, 'AGH40W')], '4.5A', '3BA-AGH40W').price === 5400000, 'history price: another model code is left out')
-ok(historyPrice([S('4.5A', 5001000), S('4.5A', 5002000)], '4.5A').price === 5005000 && historyPrice([S('4.5A', 5000000)], '4.5A').price === 5000000, 'history price: the average is rounded UP to the next 5,000 yen (5,001,500 -> 5,005,000; exact stays)')
-ok(historyPrice([S('4.5A', 5000000, null)], '4.5A', 'AGH40W').price === 5000000, 'history price: a sale saved without a code still counts')
+// history price, like for like: the same trim, chassis code and score; same year, then mileage, then colour
+const car = { model: 'N-BOX G', grade: '3.5B', model_code: 'JF3', mfg_year: 2022, mileage_km: 60000, color: 'クロ' }
+const S = (price, extra = {}) => ({ model: 'N-BOX G', grade: '3.5B', model_code: 'JF3', mfg_year: 2022, mileage_km: 60000, color: 'シロ', auction_date: '2026-11-20', price, ...extra })
+const NOW = '2026-11-30'
+const price = (sales, of = car) => historyPrice(sales, of, NOW)
+let h = price([S(500000), S(600000), S(1200000, { model: 'N-BOX CUSTOM L' }), S(900000, { grade: '3.5A' }), S(900000, { grade: '4B' }), S(900000, { model_code: 'JF5' }), S(900000, { model_code: null }), S(900000, { mfg_year: 2020 })], car)
+ok(h && h.price === 550000 && h.n === 2 && h.few && h.basis === '2 sales · N-BOX G · 2022 · 3.5B · last month', 'another trim, score, chassis code (or none) and a year 2 away never count; 2 sales = few')
+ok(price([S(1200000, { model: 'N-BOX CUSTOM L' }), S(900000, { grade: '3.5A' }), S(900000, { grade: '4B' })], car) === null, 'no sale of this trim and score: no price (never a neighbouring score)')
+h = price([S(500000), S(520000), S(540000), S(900000, { mfg_year: 2023 }), S(100000, { mfg_year: 2021 })], car)
+ok(h.price === 520000 && h.n === 3 && !h.few && h.basis.includes('· 2022 ·'), '3 sales of the same year: the other years are left out')
+h = price([S(500000), S(520000), S(700000, { mfg_year: 2023 }), S(300000, { mfg_year: 2021 })], car)
+ok(h.n === 4 && h.price === 505000 && h.basis.includes('2021–2023'), 'fewer than 3 of the same year: 1 year either side')
+h = price([S(600000, { mileage_km: 41000 }), S(620000, { mileage_km: 80000 }), S(640000, { mileage_km: 55000 }), S(200000, { mileage_km: 81000 }), S(900000, { mileage_km: 39000 })], car)
+ok(h.n === 3 && h.price === 620000 && h.basis.endsWith('similar mileage'), 'mileage within 20,000 km (40,000 to 80,000) when 3 remain')
+h = price([S(600000, { mileage_km: 60000 }), S(620000, { mileage_km: 150000 }), S(640000, { mileage_km: 160000 })], car)
+ok(h.n === 3 && !h.basis.includes('mileage'), 'fewer than 3 near in mileage: mileage is not used')
+h = price([S(500000, { color: 'ク　ロ' }), S(520000, { color: 'クロ' }), S(540000, { color: 'ク ロ' }), S(900000), S(900000)], car)
+ok(h.n === 3 && h.price === 520000 && h.basis.endsWith('same colour'), 'the same colour (however it is spaced) when 3 remain')
+ok(price([S(500000, { color: 'クロ' }), S(900000), S(900000)], car).n === 3, 'fewer than 3 of the colour: colour is not used')
+ok(price([S(5001000), S(5002000)], car).price === 5005000 && price([S(5000000)], car).price === 5000000, 'history price: the average is rounded UP to the next 5,000 yen')
+ok(price([S(1, { model: 'VOXY OTHERS' })], { ...car, model: 'VOXY OTHERS' }) === null && price([S(1)], { ...car, mfg_year: null }) === null, 'an "OTHERS" trim or an unknown year has nothing comparable')
+ok(price([S(500000, { model: ' n-box g ' , model_code: '6BA-JF3' })], car)?.price === 500000, 'the emission prefix and letter case do not matter')
+h = price([S(500000, { auction_date: '2026-10-30' }), S(600000, { auction_date: '2026-11-28' }), S(900000, { auction_date: '2026-10-29' }), S(100000, { auction_date: '2026-09-01' })])
+ok(h.n === 2 && h.months === 1 && h.price === 550000, 'recent first: the last month (from 30 October) holds sales, so older ones are left out')
+h = price([S(500000, { auction_date: '2026-10-05' }), S(700000, { auction_date: '2026-09-30' }), S(900000, { auction_date: '2026-09-29' })])
+ok(h.months === 2 && h.n === 2 && h.basis.includes('last 2 months'), 'none in the last month: the last 2 months')
+h = price([S(640000, { auction_date: '2026-09-02' })])
+ok(h.months === 3 && h.few && h.basis.includes('last 3 months'), 'then 3 months, and so on')
+h = price([S(500000), S(520000), S(555000), S(990000, { auction_date: '2026-09-02' })])
+ok(h.low === 500000 && h.high === 555000 && h.price === 525000, 'lowest and highest come from the same sales as the average')
+ok(price([S(500000, { auction_date: null })]) === null, 'a sale without a day is in no month')
+ok(monthsBefore('2026-03-31', 1) === '2026-02-28' && monthsBefore('2026-01-15', 2) === '2025-11-15' && monthsBefore('2026-11-30', 1) === '2026-10-30', 'months are counted like the database counts them')
 ok(gradeParts('4.5') && gradeParts('4.5').letter === '' && gradeParts('SA').main === 'S' && gradeParts('SA').letter === 'A', 'grade parts: 4.5 / SA')
 {
   const mk = (id, brand, model, cc, a) => ({ id, brand, model, cc, currency_code: 'JPY', year: 2026, amt_12m_24m: a, amt_24m_36m: a, amt_36m_48m: a, amt_48m_60m: a, amt_60m_plus: a })

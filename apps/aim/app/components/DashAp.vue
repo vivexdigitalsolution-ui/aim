@@ -61,7 +61,7 @@
           <div v-else-if="!best.length" class="muted small" style="margin-top: 8px">No open car has both a market price and a docket yet.</div>
           <template v-else>
             <NuxtLink v-for="c in best" :key="c.id" :to="`/margin?lot=${c.id}`" class="rowc">
-              <span class="grow"><b>{{ c.brand }} {{ c.model }}</b><small class="muted">{{ c.history ? 'Usually sells ' + yen(c.history.price) : 'no sale history' }} · {{ closesInfo(c.bid_deadline, now).text }}</small></span>
+              <span class="grow"><b>{{ c.brand }} {{ c.model }}</b><small class="muted">{{ c.history ? 'Usually sells ' + yen(c.history.price) + (c.history.few ? ' (few sales)' : '') : 'No comparable sales' }} · {{ closesInfo(c.bid_deadline, now).text }}</small></span>
               <span class="ra"><b class="up">{{ c.headroom == null ? '—' : (c.headroom >= 0 ? '+' : '−') + yen(Math.abs(c.headroom)) }}</b><small class="muted">room to bid</small></span>
             </NuxtLink>
           </template>

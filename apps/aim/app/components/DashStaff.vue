@@ -103,7 +103,7 @@
                 <td><NuxtLink :to="`/margin?lot=${c.id}`"><b>{{ c.brand }} {{ c.model }}</b></NuxtLink><small class="muted">{{ [c.mfg_year, c.grade, c.venue].filter(Boolean).join(' · ') }}</small></td>
                 <td class="r nw">{{ isPlaceholderDeadline(c.bid_deadline) ? 'TBA' : timeLeft(c.bid_deadline, now).label }}</td>
                 <td class="r nw">{{ c.maxBid ? yen(c.maxBid) : '—' }}</td>
-                <td class="r nw">{{ c.history ? yen(c.history.price) : '—' }}</td>
+                <td class="r nw" :title="c.history?.basis || 'No comparable sales'">{{ c.history ? yen(c.history.price) : '—' }}<small v-if="c.history?.few" class="muted">few sales</small></td>
                 <td class="r nw up"><b>{{ c.headroom == null ? '—' : (c.headroom >= 0 ? '+' : '−') + yen(Math.abs(c.headroom)) }}</b></td>
               </tr>
             </tbody>

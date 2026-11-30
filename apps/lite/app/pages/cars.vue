@@ -34,10 +34,10 @@
           <div class="pricerow">
             <div class="estrow" :class="{ opc: c.op }">
               <div v-if="impOf(c) && impOf(c)!.kind !== 'none'" class="est" :class="{ col: c.op }" :title="c.op ? 'Estimated import price at the One price' : 'Estimated import price at the suggested bid (what cars like this usually sell for)'">
-                <template v-if="impOf(c)!.kind === 'amt'"><span class="el">{{ c.op ? 'Estimate Import Price' : 'Est.' }}</span>
+                <template v-if="impOf(c)!.kind === 'amt'"><span class="el">{{ c.op ? 'Estimate Import Price' : impOf(c)!.few ? 'Est. · few sales' : 'Est.' }}</span>
                 <b class="ev">RM {{ Math.round(impOf(c)!.myr!).toLocaleString('en-US') }}</b>
                 </template>
-                <b v-else class="ev need">Pick docket</b>
+                <b v-else class="ev need">{{ impOf(c)!.kind === 'nocomp' ? 'No comparable sales' : 'Pick docket' }}</b>
               </div>
               <div v-else class="est" :class="{ col: c.op }" aria-hidden="true" style="visibility: hidden"><span class="el">{{ c.op ? 'Estimate Import Price' : 'Est.' }}</span><b class="ev">RM 0</b></div>
               <CarFlags :docket="c.op ? !!c.docket_id : flags.docket(c.id)" :review="c.op ? !!c.needs_review : flags.review(c.id)" />
@@ -124,12 +124,13 @@ async function loadCardPrices(list: any[]) {
   } catch { canImp.value = false }      // a customer account (or anything failing): no import price on the cards, the cars still show
 }
 const cardTick = ref(0)
-function impOf(c: any): { kind: 'amt' | 'pick' | 'none'; myr?: number } | null {
+function impOf(c: any): { kind: 'amt' | 'pick' | 'none' | 'nocomp'; myr?: number; few?: boolean } | null {
   void cardTick.value
   const ref_ = dutyRef.value, fees = cardFees.value
   if (!canImp.value || !ref_ || !fees || !(rate.value > 0)) return null
   const row = cardRows.get(c.id)
   if (!c.op && !row) return null      // not loaded yet
+  if (!c.op && row && 'price_jpy' in row && row.price_jpy == null) return { kind: 'nocomp' }      // nothing like this car was sold
   let duty: number | null = row?.duty_myr != null ? Number(row.duty_myr) : null
   if (duty == null) {
     const own = c.op && c.docket_id ? ref_.dockets.find((d) => d.id === c.docket_id) : null
@@ -145,7 +146,7 @@ function impOf(c: any): { kind: 'amt' | 'pick' | 'none'; myr?: number } | null {
   const jpy = c.op ? (c.price_jpy > 0 ? Number(c.price_jpy) : null) : nn(row?.price_jpy)
   if (!jpy || duty == null) return null
   const p = offerPricing({ historyJpy: jpy, rate: rate.value, dutyMyr: duty, portMyr: fees.port, inlandMyr: fees.inland, apFeeMyr: fees.apFee })
-  return p.importMyr != null ? { kind: 'amt', myr: p.importMyr } : null
+  return p.importMyr != null ? { kind: 'amt', myr: p.importMyr, few: !c.op && !!row?.few } : null
 }
 const listBack = useListRestore('lite-cars', () => cars.value.length, () => total.value, more)      // Back from a car returns to the same place in the list
 const years = Array.from({ length: 12 }, (_, i) => new Date().getFullYear() - i)

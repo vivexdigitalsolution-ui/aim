@@ -32,7 +32,7 @@ async function loadBoard(core) {
     apFeeMyr: preset('offer_ap_fee_myr') >= 0 ? preset('offer_ap_fee_myr') : core.DEFAULT_AP_FEE_MYR,
   }
 
-  const open = await all(() => supabase.from('lots').select('id,brand,model,model_code,grade,mfg_year,mileage_km,start_price_jpy,photos,venue,auction_date,lot_no,bid_deadline').gt('bid_deadline', new Date().toISOString()).eq('my_eligible', true).order('bid_deadline').order('id'))
+  const open = await all(() => supabase.from('lots').select('id,brand,model,model_code,grade,color,mfg_year,mileage_km,start_price_jpy,photos,venue,auction_date,lot_no,bid_deadline').gt('bid_deadline', new Date().toISOString()).eq('my_eligible', true).order('bid_deadline').order('id'))
   const ids = open.map((l) => l.id)
   const cat = new Map(), cost = new Map()
   for (const part of chunks(ids, 100)) {
@@ -52,23 +52,20 @@ async function loadBoard(core) {
     return { ...l, variant_id: link.variantId, model_id: link.modelId, level: c?.level || 'none', dutyMyr: cost.get(l.id) ?? null, market: core.lookupMarketById(market, { ...link, year: l.mfg_year }), history: null }
   })
   const need = lots.filter((l) => l.market && l.dutyMyr != null)
-  // the model family (migration 55): "GR COROLLA", not just the first word "GR" (that took the GR86 and GR Yaris too)
-  const famOf = new Map()
-  for (let i = 0; i < need.length; i += 100) {
-    const f = await supabase.from('lots').select('id,model_family').in('id', need.slice(i, i + 100).map((l) => l.id))
-    if (!f.error) for (const r of f.data || []) if (r.model_family) famOf.set(r.id, r.model_family)
+  // the usual winning price, like for like (core historyPrice): same make and the very same model name; it narrows the rest
+  const saleKey = (brand, model) => brand + '|' + model.trim().toUpperCase()
+  const sold = new Map()
+  for (const brand of new Set(need.map((l) => l.brand))) {
+    const names = [...new Set(need.filter((l) => l.brand === brand).map((l) => l.model))]
+    for (let i = 0; i < names.length; i += 25) {
+      for (const s of await all(() => supabase.from('lot_history').select('id,model,grade,sold_price_jpy,mfg_year,model_code,mileage_km,color,auction_date').eq('brand', brand).in('model', names.slice(i, i + 25)).eq('result', 'sold').gt('sold_price_jpy', 0).order('id'))) {
+        const k = saleKey(brand, s.model)
+        if (!sold.has(k)) sold.set(k, [])
+        sold.get(k).push({ ...s, price: Number(s.sold_price_jpy) })
+      }
+    }
   }
-  const famKey = (l) => l.brand + '|' + (famOf.get(l.id) || l.model.split(/\s+/)[0])
-  const hist = new Map()
-  for (const key of new Set(need.map(famKey))) {
-    const i = key.indexOf('|'), b = key.slice(0, i), w = key.slice(i + 1)
-    const { data } = await supabase.from('lot_history').select('grade,sold_price_jpy,mfg_year,model_code').eq('brand', b).ilike('model', w + '%').eq('result', 'sold').not('sold_price_jpy', 'is', null).order('auction_date', { ascending: false }).limit(2000)
-    hist.set(key, data || [])
-  }
-  for (const l of need) {
-    const sales = (hist.get(famKey(l)) || []).filter((s) => l.mfg_year && s.mfg_year && Math.abs(s.mfg_year - l.mfg_year) <= 1).map((s) => ({ grade: s.grade, price: Number(s.sold_price_jpy), model_code: s.model_code }))
-    l.history = core.historyPrice(sales, l.grade, l.model_code)
-  }
+  for (const l of need) l.history = core.historyPrice(sold.get(saleKey(l.brand, l.model)) || [], l)
 
   function evaluate(l, s) {
     const none = { ...l, sellMyr: null, confidence: 'none', maxBid: null, atHistory: null }

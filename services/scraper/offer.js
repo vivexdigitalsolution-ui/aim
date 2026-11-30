@@ -68,10 +68,10 @@ async function loadSales(brands) {
   const since = new Date(Date.now() - weeks * 7 * 86400000).toISOString().slice(0, 10)
   const out = new Map()
   for (let from = 0; ; from += 1000) {
-    const { data, error } = await supabase.from('lot_history').select('brand,model,grade,model_code,sold_price_jpy').in('brand', brands).eq('result', 'sold')
+    const { data, error } = await supabase.from('lot_history').select('brand,model,grade,model_code,sold_price_jpy,mfg_year,mileage_km,color,auction_date').in('brand', brands).eq('result', 'sold')
       .gte('auction_date', since).not('sold_price_jpy', 'is', null).order('id').range(from, from + 999)
     if (error) throw new Error('history: ' + error.message)
-    data.forEach((h) => { const k = `${h.brand}|${h.model}`.toUpperCase(); if (!out.has(k)) out.set(k, []); out.get(k).push({ grade: h.grade, price: Number(h.sold_price_jpy), model_code: h.model_code }) })
+    data.forEach((h) => { const k = `${h.brand}|${h.model}`.toUpperCase(); if (!out.has(k)) out.set(k, []); out.get(k).push({ model: h.model, grade: h.grade, price: Number(h.sold_price_jpy), model_code: h.model_code, mfg_year: h.mfg_year, mileage_km: h.mileage_km, color: h.color, auction_date: h.auction_date }) })
     if (data.length < 1000) break
   }
   return out
@@ -159,9 +159,9 @@ async function saveBatch(chosen, appendTo = null, held = []) {
 let rules = null      // app/utils/recommendRules.ts
 let fuel = null      // app/utils/fuel.ts
 let historyPriceFn = null      // app/utils/historyPrice.ts (the report's own rule), loaded once
-/** True when the car has a history price: the same rule as the report (same grade, same model code). */
+/** True when the car has a history price: the same like-for-like rule as the report (core historyPrice). */
 function bodyHistOf(sales, l) {
-  return !!historyPriceFn(sales.get(`${l.brand}|${l.model}`.toUpperCase()) || [], lotGrade(l), l.model_code)
+  return !!historyPriceFn(sales.get(`${l.brand}|${l.model}`.toUpperCase()) || [], { ...l, grade: lotGrade(l) })
 }
 
 const modelKey = (brand, name, code) => `${brand}|${name}|${code || ''}`

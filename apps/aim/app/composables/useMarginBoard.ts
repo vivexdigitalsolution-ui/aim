@@ -1,13 +1,13 @@
 import { mergeManualRows, DEFAULT_PORT_MYR, DEFAULT_INLAND_MYR, DEFAULT_AP_FEE_MYR, historyPrice, lookupMarketById, sellFromRow, maxBidJpy, marginAtBid, type IdMarketRow, type Confidence } from '@aim/core'
 
 export interface BoardLot {
-  id: string; brand: string; model: string; model_code: string | null; grade: string | null; mfg_year: number | null; mileage_km: number | null
+  id: string; brand: string; model: string; model_code: string | null; grade: string | null; mfg_year: number | null; mileage_km: number | null; color?: string | null
   start_price_jpy: number | null; photos: string[] | null; venue: string; auction_date: string; lot_no: string; bid_deadline: string
   variant_id: string | null; model_id: string | null; level: 'variant' | 'model' | 'none'
   dutyMyr: number | null            // staff: the duty. AP holder: duty + port + inland as ONE number
   costParts?: { dutyMyr: number; portMyr: number; inlandMyr: number } | null      // AP holder: the same number split in its three parts (migration 53); null before it is run
   market: { row: IdMarketRow; wider: boolean } | null
-  history: { price: number; n: number; basis: string } | null
+  history: { price: number; n: number; basis: string; few: boolean } | null
 }
 // japanInlandJpy: the extra Japan inland transfer (yen) when the car is far from the port; port / inland (RM) default to the company's fees. reconMyr (a plain RM amount) is still accepted by older pages.
 export interface Settings { targetPct: number; reconMyr?: number; japanInlandJpy?: number; portMyr?: number; inlandMyr?: number; apFeeMyr: number }
@@ -53,7 +53,7 @@ export function useMarginBoard() {
 
     const open: any[] = []
     for (let from = 0; ; from += 1000) {
-      const { data, error } = await db.from('lots').select('id,brand,model,model_code,grade,mfg_year,mileage_km,start_price_jpy,photos,venue,auction_date,lot_no,bid_deadline')
+      const { data, error } = await db.from('lots').select('id,brand,model,model_code,grade,color,mfg_year,mileage_km,start_price_jpy,photos,venue,auction_date,lot_no,bid_deadline')
         .gt('bid_deadline', new Date().toISOString()).eq('my_eligible', true).order('bid_deadline').order('id').range(from, from + 999)
       if (error) throw error
       open.push(...(data || []))
@@ -110,25 +110,24 @@ export function useMarginBoard() {
       }
     })
 
-    // the usual winning price: sold results of the same brand + model name, cars of nearly the same year, same grade (core historyPrice)
-    // (the model family is the model name USS lists it under, "GR COROLLA": the first word alone would take the GR86 and GR Yaris too. Before migration 55 the first word is used.)
-    const need = out.filter((l) => l.market && l.dutyMyr != null)
-    const famOf = new Map<string, string>()
-    for (const part of chunks(need.map((l) => l.id), 100)) {
-      const f = await db.from('lots').select('id,model_family').in('id', part)
-      if (!f.error) for (const r of (f.data || []) as any[]) if (r.model_family) famOf.set(r.id, r.model_family)
+    // the usual winning price, like for like (core historyPrice): the past sales of the same make and the very same model name (the trim is
+    // part of it), from the year before to the year after. historyPrice then narrows them by chassis code, score, year, mileage and colour.
+    const need = out.filter((l) => l.market && l.dutyMyr != null && l.mfg_year)
+    const saleKey = (brand: string, model: string) => brand + '|' + model.trim().toUpperCase()
+    const sold = new Map<string, any[]>()
+    for (const brand of new Set(need.map((l) => l.brand))) {
+      const mine = need.filter((l) => l.brand === brand), years = mine.map((l) => l.mfg_year!)
+      for (const names of chunks([...new Set(mine.map((l) => l.model))], 25)) {
+        for (let from = 0; ; from += 1000) {
+          const { data, error } = await db.from('lot_history').select('model,grade,sold_price_jpy,mfg_year,model_code,mileage_km,color,auction_date').eq('brand', brand).in('model', names)
+            .eq('result', 'sold').gt('sold_price_jpy', 0).gte('mfg_year', Math.min(...years) - 1).lte('mfg_year', Math.max(...years) + 1).order('id').range(from, from + 999)
+          if (error) break      // a plan without the sold results: no usual price
+          for (const s of (data || []) as any[]) { const k = saleKey(brand, s.model); (sold.get(k) || sold.set(k, []).get(k)!).push({ ...s, price: Number(s.sold_price_jpy) }) }
+          if ((data || []).length < 1000) break
+        }
+      }
     }
-    const famKey = (l: BoardLot) => l.brand + '|' + (famOf.get(l.id) || l.model.split(/\s+/)[0])
-    const hist = new Map<string, any[]>()
-    for (const key of new Set(need.map(famKey))) {
-      const i = key.indexOf('|'), b = key.slice(0, i), w = key.slice(i + 1)
-      const { data } = await db.from('lot_history').select('grade,sold_price_jpy,mfg_year,model_code').eq('brand', b).ilike('model', w + '%').eq('result', 'sold').not('sold_price_jpy', 'is', null).order('auction_date', { ascending: false }).limit(2000)
-      hist.set(key, data || [])
-    }
-    for (const l of need) {
-      const sales = (hist.get(famKey(l)) || []).filter((s) => l.mfg_year && s.mfg_year && Math.abs(s.mfg_year - l.mfg_year) <= 1).map((s) => ({ grade: s.grade, price: Number(s.sold_price_jpy), model_code: s.model_code }))
-      l.history = historyPrice(sales, l.grade, l.model_code)
-    }
+    for (const l of need) l.history = historyPrice(sold.get(saleKey(l.brand, l.model)) || [], l)
 
     lots.value = out
     stats.value = { open: out.length, noLink: out.filter((l) => l.level === 'none').length, noMarket: out.filter((l) => !l.market).length, noDuty: out.filter((l) => l.dutyMyr == null).length }
