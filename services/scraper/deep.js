@@ -20,6 +20,7 @@
 const supabase = require('./lib/db')
 const claude = require('./lib/claude')
 const { enrichLot } = require('./lib/enrich')
+const { headerZoom } = require('./lib/sheetzoom')
 const { loadRef } = require('./lib/ref')
 const { ensureTargets, runScrape } = require('./lib/targets')
 const { sameCode } = require('./lib/pick')
@@ -61,7 +62,7 @@ async function readUnits() {
       const { data: lot } = await supabase.from('lots').select('*').eq('id', unit.lot_id).maybeSingle()
       if (!lot) { await mark({ enrich_status: 'error', enrich_note: 'this car is no longer in the list (its auction has passed)' }); continue }
       const forceDocket = unit.docket_id ? ref.dockets.find((d) => d.id === unit.docket_id) || null : null      // a docket staff chose is kept
-      const r = await enrichLot({ lot, ref, ask: claude.ask, imageBlock: claude.imageBlock, forceDocket })
+      const r = await enrichLot({ lot, ref, ask: claude.ask, imageBlock: claude.imageBlock, zoom: headerZoom, forceDocket })
       const up = await supabase.from('lots').update({ ...r.patch, enriched_at: now(), enrich_note: r.notes.join('; ') || null }).eq('id', lot.id)
       if (up.error) throw new Error(up.error.message)
       if (r.cost) {

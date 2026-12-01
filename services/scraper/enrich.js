@@ -11,7 +11,7 @@
  * buyers and staff to check the sheet.
  *
  *   node enrich.js                 every car not done yet (max 100 in total)
- *   node enrich.js --limit 300     more cars in one run (bidding cars first, the rest of the limit goes to One price cars)
+ *   node enrich.js --limit 6000    more cars in one run (bidding cars first, the rest of the limit goes to One price cars); without it: 100
  *   node enrich.js --only bid      just the bidding cars      (--only oneprice: just the One price cars)
  *   node enrich.js --features      re-read only the cars that have no features read from the sheet (text match only, or none)
  *   node enrich.js --force         redo cars that were already done (the first ones by deadline: add --limit or --model)
@@ -27,6 +27,8 @@
 const supabase = require('./lib/db')
 const claude = require('./lib/claude')
 const { enrichLot } = require('./lib/enrich')
+const { headerZoom } = require('./lib/sheetzoom')
+const { saveWords } = require('./lib/learn')
 const { loadRef } = require('./lib/ref')
 const { saveDecision, saveFeatures } = require('./lib/lotdecision')
 const { refreshBatchCopies } = require('./lib/batchcopy')
@@ -46,37 +48,50 @@ if (ONLY && !['bid', 'oneprice'].includes(ONLY)) { console.log('--only needs bid
 
 // what a read fills in: same column names in lots and one_price_lots
 const READ_FIELDS = ['model_code', 'chassis_no', 'first_reg_month', 'mfg_month', 'mfg_year', 'inspection_until', 'doors', 'seats', 'drive', 'fuel', 'steering',
-  'sales_points', 'pick_score', 'pick_reason', 'accident', 'inspector_report_en', 'needs_review', 'review_note']
+  'sales_points', 'pick_score', 'pick_reason', 'accident', 'inspector_report_en', 'needs_review', 'review_note', 'sheet_info', 'interior_color']
 
-const stats = { done: 0, priced: 0, failed: 0, copied: 0, flagged: 0 }
+const stats = { done: 0, priced: 0, failed: 0, copied: 0, flagged: 0, words: 0 }
 let stop = false
+
+/** The database gives at most 1000 rows for one request: asks again until `limit` rows or no more. The order of `build` must be unique. */
+async function upTo(build, limit) {
+  const out = []
+  while (out.length < limit) {
+    const size = Math.min(1000, limit - out.length)
+    const { data, error } = await build().range(out.length, out.length + size - 1)
+    if (error) throw error
+    out.push(...data)
+    if (data.length < size) break
+  }
+  return out
+}
 
 // ── bidding cars ──────────────────────────────────────────────────────────────
 
 async function bidLots(limit) {
-  let q = supabase.from('lots').select('*').eq('my_eligible', true).gt('bid_deadline', new Date().toISOString()).gte('auction_date', require('./lib/cutoff').jstToday()).order('bid_deadline').limit(limit)
-  if (!FORCE) q = q.is('enriched_at', null)
-  if (MODEL) q = q.ilike('model', '%' + MODEL + '%')
+  const now = new Date().toISOString()
+  const build = () => {
+    let q = supabase.from('lots').select('*').eq('my_eligible', true).gt('bid_deadline', now).gte('auction_date', require('./lib/cutoff').jstToday()).order('bid_deadline').order('id')
+    if (!FORCE) q = q.is('enriched_at', null)
+    if (MODEL) q = q.ilike('model', '%' + MODEL + '%')
+    if (FEATURES) q = q.not('enriched_at', 'is', null)
+    return q
+  }
   if (FEATURES) {
-    q = q.not('enriched_at', 'is', null).limit(5000)
     const have = new Set()
     for (let from = 0; ; from += 1000) {
-      const f = await supabase.from('lot_features').select('lot_id').neq('evidence', 'text match').range(from, from + 999)
+      const f = await supabase.from('lot_features').select('lot_id').neq('evidence', 'text match').order('lot_id').order('key').range(from, from + 999)
       if (f.error) throw f.error
       f.data.forEach((r) => have.add(r.lot_id))
       if (f.data.length < 1000) break
     }
-    const { data, error } = await q
-    if (error) throw error
-    return data.filter((l) => !have.has(l.id)).slice(0, limit)
+    return (await upTo(build, Infinity)).filter((l) => !have.has(l.id)).slice(0, limit)
   }
-  const { data, error } = await q
-  if (error) throw error
-  return data
+  return upTo(build, limit)
 }
 
 async function enrichBid(lot, ref) {
-  const r = await enrichLot({ lot, ref, ask: claude.ask, imageBlock: claude.imageBlock })
+  const r = await enrichLot({ lot, ref, ask: claude.ask, imageBlock: claude.imageBlock, zoom: headerZoom })
   const up = await supabase.from('lots').update({ ...r.patch, enriched_at: new Date().toISOString(), enrich_note: r.notes.join('; ') || null }).eq('id', lot.id)
   if (up.error) throw new Error(up.error.message)
   if (r.cost) {
@@ -87,6 +102,7 @@ async function enrichBid(lot, ref) {
   if (r.decided) { const e1 = await saveDecision(supabase, lot.id, r.decided); if (e1) console.log('   decision not saved: ' + e1) }
   const e2 = await saveFeatures(supabase, lot.id, r.features || []); if (e2) console.log('   features not saved: ' + e2)
   await refreshBatchCopies(lot.id)
+  stats.words += await saveWords(supabase, ref, r.learned)
   return r
 }
 
@@ -96,33 +112,31 @@ async function onePriceRows(limit) {
   // open = the offer has not ended, or the car has no end date (ASNET: it is removed once no longer listed). The soonest ending come first.
   const hasSource = !(await supabase.from('one_price_lots').select('source').limit(1)).error      // false until migration 63 has run
   const now = new Date().toISOString()
-  let q = supabase.from('one_price_lots').select('*')
-  q = hasSource ? q.or(`deadline.gt."${now}",and(source.eq.asnet,deadline.is.null)`) : q.gt('deadline', now)
-  // an ASNET car waits until the scrape has saved its page's equipment line: its basic equipment comes only from there
+  const build = () => {
+    let q = supabase.from('one_price_lots').select('*')
+    q = hasSource ? q.or(`deadline.gt."${now}",and(source.eq.asnet,deadline.is.null)`) : q.gt('deadline', now)
+    // an ASNET car waits until the scrape has saved its page's equipment line: its basic equipment comes only from there
+    if (hasSource) q = q.or('source.neq.asnet,equipment.not.is.null')
+    if (SOURCE) q = q.eq('source', SOURCE)
+    q = q.order('deadline', { ascending: true, nullsFirst: false }).order('id')
+    if (!FORCE) q = q.is('enriched_at', null)
+    if (MODEL) q = q.ilike('model', '%' + MODEL + '%')
+    if (FEATURES) q = q.not('enriched_at', 'is', null)
+    return q
+  }
   if (hasSource) {
-    q = q.or('source.neq.asnet,equipment.not.is.null')
     const waiting = await supabase.from('one_price_lots').select('id', { count: 'exact', head: true }).eq('source', 'asnet').is('equipment', null)
     if (waiting.count && SOURCE !== 'uss') console.log(`${waiting.count} ASNET car(s) wait for their equipment (node asnet.js --from-db --write saves it): not read`)
   }
-  if (SOURCE) q = q.eq('source', SOURCE)
-  q = q.order('deadline', { ascending: true, nullsFirst: false }).limit(limit)
-  if (!FORCE) q = q.is('enriched_at', null)
-  if (MODEL) q = q.ilike('model', '%' + MODEL + '%')
-  if (FEATURES) {
-    const { data, error } = await q.not('enriched_at', 'is', null).limit(5000)
-    if (error) throw error
-    return data.filter((o) => !(Array.isArray(o.features) && o.features.some((f) => f && f.evidence && f.evidence !== 'text match'))).slice(0, limit)
-  }
-  const { data, error } = await q
-  if (error) throw error
-  return data
+  if (FEATURES) return (await upTo(build, Infinity)).filter((o) => !(Array.isArray(o.features) && o.features.some((f) => f && f.evidence && f.evidence !== 'text match'))).slice(0, limit)
+  return upTo(build, limit)
 }
 
 /** a One price row in the shape the sheet read expects. An ASNET car carries its trim in the name and is matched strictly (exact_only). */
 function asLot(o, ref) {
   const strict = o.source === 'asnet'
   return {
-    id: o.id, brand: o.brand, model: strict ? ref.duty.trimmedName(o.model, o.grade) : o.model, exact_only: strict, maker_code: o.maker_code, car_code: o.car_code, model_code: o.model_code, grade: o.auction_grade, interior_grade: null,
+    id: o.id, source: o.source || 'uss', brand: o.brand, model: strict ? ref.duty.trimmedName(o.model, o.grade) : o.model, exact_only: strict, maker_code: o.maker_code, car_code: o.car_code, model_code: o.model_code, grade: o.auction_grade, interior_grade: null,
     mfg_year: o.mfg_year, mfg_month: o.mfg_month, mileage_km: o.mileage_km, engine_cc: o.engine_cc, transmission: o.transmission, drive: o.drive, fuel: o.fuel,
     equipment: o.equipment, notes: o.grade ? `Variant (Japanese listing): ${o.grade}` : null, inspector_report: null, sheet_url: o.sheet_url, photos: o.photos, seats: o.seats, sales_points: null,
   }
@@ -148,7 +162,7 @@ async function copyFromBid(o) {
 
 async function enrichOnePrice(o, ref) {
   if (!FORCE && await copyFromBid(o)) { stats.copied++; return { copied: true } }
-  const r = await enrichLot({ lot: asLot(o, ref), ref, ask: claude.ask, imageBlock: claude.imageBlock })
+  const r = await enrichLot({ lot: asLot(o, ref), ref, ask: claude.ask, imageBlock: claude.imageBlock, zoom: headerZoom })
   const dec = r.decided?.decision
   const up = await supabase.from('one_price_lots').update({
     ...r.patch, enriched_at: new Date().toISOString(), enrich_note: r.notes.join('; ') || null,
@@ -158,6 +172,7 @@ async function enrichOnePrice(o, ref) {
   }).eq('id', o.id)
   if (up.error) throw new Error(up.error.message)
   if (r.cost) stats.priced++
+  stats.words += await saveWords(supabase, ref, r.learned)
   return r
 }
 
@@ -202,6 +217,8 @@ async function main() {
   const flagCol = await supabase.from('lots').select('needs_review').limit(1)
   if (flagCol.error) { console.log('Run supabase/migrations/44_enrich_one_price_review_flag.sql first (the "check the sheet" flag column is missing): ' + flagCol.error.message); process.exit(1) }
   const ref = await loadRef()
+  if (!ref.dictionary) console.log('Note: run supabase/migrations/69 and 70 (feature dictionary) in the Supabase SQL editor. Until then no new feature words are learned.')
+  if (!ref.hasSheetInfo) console.log('Note: run supabase/migrations/68_sheet_names_interior.sql in the Supabase SQL editor. Until then the Japanese names and the interior colour column are not saved.')
   console.log(`Reference: ${ref.dockets.length} dockets, rates ${Object.keys(ref.fx).join(', ') || 'NONE'}`)
   if (!ref.dockets.length) { console.log('No dockets in the database. Run: node ../scripts/copy-reference.mjs'); process.exit(1) }
 
@@ -217,7 +234,7 @@ async function main() {
     else await pass('One price car(s)', await onePriceRows(left), ref, enrichOnePrice, 'one_price_lots')
   }
   if (DRY) return
-  console.log(`\nDone ${stats.done} (read by Claude), copied ${stats.copied} (same car already read), duty worked out for ${stats.priced}, flagged "check the sheet" ${stats.flagged}, failed ${stats.failed}. ${claude.summary()}`)
+  console.log(`\nDone ${stats.done} (read by Claude), copied ${stats.copied} (same car already read), duty worked out for ${stats.priced}, flagged "check the sheet" ${stats.flagged}, failed ${stats.failed}. New words in the feature dictionary: ${stats.words}. ${claude.summary()}`)
 }
 
 main().catch((e) => { console.error(e); process.exit(1) })

@@ -34,6 +34,16 @@ async function loadRef() {
   for (const t of targets) if (t.model_name && !families.has(t.maker_code + '|' + t.car_code)) families.set(t.maker_code + '|' + t.car_code, t.model_name)
   // migration 17 adds lots.steering: until it is run, the reading does not try to save it
   const hasSteering = !(await supabase.from('lots').select('steering').limit(1)).error
+  // migration 68 adds sheet_info (the sheet's Japanese names) and interior_color to both car tables
+  const hasSheetInfo = !(await supabase.from('lots').select('sheet_info,interior_color').limit(1)).error && !(await supabase.from('one_price_lots').select('sheet_info,interior_color').limit(1)).error
+  // the words the feature dictionary has learned (migrations 69 and 70); null until both are run: then nothing is learned
+  let dictionary = []
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await supabase.from('feature_dictionary').select('word,key,label,grp,active').order('word').range(from, from + 999)
+    if (error) { dictionary = null; break }
+    dictionary.push(...data)
+    if (data.length < 1000) break
+  }
   // v2: dockets a person confirmed for an exact car (core confirmKey): used first, no AI cost
   const mappedDockets = dockets.map((d) => ({ ...d, amt_12m_24m: num(d.amt_12m_24m), amt_24m_36m: num(d.amt_24m_36m), amt_36m_48m: num(d.amt_36m_48m), amt_48m_60m: num(d.amt_48m_60m), amt_60m_plus: num(d.amt_60m_plus) }))
   const docketById = new Map(mappedDockets.map((d) => [d.id, d]))
@@ -41,7 +51,7 @@ async function loadRef() {
   const cf = await supabase.from('docket_confirmations').select('key,docket_id')
   if (!cf.error) for (const r of cf.data) { const d = docketById.get(r.docket_id); if (d) confirmations.set(r.key, d) }
   return {
-    duty, families, hasSteering, confirmations, hasDecisions: !cf.error, rates: rates.map((r) => ({ ...r, multiplier: Number(r.multiplier) })), currencies, fx,
+    duty, families, hasSteering, hasSheetInfo, dictionary, confirmations, hasDecisions: !cf.error, rates: rates.map((r) => ({ ...r, multiplier: Number(r.multiplier) })), currencies, fx,
     dockets: mappedDockets,
   }
 }

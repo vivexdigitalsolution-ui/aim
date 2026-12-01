@@ -33,7 +33,7 @@
     <div v-if="rate" class="muted small" style="margin: 8px 2px 0">Rate used: ¥1 = RM {{ rate }}</div>
 
     <div v-if="err" class="err" style="margin-top: 12px">{{ err }}</div>
-    <div class="muted small" style="margin: 12px 2px">{{ loading ? 'Loading ...' : total + ' car' + (total === 1 ? '' : 's') }}<template v-if="kind === 'bidding' && (nFeat || ftext)"> · with {{ [...featKeys.map(featureLabel), ftext ? '“' + ftext + '”' : ''].filter(Boolean).join(' + ') }} <button class="lnkbtn" @click="clearFeat">clear</button></template><template v-if="hide && !loading && shown.length < cars.length"> · {{ cars.length - shown.length }} viewed hidden</template></div>
+    <div class="muted small" style="margin: 12px 2px">{{ loading ? 'Loading ...' : total + ' car' + (total === 1 ? '' : 's') }}<template v-if="kind === 'bidding' && (nFeat || ftext)"> · with {{ [...featKeys.map(nameOf), ftext ? '“' + ftext + '”' : ''].filter(Boolean).join(' + ') }} <button class="lnkbtn" @click="clearFeat">clear</button></template><template v-if="hide && !loading && shown.length < cars.length"> · {{ cars.length - shown.length }} viewed hidden</template></div>
 
     <div class="grid cars">
       <NuxtLink v-for="c in shown" :key="c.id" :to="c.op ? `/one-price/${c.id}` : `/cars/${c.id}`" class="card car" :class="{ seen: viewed.has(c.id) }" @click="viewed.mark(c.id)">
@@ -273,8 +273,23 @@ const featKeys = computed(() => feat.value.split(',').filter(Boolean))
 const nFeat = computed(() => featKeys.value.length)
 const fOpen = ref(false), fLoad = ref(false), fErr = ref(''), draft = ref(new Set<string>()), dText = ref(''), dFind = ref('')
 const featRows = useState<{ key: string; brand: string }[] | null>('cars-feature-rows', () => null)
+// the names of the features the dictionary has learned from the sheets (none before database update 69)
+const learnedNames = useState<Map<string, string>>('feature-words', () => new Map())
+const nameOf = (key: string) => learnedNames.value.get(key) || featureLabel(key)
+async function loadLearned() {
+  const m = new Map<string, string>()
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await db.from('feature_dictionary').select('key,label').eq('active', true).eq('confirmed', true).order('word').range(from, from + 999)
+    if (error) return
+    for (const r of (data || []) as any[]) if (!m.has(r.key)) m.set(r.key, r.label)
+    if ((data || []).length < 1000) break
+  }
+  learnedNames.value = m
+}
+onMounted(() => { if (featKeys.value.some((k) => k.startsWith('x:'))) loadLearned() })
 async function openFeat() {
   fOpen.value = true; fErr.value = ''; dFind.value = ''; draft.value = new Set(featKeys.value); dText.value = ftext.value
+  loadLearned()
   if (featRows.value) return
   fLoad.value = true
   try {
@@ -292,7 +307,7 @@ const chips = computed(() => {
   const c = new Map<string, number>()
   for (const r of featRows.value || []) { if (brand.value && r.brand !== brand.value) continue; c.set(r.key, (c.get(r.key) || 0) + 1) }
   const f = dFind.value.trim().toLowerCase()
-  return [...c.entries()].filter(([k]) => CATALOG.some((d) => d.key === k)).map(([key, n]) => ({ key, n, label: featureLabel(key) })).filter((x) => !f || x.label.toLowerCase().includes(f) || draft.value.has(x.key)).sort((a, b) => b.n - a.n)
+  return [...c.entries()].filter(([k, n]) => CATALOG.some((d) => d.key === k) || (n >= 3 && learnedNames.value.has(k))).map(([key, n]) => ({ key, n, label: nameOf(key) })).filter((x) => !f || x.label.toLowerCase().includes(f) || draft.value.has(x.key)).sort((a, b) => b.n - a.n)
 })
 function toggleDraft(k: string) { const s = new Set(draft.value); s.has(k) ? s.delete(k) : s.add(k); draft.value = s }
 async function applyFeat() { feat.value = [...draft.value].join(','); ftext.value = dText.value.trim(); fOpen.value = false; await reload() }

@@ -47,7 +47,8 @@ const STEPS = [
   { name: 'oneprice', mode: 'one_price', timeout: 4 * H },
   { name: 'photos', mode: 'photos', timeout: 3 * H },
   { name: 'history', mode: 'history', timeout: 3 * H },
-  { name: 'enrich', script: ['enrich.js', '--limit', process.env.ENRICH_LIMIT || '1500'], timeout: 5 * H, needs: 'scrape' },
+  // every car waiting to be read; ENRICH_LIMIT in .env caps the number (and so the Claude cost) of one run
+  { name: 'enrich', script: ['enrich.js', '--limit', process.env.ENRICH_LIMIT || '100000'], timeout: 8 * H, needs: 'scrape' },
   { name: 'features', script: ['extract-features.js', '--free'], timeout: H },
   { name: 'link', script: ['link-lots.js', '--write'], timeout: H },
   { name: 'snapshot', script: ['market-snapshot.js', '--write'], timeout: H },

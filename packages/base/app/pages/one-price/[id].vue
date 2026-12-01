@@ -66,6 +66,7 @@
             <tr v-for="r in specs" :key="r[0]"><td>{{ r[0] }}</td><td class="r">{{ r[1] }}</td></tr>
           </table>
           <div v-if="car.equipment" class="small" style="margin-top: 10px"><span class="muted">Equipment</span><br />{{ car.equipment }}</div>
+          <SheetNames :info="car.sheet_info" />
         </div>
 
         <div v-if="feats.length && hasTier('member')" class="card">
@@ -108,7 +109,7 @@ const specs = computed(() => {
   return ([
     ['Year', c.mfg_year ? c.mfg_year + (c.mfg_month ? '/' + String(c.mfg_month).padStart(2, '0') : '') : null], ['Mileage', c.mileage_km != null ? c.mileage_km.toLocaleString('en-US') + ' km' : null],
     ['Auction grade', c.auction_grade], ['Engine', c.engine_cc ? c.engine_cc.toLocaleString('en-US') + ' cc' : null], ['Transmission', c.transmission],
-    ['Fuel', c.fuel], ['Drive', c.drive], ['Colour', c.color], ['Chassis code', c.model_code],
+    ['Fuel', c.fuel], ['Drive', c.drive], ['Steering', c.steering === 'LHD' ? 'Left-hand drive' : c.steering === 'RHD' ? 'Right-hand drive' : '—'], ['Colour', c.color], ['Interior colour', c.interior_color && c.interior_color !== 'Unknown' ? c.interior_color : null], ['Chassis code', c.model_code],
   ] as [string, string | null][]).filter((r) => r[1])
 })
 onMounted(async () => {

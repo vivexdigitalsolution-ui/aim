@@ -55,7 +55,7 @@ ok(guessDocket([hz, hzl, hg], lot).docket?.id === 'hz', 'the rule picks the plai
   ok(!one('Sport exhaust', 'HKS高調').length && !one('Sport exhaust', 'HKSブローオフバルブ').length, 'HKS suspension or a blow-off valve is not an exhaust')
   ok(!one('Rear wing spoiler', "J'sレーシング リアキャンバーアーム").length, 'a camber arm is not a spoiler')
   const sp = one('Aftermarket gloss black rear spoiler', 'グロスブラックリヤスポイラー')
-  ok(sp.length === 1 && sp[0].label === 'Gloss black rear spoiler' && sp[0].source === 'unknown', 'a real spoiler stays, without any aftermarket label')
+  ok(sp.length === 1 && sp[0].key === 'rear_spoiler' && sp[0].label === 'Rear spoiler' && sp[0].source === 'unknown', 'a real spoiler stays, without any aftermarket label')
   ok(one('HKS exhaust', 'HKSマフラー')[0]?.key === 'sport_exhaust' && one('Exhaust', '社外マフラー')[0]?.key === 'sport_exhaust' && !one('Muffler dent', 'マフラー凹み').some((x) => x.key === 'sport_exhaust'), 'an exhaust is one only when the words say so')
   ok(one('Aftermarket wheels', '社外アルミ')[0]?.label === 'Alloy wheels' && one('Heated steering wheel', 'ステアリングヒーター').length === 1, 'wheels without the label; a steering wheel is not a road wheel')
   ok(one('Genuine 20 inch alloy wheels', '純正20AW').length === 1 && one('19-inch alloy wheels', '専用19AW').length === 1 && one('Rear spoiler', 'リアスポ').length === 1 && one('Spare wheel', 'スペアタイヤ').length === 1 && one('Dash camera', 'ドラレコ前後').length === 1 && one('Four-wheel drive', '駆動 2WD').length === 1, 'the short ways a sheet writes a part still count')

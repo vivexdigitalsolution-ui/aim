@@ -39,6 +39,7 @@ const path = require('path')
 const supabase = require('./lib/db')
 const claude = require('./lib/claude')
 const { enrichLot } = require('./lib/enrich')
+const { headerZoom } = require('./lib/sheetzoom')
 const { loadRef } = require('./lib/ref')
 const { shortlist, finalize, sameCode, isOthers, TOP_N, MID_N } = require('./lib/pick')
 const { pathToFileURL } = require('url')
@@ -335,7 +336,7 @@ async function main() {
       if (DRY) { toRead.slice(0, 20).forEach((l) => console.log(' -', l.lot_no, l.grade, l.mileage_km + ' km', l.mfg_year)); break }
       for (const lot of toRead) {
         try {
-          const r = await enrichLot({ lot, ref, ask: claude.ask, imageBlock: claude.imageBlock, forceDocket })
+          const r = await enrichLot({ lot, ref, ask: claude.ask, imageBlock: claude.imageBlock, zoom: headerZoom, forceDocket })
           const up = await supabase.from('lots').update({ ...r.patch, enriched_at: new Date().toISOString(), enrich_note: r.notes.join('; ') || null }).eq('id', lot.id)
           if (up.error) throw new Error(up.error.message)
           Object.assign(lot, r.patch, { enriched_at: new Date().toISOString() })

@@ -323,8 +323,77 @@ ok(F.writtenFeatures(['ドラレコ欠品', 'ETC不良', 'スマートキー後�
 ok(!F.writtenFeatures(['Navigation etc.', '現状車']).some((f) => f.key === 'etc') && F.writtenFeatures(['ビルトインETC2.0']).some((f) => f.key === 'etc'), 'the toll reader ETC is not the word "etc."')
 ok(F.writtenFeatures(['電動リアゲート/全周囲カメラ/フロントカ', 'メラ/サイドカメラ']).some((f) => f.key === 'front_camera'), 'a word broken over two printed lines is found')
 ok(F.writtenFeatures(['ﾌﾞﾗｲﾝﾄﾞｽﾎﾟｯﾄﾓﾆﾀｰ']).some((f) => f.key === 'blind_spot'), 'half-width katakana counts')
-ok(F.normalizeFeatures([{ name: 'Back camera', evidence: 'リヤビューモニター' }]).some((f) => f.key === 'x:back_camera') && !F.normalizeFeatures([{ name: 'JBL audio', evidence: 'プレミアムサウンド' }]).length, 'common equipment in an unknown spelling is kept as its own tag; a brand still needs its printed name')
+ok(F.normalizeFeatures([{ name: 'Back camera', evidence: '後方確認カメラ' }]).some((f) => f.key === 'x:back_camera') && !F.normalizeFeatures([{ name: 'JBL audio', evidence: 'プレミアムサウンド' }]).length, 'common equipment in an unknown spelling is kept as its own tag; a brand still needs its printed name')
 ok(F.applyPageEquipment(F.writtenFeatures(['サンルーフ・本革シート・BSM']), 'AAC AW').map((f) => f.key).join() === 'blind_spot', 'sunroof and leather found in the lines still follow the listing equipment')
+
+// ── wordings that were missed on the sheets checked on 1 Dec 2026 ──
+const inLine = (line) => F.writtenFeatures([line]).map((f) => f.key)
+for (const [words, key] of [['360°カメラ', 'surround_camera'], ['360° ビューモニター', 'surround_camera'], ['3Dサラウンドカメラ', 'surround_camera'], ['追従クルーズコントロール', 'adaptive_cruise'], ['シートH', 'heated_seats'], ['ステアリングH', 'steering_heater'], ['シートヒーター&クーラー', 'ventilated_seats'], ['ホンダセンシング', 'honda_sensing'], ['オートライト', 'auto_lights'], ['レザーライトパッケージ', 'laser_lights'], ['パノラミックスライディングルーフ', 'panoramic_roof'], ['おくだけ充電', 'wireless_charger'], ['純正18インチAW', 'wheels_18'], ['クリアランスソナー', 'parking_sensors'], ['MOPリヤエンタテインメントシステム', 'rear_entertainment'], ['リアエンターテイメント', 'rear_entertainment'], ['LEDフォーグ', 'fog_lamps']]) {
+  ok(inLine(words).includes(key), `${words} is found as ${key}`)
+}
+ok(!inLine('レザーライトパッケージ').includes('leather'), 'the light package is not leather')
+ok(inLine('後席リアモニター').join() === 'rear_entertainment', 'a rear-seat screen is not a back camera')
+ok(!inLine('スカット360全面施工歴').includes('surround_camera'), 'a coating with 360 in its name is not a camera')
+ok(inLine('レーダークルーズコントロール').join() === 'adaptive_cruise' && inLine('クルーズコントロール').join() === 'cruise_control', 'adaptive and plain cruise control are told apart')
+ok(F.writtenFeatures(['AAC PS PW AW ナビ TV エアB ABS']).length === 0, 'basic equipment is not an extra')
+ok(F.normalizeFeatures([{ name: 'Rear bumper step guard', evidence: 'モデリスタ・リアバンパーステップガード' }]).some((f) => f.key === 'x:rear_bumper_step_guard'), 'a part the dictionary does not know is kept although it shares a phrase with one it knows')
+ok(F.normalizeFeatures([{ name: 'Navigation with TV', evidence: '純正ナビ・TV・360°カメラ' }]).map((f) => f.key).join() === 'surround_camera', 'the basic part of such a phrase is not added')
+
+// ── the dictionary that grows: a new feature shows at once and its words are learned at once ──
+const lines9 = ['★リアバンパーステップガード☆パノラマモニター', 'ドライバーモニターカメラ オーディオレス']
+const read9 = [{ name: 'Rear bumper step guard', evidence: 'リアバンパーステップガード' }, { name: 'Driver monitor camera', evidence: 'ドライバーモニターカメラ' }, { name: 'Audio', evidence: 'オーディオレス' }, { name: 'Secret part', evidence: '印刷されていない部品' }]
+const f9 = F.normalizeFeatures(read9), new9 = F.learnWords(f9, lines9, [])
+ok(new9.map((w) => w.word).sort().join() === ['ドライバーモニターカメラ', 'リアバンパーステップガード'].sort().join(), 'new words are learned only when they are in the written lines and name something fitted: ' + new9.map((w) => w.word))
+ok(F.applyDictionary(f9, lines9, []).some((f) => f.label === 'Rear bumper step guard'), 'a new feature shows on its first car')
+ok(F.learnWords(f9, lines9, new9).length === 0, 'a word already in the dictionary is not added again')
+const found9 = F.applyDictionary([], ['☆リアバンパーステップガード・ETC'], new9)
+ok(found9.length === 1 && found9[0].key === 'x:rear_bumper_step_guard' && found9[0].label === 'Rear bumper step guard', 'the next car with the same words gets the feature although the reading did not list it')
+ok(F.applyDictionary(F.normalizeFeatures([{ name: 'Step guard for the rear', evidence: 'リアバンパーステップガード' }]), [], new9).map((f) => f.label).join() === 'Rear bumper step guard', 'one wording always gets one name')
+const off9 = new9.map((w) => ({ ...w, active: false }))
+ok(F.applyDictionary(f9, lines9, off9).every((f) => !/step guard|driver monitor/i.test(f.label)) && F.learnWords(f9, lines9, off9).length === 0, 'a word switched off is neither shown nor learned again')
+ok(F.applyDictionary([], ['サンルーフ'], [{ word: 'ルーフ', key: 'x:roof', label: 'Roof' }]).length === 0 && F.applyDictionary([], ['リアバンパーステップガード傷'], new9).length === 0, 'a short word is not found inside another, and a damaged part is not a feature')
+ok(F.dropNamed('One owner, smart key x2\nRed x black leather, penthouse, Toyota Teammate', ['Penthouse']) === 'One owner, smart key x2\nRed x black leather, Toyota Teammate' && F.dropNamed('Penthouse view', ['Pent']) === 'Penthouse view' && F.dropNamed('a, b', []) === 'a, b', 'a switched-off name leaves the buyer texts too')
+
+// ── the real G63 sheet, lot 86021 ──
+const g63 = ['◎Gmanufakturハイパーブルーマグノ', '◎Gmanufakturプログラムプラス', '◎Gmanufakturインテリアプラス', '◎AMGカーボンエクステリアPKG', '◎AMG21インチ5ツインスポークAW', '◎ダイヤモンドステッチナッパレザー', '◎ガラススライディングルーフ', '◎BURMESTERサウンドシステム', '◎360°カメラシステム', '◎AMGブレーキキャリパー']
+const all63 = F.applyPageEquipment(F.writtenFeatures(g63), 'AAC,Navi,SR,AW,Leather,PS,PW').map((f) => f.key).sort().join()
+ok(all63 === ['amg_carbon_exterior', 'brake_calipers', 'burmester', 'diamond_stitch', 'leather', 'manufaktur_interior', 'manufaktur_paint', 'manufaktur_program', 'nappa_leather', 'sunroof', 'surround_camera', 'wheels_21'].join(), 'every item of the G63 sheet is found: ' + all63)
+ok(!F.applyPageEquipment(F.writtenFeatures(g63), 'AAC AW').some((f) => ['leather', 'nappa_leather'].includes(f.key)), 'nappa leather follows the listing, as leather does')
+for (const words of ['15インチ後席モニター付AW', '15インチナビAW', '18インチ・純正AW', '17インチアルミペダル', '2インチリフトアップ社外AW', '121インチ5本AW']) ok(!F.writtenFeatures([words]).some((f) => f.key.startsWith('wheels_')), `${words} is not read as a wheel size`)
+for (const [words, key] of [['21インチ5ツインスポークAW', 'wheels_21'], ['19インチ鍛造アルミホイール', 'wheels_19'], ['純正18インチAW', 'wheels_18'], ['20AW', 'wheels_20']]) ok(F.writtenFeatures([words]).some((f) => f.key === key), `${words} is ${key}`)
+for (const [words, name] of [['オーディオレス', 'Audio'], ['純AW', 'Genuine alloy wheels'], ['VSC', 'VSC'], ['スペアキー', 'Spare key'], ['保証書', 'Warranty book'], ['シートスレ', 'Seat wear'], ['外品ホイール', 'Wheels'], ['ナビ', 'Navigation'], ['JBLもどき', 'JBL audio'], ['レザー・シート', 'Seat'], ['プレミアムサウンド', 'JBL audio']]) {
+  ok(F.learnableWord(words, name) === null, `${words} is not learned`)
+}
+ok(F.learnableWord('後方確認カメラ', 'Back camera')?.key === 'back_camera', 'another spelling of common equipment teaches its own entry')
+
+// ── the full model code: front from the sheet, back from the listing ──
+const MC = require('../services/scraper/lib/modelcode.js')
+const merged = (l, s, c) => { const r = MC.mergeModelCode(l, s, c); return r.code + (r.check ? ' !' : '') }
+ok(merged('AGH40W', '3BA-AGH40W') === '3BA-AGH40W' && merged('ZWR90', '6AA-ZWR90W') === '6AA-ZWR90', 'front from the sheet, back as the listing has it')
+ok(merged('AGH40W', '3BA-AGH4OW') === '3BA-AGH40W' && merged('MXWH60', '6AA-MXWH6O') === '6AA-MXWH60' && merged('GDJ250W', '3DA-GDJ25OW') === '3DA-GDJ250W', 'an unclear back part keeps the listing\'s, with no flag')
+ok(merged('AGH40W', '3BA-ZWE219W') === '3BA-AGH40W !', 'a clearly different back part: joined, and the car is flagged')
+ok(merged('AGH40W', 'AGH40W') === 'null' && merged('AGH40W', null) === 'null', 'no front part read: the listing code stays')
+ok(merged('ZWE219', 'ZWE219-0028470', 'ZWE219-0028470') === 'null' && merged('GR4', 'GR4-1207083') === 'null', 'a chassis number is never taken for the model code')
+ok(merged('167333', '3CA-167333') === '3CA-167333' && merged('FL5', '６BA－FL5') === '6BA-FL5' && merged('GDJ250W', '3DA~GDJ250W') === '3DA-GDJ250W' && merged('AGH40W', '3BA AGH40W') === '3BA-AGH40W', 'imports, wide letters, odd dashes and a space')
+ok(merged('5BA-FL1', '6BA-FL1') === '5BA-FL1 !' && merged('5BA-AGH40W', '5BA-AGH40W') === '5BA-AGH40W', 'a listing with the whole code keeps its own; another front on the sheet is flagged')
+ok(merged(null, '3BA-AGH40W') === '3BA-AGH40W', 'no listing code: the sheet\'s')
+
+// ── from the first 50 real readings with the new code (1 Dec 2026) ──
+for (const words of ['後席エンターテイメントモニター', 'フィリップダウンモニター', 'フリップダウンモニター']) ok(F.writtenFeatures([words]).some((f) => f.key === 'rear_entertainment'), `${words} is the rear screen`)
+for (const [name, words] of [['Y68T option code', 'Y68T'], ['Fender parts', 'フェンダー'], ['Muffler', 'マフラーC'], ['Spare key', 'スペアキー 後送']]) {
+  ok(!F.normalizeFeatures([{ name, evidence: words }]).length && F.learnableWord(words, name) === null, `${words}: no tag, not learned`)
+}
+ok(F.normalizeFeatures([{ name: 'Showa Garage front bumper', evidence: 'Fバンパー(ショウワガレージ)' }]).length === 1 && F.normalizeFeatures([{ name: 'Mud flaps', evidence: 'マッドフラップ' }]).length === 1, 'a part with more said about it stays')
+ok(F.plainText('Dealer-fitted 20-inch wheels') === '20-inch wheels' && F.plainText('Dealer installed navigation') === 'Navigation' && F.plainText('Dealer service records') === 'Dealer service records', '"dealer-fitted" is taken out; a dealer record is not touched')
+const key9 = [{ key: 'x:spare_key', label: 'Spare key', evidence: 'スペアキー' }, { key: 'x:tow_hitch', label: 'Tow hitch', evidence: '純ヒッチメンバー' }]
+ok(F.dropSentLater(key9, ['☆保証書、スペアキー 後送', '☆純ヒッチメンバー']).map((f) => f.key).join() === 'x:tow_hitch' && F.dropSentLater(key9, ['スペアキー有、保証書後日']).length === 2, 'sent later: not a tag; "sent later" said of another thing changes nothing')
+
+// ── interior colour ──
+ok(F.interiorColour(['Black']).value === 'Black' && F.interiorColour(['Black']).feature.key === 'int_black', 'one colour is recorded as one colour')
+ok(F.interiorColour(['Red', 'Black']).value === 'Red / Black' && F.interiorColour(['Red', 'Black']).feature.key === 'int_two_tone', 'two colours are recorded as two tone')
+ok(F.interiorColour([]) === null && F.interiorColour(['Black', 'Red', 'White']) === null && F.interiorColour(['Shiny']) === null, 'nothing or too much to tell: no colour is recorded')
+ok(F.interiorColour(['black', 'Black']).value === 'Black' && !F.textFeatures('Black interior 黒内装').some((k) => k.startsWith('int_')), 'a colour is never taken from free text')
+ok(F.applyPageEquipment([F.interiorColour(['Brown']).feature], 'AAC AW').some((f) => f.key === 'int_brown'), 'the interior colour stays whatever the equipment line says')
 
 // ── several cars read at the same time ──
 const P = require('../services/scraper/lib/parallel.js')

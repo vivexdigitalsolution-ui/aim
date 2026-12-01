@@ -62,7 +62,7 @@ Check it: `Get-ScheduledTask -TaskName "AIM daily refresh"`. Run it now to test:
 | snapshot ok but "0 linked" | CarzNexus has not linked its listings yet | Nothing to fix here: prices appear when it does |
 
 ## Cost
-The only step that costs money is **enrich** (Claude reads the sheet of each new car, at most 300 a day). Everything else is free.
+The only step that costs money is **enrich**: Claude reads the sheet of every car not read yet. To cap one run (and its cost), set `ENRICH_LIMIT` in `services/scraper/.env`. Everything else is free.
 
 ## Daily exchange rates (CIMB)
 The calculators and car pages use the newest yen rate saved in `currency_rates`. `fx.js` fills it every morning with the CIMB **Selling TT/OD** rate for the Australian dollar, British pound and Japanese yen (yen is read from the "per 100 units" table and divided by 100, so every rate is ringgit per one unit).

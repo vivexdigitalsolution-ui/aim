@@ -132,6 +132,7 @@
           <div v-if="car.equipment" style="margin-top: 12px"><div class="muted small">Equipment</div><div>{{ car.equipment }}</div></div>
           <div v-if="car.notes_en || car.notes" style="margin-top: 12px"><div class="muted small">Seller notes</div><div>{{ car.notes_en || car.notes }}</div></div>
           <div v-if="car.inspector_report_en || car.inspector_report" style="margin-top: 12px"><div class="muted small">Inspector report</div><div>{{ car.inspector_report_en || car.inspector_report }}</div></div>
+          <SheetNames :info="car.sheet_info" />
         </div>
       </div>
     </div>
@@ -174,7 +175,7 @@ const specs = computed(() => {
   return ([
     ['Year', c.mfg_year ? c.mfg_year + (c.mfg_month ? '/' + String(c.mfg_month).padStart(2, '0') : '') : null], ['Mileage', c.mileage_km != null ? c.mileage_km.toLocaleString('en-US') + ' km' : null],
     ['Auction grade', c.grade], ['Interior grade', c.interior_grade], ['Engine', c.engine_cc ? c.engine_cc.toLocaleString('en-US') + ' cc' : null], ['Transmission', c.transmission],
-    ['Fuel', c.fuel], ['Drive', c.drive], ['Colour', c.color], ['Chassis code', c.model_code],
+    ['Fuel', c.fuel], ['Drive', c.drive], ['Steering', c.steering === 'LHD' ? 'Left-hand drive' : c.steering === 'RHD' ? 'Right-hand drive' : '—'], ['Colour', c.color], ['Interior colour', c.interior_color && c.interior_color !== 'Unknown' ? c.interior_color : null], ['Chassis code', c.model_code],
   ] as [string, string | null][]).filter((r) => r[1])
 })
 // ── import price breakdown (Member plan and staff) ──
