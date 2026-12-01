@@ -3,8 +3,10 @@ export default defineNuxtRouteMiddleware(async (to) => {
   // a personal list link opens without a login (the long random token is the key)
   if (to.path.startsWith('/t/') || to.path === '/reset') return
   await init()
+  // the Terms and the Privacy Policy: open to everyone, signed in or not
+  if (to.path === '/terms' || to.path === '/privacy') return
 
-  if (!user.value) return to.path === '/login' ? undefined : navigateTo({ path: '/login', query: to.fullPath === '/' ? {} : { next: to.fullPath } })
+  if (!user.value) return to.path === '/login' || to.path === '/register' ? undefined : navigateTo({ path: '/login', query: to.fullPath === '/' ? {} : { next: to.fullPath } })
   // a walk-in customer: only their own cars, only for the time staff set
   if (profile.value?.role === 'customer') {
     // the first visit after the invitation starts the clock; the password page of the invitation link is /reset, which opens above
@@ -12,7 +14,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
     if (customerExpired() || profile.value.status !== 'active') { await signOut(); return navigateTo({ path: '/login', query: { ended: '1' } }) }
     return to.path === '/' || to.path.startsWith('/for-you') || to.path === '/account' ? undefined : navigateTo('/')
   }
-  if (to.path === '/login') return navigateTo('/')
+  if (to.path === '/login' || to.path === '/register') return navigateTo('/')
 
   // signed in, but waiting for approval or suspended
   if (!profile.value || profile.value.status !== 'active') return to.path === '/pending' ? undefined : navigateTo('/pending')

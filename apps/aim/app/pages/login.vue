@@ -1,24 +1,31 @@
 <template>
-  <div class="login card">
-    <div class="brand" style="padding: 0 0 8px"><div class="logo">AIM</div><div><b>Auction Import Margin</b><small>Sign in</small></div></div>
-    <label>Email<input v-model="email" type="email" autocomplete="email" /></label>
-    <label>Password<input v-model="password" type="password" autocomplete="current-password" @keyup.enter="submit" /></label>
-    <div v-if="error" class="err">{{ error }}</div>
-    <div v-if="info" class="okmsg">{{ info }}</div>
-    <div v-if="route.query.ended" class="okmsg">Your viewing time has ended. Thank you for visiting: ask us in the shop if you want to look again.</div>
-    <button class="btn" :disabled="busy" @click="submit">Sign in</button>
-    <a href="#" class="muted small" @click.prevent="forgot">Forgot your password?</a>
-    <p class="muted small">New AP holder? Ask us to activate your account.</p>
-  </div>
+  <AuthShell kind="signin">
+    <nav class="atabs" aria-label="Sign in or register"><NuxtLink to="/login" class="on" aria-current="page">Sign in</NuxtLink><NuxtLink to="/register">New dealer</NuxtLink></nav>
+    <form class="aform" novalidate @submit.prevent="submit">
+      <div><h1>Welcome back</h1><p class="intro">Sign in to your AIM account.</p></div>
+      <div v-if="route.query.ended" class="okmsg">Your viewing time has ended. Thank you for visiting: ask us in the shop if you want to look again.</div>
+      <label class="afield">Email<input v-model="email" type="email" autocomplete="email" placeholder="you@company.com" /></label>
+      <div class="afield">
+        <div class="arow"><label for="pw">Password</label><button type="button" class="alink" @click="forgot">Forgot password?</button></div>
+        <div class="apw"><input id="pw" v-model="password" :type="show ? 'text' : 'password'" autocomplete="current-password" placeholder="Your password" /><button type="button" :aria-pressed="show" @click="show = !show">{{ show ? 'Hide' : 'Show' }}</button></div>
+      </div>
+      <div v-if="error" class="err" role="alert">{{ error }}</div>
+      <div v-if="info" class="okmsg" role="status">{{ info }}</div>
+      <button type="submit" class="abtn" :disabled="busy">Sign in</button>
+      <p class="acentre">New dealer? <NuxtLink to="/register" class="alink">Create an account</NuxtLink></p>
+      <p class="anote">One account works on one device at a time. Moving to another device needs a code sent to your email.</p>
+    </form>
+  </AuthShell>
 </template>
 
 <script setup lang="ts">
-const { signIn, hasTier, resetPassword, profile } = useAuth()
+definePageMeta({ layout: false })
+const { signIn, resetPassword, profile } = useAuth()
 const route = useRoute()
-const email = ref(''), password = ref(''), busy = ref(false), error = ref(''), info = ref('')
+const email = ref(''), password = ref(''), show = ref(false), busy = ref(false), error = ref(''), info = ref('')
 async function forgot() {
   error.value = ''; info.value = ''
-  if (!email.value.trim()) { error.value = 'Type your email above first, then press “Forgot your password?”'; return }
+  if (!email.value.trim()) { error.value = 'Type your email above first, then press “Forgot password?”'; return }
   try { await resetPassword(email.value.trim()); info.value = 'If that email has an account, we sent a link to choose a new password. Check your inbox.' } catch (e: any) { error.value = e.message }
 }
 async function submit() {

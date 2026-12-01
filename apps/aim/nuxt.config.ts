@@ -5,7 +5,7 @@ export default defineNuxtConfig({
   compatibilityDate: '2026-01-01',
   ssr: false,
   devtools: { enabled: false },
-  css: ['~/assets/main.css'],
+  css: ['~/assets/main.css', '~/assets/auth.css'],
   build: { transpile: ['@aim/core'] },
   app: {
     pageTransition: { name: 'page', mode: 'out-in' },

@@ -1,0 +1,27 @@
+/* the forms on the AIM sign-in pages (components/AuthShell.vue holds the layout) */
+.atabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; background: var(--s1); border: 1px solid var(--line); border-radius: 12px; padding: 4px; }
+.atabs a { min-height: 42px; border-radius: 9px; color: #b9b9c4; display: grid; place-items: center; font-weight: 600; }
+.atabs a.on { background: var(--s3); color: var(--tx); font-weight: 700; }
+.aform { display: flex; flex-direction: column; gap: 14px; }
+.aform h1 { font-size: 26px; }
+.aform .intro { color: var(--mu); }
+.afield { display: grid; gap: 6px; font-size: 13px; color: #b9b9c4; }
+.afield small { color: var(--mu); font-size: 12px; }
+.afield input, .apw { width: 100%; min-height: 46px; border-radius: 10px; border: 1px solid #3a3a44; background: var(--s2); color: var(--tx); font-size: 15px; }
+.afield > input { padding: 0 14px; height: 46px; }
+.afield input:focus, .apw:focus-within { border-color: var(--ac); }
+.apw { display: flex; align-items: center; }
+.apw input { flex: 1; min-width: 0; border: 0; background: transparent; height: 44px; min-height: 44px; padding: 0 14px; }
+.apw button { min-height: 44px; border: 0; background: transparent; color: var(--ac2); font-size: 13px; font-weight: 600; padding: 0 14px; cursor: pointer; }
+.arow { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.alink { color: var(--ac2); font-weight: 600; background: none; border: 0; padding: 0; cursor: pointer; }
+.abtn { min-height: 48px; border: 0; border-radius: 10px; background: var(--ac); color: #1a0b05; font-size: 15px; font-weight: 800; cursor: pointer; display: grid; place-items: center; width: 100%; }
+.abtn.ghost { background: var(--s2); border: 1px solid #3a3a44; color: var(--tx); font-weight: 600; }
+.abtn:disabled { opacity: .5; cursor: default; }
+.acentre { text-align: center; color: var(--mu); }
+.anote { border-top: 1px solid var(--line); padding-top: 14px; font-size: 12px; color: var(--mu); line-height: 1.5; }
+.acheck { display: flex; gap: 10px; align-items: flex-start; font-size: 13px; color: #b9b9c4; line-height: 1.45; min-height: 44px; }
+.aform .acheck input { width: 20px; height: 20px; flex: none; accent-color: var(--ac); margin-top: 1px; }
+.acheck a { color: var(--ac2); }
+/* 16px: a phone does not zoom in when a box is tapped */
+@media (max-width: 900px) { .afield input, .apw input { font-size: 16px; } .aform h1 { font-size: 22px; } }
