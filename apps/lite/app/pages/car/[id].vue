@@ -136,7 +136,7 @@
           <SheetNames :info="car.sheet_info" />
         </div>
 
-        <div v-if="features.length && hasTier('member')" class="card">
+        <div v-if="features.length && hasFeature('feature_search')" class="card">
           <h2>On this car</h2>
           <div class="row wrap" style="gap: 6px; margin-top: 8px; justify-content: flex-start">
             <span v-for="f in features" :key="f.key" class="chip" :title="f.evidence || ''">{{ f.label }}</span>
@@ -156,7 +156,7 @@ const route = useRoute()
 const now = useNow()
 const router = useRouter()
 const { rate, loadRate, rm, yen, rmToBidJpy, left, cur, loadCur, setCur, money } = useLite()
-const { isStaff, hasTier } = useAuth()
+const { isStaff, hasFeature } = useAuth()
 /** Back to the list as it was (filters and all); a car opened from a link goes to the plain list. */
 function back() { if (import.meta.client && (window.history.state as any)?.back) router.back(); else navigateTo('/cars') }
 const watch = useWatch()

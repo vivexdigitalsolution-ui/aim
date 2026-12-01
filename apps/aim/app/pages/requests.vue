@@ -7,8 +7,8 @@
 
     <!-- dealer: new request -->
     <div v-if="!isStaff" class="card" style="max-width: 760px; margin-bottom: 16px">
-      <div class="row"><h2>New request</h2><span v-if="quotaLeft != null" class="chip" :class="quotaLeft ? 'ac' : 'warn'">{{ quotaLeft }} free request{{ quotaLeft === 1 ? '' : 's' }} left</span></div>
-      <div v-if="quotaLeft === 0" class="muted small" style="margin: 8px 0">You used the 2 requests of the Free plan. <NuxtLink to="/upgrade" class="ac">Upgrade to Member</NuxtLink> for unlimited requests.</div>
+      <div class="row"><h2>New request</h2><span v-if="quotaLeft != null" class="chip" :class="quotaLeft ? 'ac' : 'warn'">{{ quotaLeft }} request{{ quotaLeft === 1 ? '' : 's' }} left</span></div>
+      <div v-if="quotaLeft === 0" class="muted small" style="margin: 8px 0">You used the {{ limit }} requests of the {{ planLabel(planNow) }} plan. <NuxtLink to="/upgrade" class="ac">See the plans</NuxtLink> for more.</div>
       <div class="grid2" style="margin-top: 10px">
         <label class="f">Make<input v-model="form.brand" placeholder="Toyota" /></label>
         <label class="f">Model *<input v-model="form.model" placeholder="Alphard 2.5 Z" /></label>
@@ -17,9 +17,9 @@
         <div v-if="isPartner" class="f" style="grid-column: 1 / -1; border: 1px solid var(--line); border-radius: 10px; padding: 10px">
           <label class="row" style="justify-content: flex-start; gap: 8px; color: var(--tx)"><input v-model="form.presold" type="checkbox" style="width: auto; height: auto" /> <b>Pre-sold: I have a customer waiting and I will buy a matching car</b></label>
           <label v-if="form.presold" class="f" style="margin-top: 8px">Customer needs it by<input v-model="form.needed_by" type="date" style="max-width: 200px" /></label>
-          <span class="small muted">Partner requests are answered first. Pre-sold means we source against a sure sale.</span>
+          <span class="small muted">Your requests are answered first. Pre-sold means we source against a sure sale.</span>
         </div>
-        <div v-else-if="hasTier('member')" class="small muted" style="grid-column: 1 / -1">Partner plan: your requests are answered first, and you can send pre-sold requests for a customer who is waiting. <NuxtLink to="/upgrade" class="ac">See the plans</NuxtLink></div>
+        <div v-else-if="!isStaff && priorityPlan" class="small muted" style="grid-column: 1 / -1">{{ priorityPlan.name }} plan: your requests are answered first, and you can send pre-sold requests for a customer who is waiting. <NuxtLink to="/upgrade" class="ac">See the plans</NuxtLink></div>
         <label class="f" style="grid-column: 1 / -1">Anything else<textarea v-model="form.notes" rows="2" placeholder="Colour, mileage, grade, when you need it ..." /></label>
       </div>
       <div style="margin-top: 12px"><button class="btn" :disabled="busy || !form.model.trim() || quotaLeft === 0" @click="submit">Send request</button></div>
@@ -77,8 +77,10 @@
 import { fmtMytDateTime } from '@aim/core'
 
 const db = useDb()
-const { user, isStaff, planNow, hasTier } = useAuth()
-const isPartner = computed(() => !isStaff.value && planNow.value === 'partner')
+const { user, isStaff, planNow, planLabel, planOf, plans, hasFeature } = useAuth()
+const priorityPlan = computed(() => plans.value.find((x) => x.features.includes('priority_requests')))
+const limit = computed(() => planOf(planNow.value).sourcing_limit)
+const isPartner = computed(() => !isStaff.value && hasFeature('priority_requests'))
 const now = useNow()
 const waited = (iso: string) => { const m = Math.max(0, Math.round((now.value - new Date(iso).getTime()) / 60000)); return m < 60 ? m + ' min' : m < 1440 ? Math.floor(m / 60) + ' h' : Math.floor(m / 1440) + ' days' }
 const rows = ref<any[]>([]), loading = ref(true), busy = ref(false), err = ref('')
@@ -91,8 +93,7 @@ const count = (k: string) => rows.value.filter((r) => r.status === k).length
 const shown = computed(() => rows.value.filter((r) => r.status === tab.value).sort((a, b) => tab.value === 'open'
   ? Number(b.priority) - Number(a.priority) || Number(b.presold) - Number(a.presold) || (a.needed_by || '9999').localeCompare(b.needed_by || '9999') || a.created_at.localeCompare(b.created_at)
   : b.created_at.localeCompare(a.created_at)))
-const FREE_LIMIT = 2
-const quotaLeft = computed(() => (planNow.value === 'free' && !isStaff.value ? Math.max(0, FREE_LIMIT - rows.value.length) : null))
+const quotaLeft = computed(() => (!isStaff.value && limit.value != null ? Math.max(0, limit.value - rows.value.length) : null))
 
 async function load() {
   const { data, error } = await db.from('sourcing_requests').select(isStaff.value ? '*, ap:profiles!ap_id(company_name,contact_name,email,tier)' : '*').order('created_at', { ascending: false }).limit(500)

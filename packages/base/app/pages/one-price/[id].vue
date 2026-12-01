@@ -69,7 +69,7 @@
           <SheetNames :info="car.sheet_info" />
         </div>
 
-        <div v-if="feats.length && hasTier('member')" class="card">
+        <div v-if="feats.length && hasFeature('feature_search')" class="card">
           <h2>On this car</h2>
           <div class="row wrap" style="gap: 6px; margin-top: 8px; justify-content: flex-start">
             <span v-for="f in feats" :key="f.key" class="chip" :title="f.evidence || ''">{{ f.label }}</span>
@@ -86,7 +86,7 @@ import { fmtMytDateTime, trimmedName } from '@aim/core'
 const db = useDb()
 const route = useRoute()
 const { rate, loadRate, rm } = useRate()
-const { hasTier, isStaff } = useAuth()
+const { hasFeature, isStaff } = useAuth()
 const isLite = useRuntimeConfig().public.appKind === 'lite'
 const watch = useWatch()
 const calc = ref<{ importMyr: number | null; rate: number } | null>(null)      // from the breakdown: the estimate and the rate in use (a typed rate moves every RM figure)

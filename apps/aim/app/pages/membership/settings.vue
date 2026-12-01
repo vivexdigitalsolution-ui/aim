@@ -1,0 +1,171 @@
+<template>
+  <div style="max-width: 980px">
+    <h1>Membership</h1>
+    <p class="sub">Plan settings. A new price applies to new purchases and renewals; time already paid keeps its price.</p>
+    <nav class="mtabs"><NuxtLink to="/membership">Members</NuxtLink><NuxtLink to="/membership/settings" class="on" aria-current="page">Plan settings</NuxtLink></nav>
+    <div v-if="err" class="err" style="margin-bottom: 12px">{{ err }}</div>
+    <div v-if="loading" class="muted">Loading ...</div>
+    <form v-else-if="form" class="mform" novalidate @submit.prevent="review">
+      <div v-if="!isAdmin" class="mwarn">You can look. Only an admin can change the plan settings.</div>
+      <div v-else class="mwarn">A change to a feature or limit applies to everyone on that plan as soon as you save.</div>
+      <div v-if="done" class="okmsg">{{ done }}</div>
+
+      <!-- a phone shows one plan at a time -->
+      <div class="onlyphone mseg three" role="group" aria-label="Plan to show"><button v-for="(p, i) in form.plans" :key="p.id" type="button" :class="{ on: col === i }" :aria-pressed="col === i" @click="col = i">{{ p.name || '—' }}</button></div>
+
+      <fieldset :disabled="!isAdmin" class="card" :class="'show' + col" style="overflow-x: auto; min-width: 0">
+        <table class="mtable settings">
+          <thead><tr><th /><th v-for="(p, i) in form.plans" :key="p.id" :class="'c' + i">{{ p.name || '—' }}</th></tr></thead>
+          <tbody>
+            <tr><td>Plan name</td><td v-for="(p, i) in form.plans" :key="p.id" :class="'c' + i"><input v-model="p.name" :aria-label="`Name of plan ${i + 1}`" maxlength="30" /></td></tr>
+            <tr><td>Price a month (RM)</td><td v-for="(p, i) in form.plans" :key="p.id" :class="'c' + i"><input v-if="p.id !== 'free'" v-model="p.price_month" inputmode="decimal" :aria-label="`${p.name} price a month`" /><span v-else>0</span></td></tr>
+            <tr><td>Price a year (RM)</td><td v-for="(p, i) in form.plans" :key="p.id" :class="'c' + i"><input v-if="p.id !== 'free'" v-model="p.price_year" inputmode="decimal" :aria-label="`${p.name} price a year`" /><span v-else>0</span></td></tr>
+            <tr><td>Marked Recommended</td><td v-for="(p, i) in form.plans" :key="p.id" :class="'c' + i"><input v-if="p.id !== 'free'" type="radio" name="rec" :checked="p.recommended" :aria-label="`Recommend ${p.name}`" @change="recommend(p.id)" /></td></tr>
+            <tr class="group"><td :colspan="4"><b>Limits</b> <span class="muted">· leave empty for no limit</span></td></tr>
+            <tr><td>Calculations a month</td><td v-for="(p, i) in form.plans" :key="p.id" :class="'c' + i"><input v-model="p.calc_limit" inputmode="numeric" placeholder="No limit" :aria-label="`${p.name} calculations a month`" /></td></tr>
+            <tr><td>Sourcing requests, in total</td><td v-for="(p, i) in form.plans" :key="p.id" :class="'c' + i"><input v-model="p.sourcing_limit" inputmode="numeric" placeholder="No limit" :aria-label="`${p.name} sourcing requests`" /></td></tr>
+            <tr class="group"><td :colspan="4"><b>Features</b></td></tr>
+            <tr v-for="r in FEATURE_ROWS" :key="r.key"><td>{{ r.label }}<div v-if="r.note" class="muted small">{{ r.note }}</div></td><td v-for="(p, i) in form.plans" :key="p.id" :class="'c' + i"><input type="checkbox" :checked="p.features.includes(r.key)" :aria-label="`${p.name}: ${r.label}`" @change="tick(p, r.key)" /></td></tr>
+            <tr v-for="r in COMING_LATER" :key="r[0]" class="muted"><td>{{ r[0] }} · coming later</td><td v-for="(p, i) in form.plans" :key="p.id" :class="'c' + i">{{ r[i + 1] }}</td></tr>
+          </tbody>
+        </table>
+      </fieldset>
+
+      <div class="boxes">
+        <fieldset :disabled="!isAdmin" class="card mform">
+          <h2>Free trial</h2>
+          <label class="mcheck"><input v-model="form.settings.trial_on" type="checkbox" />Offer a trial</label>
+          <div class="mtwo">
+            <label>Days<input v-model="form.settings.trial_days" inputmode="numeric" /></label>
+            <label>Of the plan<select v-model="form.settings.trial_plan"><option v-for="p in form.plans.filter((x: any) => x.id !== 'free')" :key="p.id" :value="p.id">{{ p.name }}</option></select></label>
+          </div>
+          <p class="muted small">Starts by itself at the dealer's <b>first sign-in after approval</b>. Once per dealer. No card. When it ends, the dealer moves to Free. No trial if staff already gave a plan.</p>
+        </fieldset>
+        <fieldset :disabled="!isAdmin" class="card mform">
+          <h2>Launch offer</h2>
+          <label class="mcheck"><input v-model="form.settings.offer_on" type="checkbox" />Offer is on</label>
+          <label>For the plan<select v-model="form.settings.offer_plan"><option v-for="p in form.plans.filter((x: any) => x.id !== 'free')" :key="p.id" :value="p.id">{{ p.name }}</option></select></label>
+          <div class="mtwo">
+            <label>A month, for 12 monthly payments (RM)<input v-model="form.settings.offer_month" inputmode="decimal" /></label>
+            <label>Or the first year at once (RM)<input v-model="form.settings.offer_year" inputmode="decimal" /></label>
+            <label>Number of dealers<input v-model="form.settings.offer_places" inputmode="numeric" /></label>
+          </div>
+          <p class="muted small">{{ used }} of {{ form.settings.offer_places }} places used. A dealer takes a place with their first offer payment.</p>
+        </fieldset>
+      </div>
+
+      <div v-if="isAdmin"><button type="submit" class="btn mmain" style="max-width: 320px">Check and save changes</button><div class="muted small" style="margin-top: 6px">Before saving, you see a list of what changes.</div></div>
+    </form>
+
+    <div v-if="form" class="card" style="margin-top: 14px">
+      <h2 style="margin-bottom: 8px">Recent changes</h2>
+      <ul style="list-style: none; padding: 0; display: grid; gap: 8px">
+        <li v-for="e in history" :key="e.id"><b>{{ dayOf(e.at) }}</b> · {{ e.actor_name }}: {{ e.detail }}</li>
+        <li v-if="!history.length" class="muted">No change yet.</li>
+      </ul>
+    </div>
+
+    <div v-if="changes" class="moverlay" @click.self="!busy && (changes = null)">
+      <div class="mdialog" role="dialog" aria-modal="true" aria-label="Check the changes">
+        <h2 style="font-size: 20px">Check the changes</h2>
+        <ul style="padding-left: 18px; display: grid; gap: 6px"><li v-for="c in changes" :key="c">{{ c }}</li></ul>
+        <div v-if="saveError" class="err" role="alert">{{ saveError }}</div>
+        <div class="row" style="gap: 8px"><button type="button" class="btn ghost mmain" :disabled="busy" @click="changes = null">Go back</button><button type="button" class="btn mmain" :disabled="busy" @click="save">{{ busy ? 'Saving ...' : 'Save these changes' }}</button></div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script setup lang="ts">
+const db = useDb()
+const { isAdmin, loadPlans } = useAuth()
+const loading = ref(true), busy = ref(false), err = ref(''), done = ref(''), saveError = ref('')
+const form = ref<any>(null), saved = ref<any>(null), history = ref<any[]>([]), used = ref(0), col = ref(1)
+const changes = ref<string[] | null>(null)
+
+const text = (v: unknown) => (v == null ? '' : String(v))
+async function load() {
+  const [p, c, s, h, u] = await Promise.all([
+    db.from('plans').select('*').order('sort'),
+    db.from('calculator_limits').select('*'),
+    db.from('membership_settings').select('*').maybeSingle(),
+    db.from('membership_events').select('*').eq('event', 'settings').order('at', { ascending: false }).order('id', { ascending: false }).limit(20),
+    db.from('membership_state').select('ap_id', { count: 'exact', head: true }).not('offer_taken_at', 'is', null),
+  ])
+  const bad = [p, c, s, h, u].find((x) => x.error)
+  if (bad) throw bad.error
+  if ((p.data || []).length !== 3 || !s.data) throw new Error(MEMBERSHIP_MISSING)
+  const limit = (tier: string) => { const l: any = (c.data || []).find((x: any) => x.tier === tier); return !l || l.period === 'unlimited' ? '' : String(l.uses) }
+  const settings: any = s.data
+  form.value = {
+    plans: (p.data as any[]).map((x) => ({ id: x.id, name: x.name, price_month: text(Number(x.price_month)), price_year: text(Number(x.price_year)), features: [...x.features], sourcing_limit: text(x.sourcing_limit), calc_limit: limit(x.id), recommended: x.recommended })),
+    settings: { trial_on: settings.trial_on, trial_days: text(settings.trial_days), trial_plan: settings.trial_plan, offer_on: settings.offer_on, offer_plan: settings.offer_plan, offer_month: text(Number(settings.offer_month)), offer_year: text(Number(settings.offer_year)), offer_places: text(settings.offer_places) },
+  }
+  saved.value = JSON.parse(JSON.stringify(form.value))
+  history.value = h.data || []; used.value = u.count || 0
+}
+const recommend = (id: string) => { for (const p of form.value.plans) p.recommended = p.id === id }
+function tick(p: any, key: string) { p.features = p.features.includes(key) ? p.features.filter((k: string) => k !== key) : [...p.features, key] }
+
+/** What will change, in words. Stops at the first thing that cannot be saved. */
+function review() {
+  done.value = ''; err.value = ''; saveError.value = ''
+  const a = saved.value, b = form.value, out: string[] = []
+  const number = /^\d+(\.\d{1,2})?$/, whole = /^\d+$/
+  for (const p of b.plans) {
+    if (!p.name.trim()) { err.value = 'Each plan needs a name.'; return }
+    if (p.id !== 'free' && (!number.test(p.price_month) || !number.test(p.price_year) || !Number(p.price_month) || !Number(p.price_year))) { err.value = `${p.name}: enter the monthly and yearly price as numbers, without commas.`; return }
+    if ([p.calc_limit, p.sourcing_limit].some((v) => v !== '' && !whole.test(String(v)))) { err.value = `${p.name}: a limit is a whole number, or empty for no limit.`; return }
+  }
+  const s = b.settings
+  if (!whole.test(s.trial_days) || !(+s.trial_days >= 1 && +s.trial_days <= 90)) { err.value = 'Trial days: a number from 1 to 90.'; return }
+  if (!number.test(s.offer_month) || !number.test(s.offer_year) || !+s.offer_month || !+s.offer_year || !whole.test(s.offer_places)) { err.value = 'Launch offer: enter both prices and the number of dealers.'; return }
+  const limit = (v: string) => (v === '' ? 'no limit' : v)
+  b.plans.forEach((p: any, i: number) => {
+    const o = a.plans[i]
+    const say = (what: string, was: string, now: string) => { if (was !== now) out.push(`${o.name} ${what}: ${was} → ${now}`) }
+    say('name', o.name, p.name.trim())
+    if (p.id !== 'free') { say('price a month', rmShort(o.price_month), rmShort(p.price_month)); say('price a year', rmShort(o.price_year), rmShort(p.price_year)) }
+    say('calculations a month', limit(o.calc_limit), limit(String(p.calc_limit)))
+    say('sourcing requests', limit(o.sourcing_limit), limit(String(p.sourcing_limit)))
+    for (const r of FEATURE_ROWS) say(`· ${r.label}`, o.features.includes(r.key) ? 'on' : 'off', p.features.includes(r.key) ? 'on' : 'off')
+    if (p.recommended && !o.recommended) out.push(`${p.name} is now marked Recommended`)
+  })
+  const names: Record<string, string> = { trial_on: 'Trial', trial_days: 'Trial days', trial_plan: 'Trial plan', offer_on: 'Launch offer', offer_plan: 'Offer plan', offer_month: 'Offer price a month (RM)', offer_year: 'Offer price, first year (RM)', offer_places: 'Offer places' }
+  const show = (v: any) => (v === true ? 'on' : v === false ? 'off' : b.plans.find((p: any) => p.id === v)?.name || String(v))
+  for (const k of Object.keys(names)) if (String(a.settings[k]) !== String(s[k])) out.push(`${names[k]}: ${show(a.settings[k])} → ${show(s[k])}`)
+  if (!out.length) { done.value = 'Nothing has changed.'; return }
+  changes.value = out
+}
+async function save() {
+  busy.value = true; saveError.value = ''
+  const b = form.value
+  const p = {
+    plans: b.plans.map((x: any) => ({ ...x, name: x.name.trim(), price_month: +x.price_month || 0, price_year: +x.price_year || 0, calc_limit: String(x.calc_limit), sourcing_limit: String(x.sourcing_limit) })),
+    settings: { ...b.settings, trial_days: +b.settings.trial_days, offer_month: +b.settings.offer_month, offer_year: +b.settings.offer_year, offer_places: +b.settings.offer_places },
+  }
+  const { error } = await db.rpc('membership_save_settings', { p })
+  busy.value = false
+  if (error) { saveError.value = error.message; return }
+  changes.value = null
+  try { await load(); await loadPlans(); done.value = 'Saved.' } catch (e: any) { err.value = e.message }
+}
+onMounted(async () => { try { await load() } catch (e: any) { err.value = isMissing(e) ? MEMBERSHIP_MISSING : e.message } finally { loading.value = false } })
+</script>
+
+<style scoped>
+fieldset { border: 1px solid var(--line); margin: 0; }
+.settings td:first-child { min-width: 190px; }
+.settings input:not([type=checkbox]):not([type=radio]) { max-width: 150px; }
+.settings input[type=checkbox], .settings input[type=radio] { width: 20px; height: 20px; accent-color: var(--ac); }
+.boxes { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; align-items: start; }
+.onlyphone { display: none; }
+.mseg.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 760px) {
+  .onlyphone { display: grid; }
+  .boxes { grid-template-columns: 1fr; }
+  .settings thead { display: none; }
+  .settings td:first-child { min-width: 0; width: 55%; }
+  .show0 :is(.c1, .c2), .show1 :is(.c0, .c2), .show2 :is(.c0, .c1) { display: none; }
+}
+</style>

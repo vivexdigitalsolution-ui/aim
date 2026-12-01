@@ -2,7 +2,7 @@
 <template>
   <div>
     <h1>Cars at auction</h1>
-    <p class="sub hidem">Every open car that passes the age rule, with the starting price in RM at today's rate. {{ hasTier('member') ? 'Open a car for its margin.' : 'Upgrade to see the margin on each car.' }}</p>
+    <p class="sub hidem">Every open car that passes the age rule, with the starting price in RM at today's rate. {{ hasFeature('margin_tools') ? 'Open a car for its margin.' : 'Upgrade to see the margin on each car.' }}</p>
 
     <div v-if="!isCustomer" class="prefs">
       <span class="muted small">My preferences</span>
@@ -25,8 +25,8 @@
       </select>
       <div class="cur" role="group" aria-label="Viewed cars"><button :class="{ on: !hide }" @click="setHide(0)">All</button><button :class="{ on: !!hide }" @click="setHide(1)">Hide viewed</button></div>
       <div class="cur" role="group" aria-label="Currency"><button :class="{ on: cur === 'RM' }" @click="setCur('RM')">RM</button><button :class="{ on: cur === 'JPY' }" @click="setCur('JPY')">¥</button></div>
-      <button v-if="kind === 'bidding'" class="btn ghost featbtn" :class="{ on: nFeat || ftext }" :title="hasTier('member') ? 'Find cars by what is on them: sunroof, leather, TRD ...' : 'Find by feature is part of the Member plan'" @click="hasTier('member') ? openFeat() : navigateTo('/upgrade')">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4" /></svg>Features<span v-if="nFeat || ftext" class="fcount">{{ nFeat + (ftext ? 1 : 0) }}</span><span v-if="nFeat || ftext" class="fx" role="button" tabindex="0" title="Clear the features" aria-label="Clear the features" @click.stop.prevent="clearFeat" @keyup.enter.stop="clearFeat">✕</span><span v-if="!hasTier('member')" aria-label="Member plan">🔒</span>
+      <button v-if="kind === 'bidding'" class="btn ghost featbtn" :class="{ on: nFeat || ftext }" :title="hasFeature('feature_search') ? 'Find cars by what is on them: sunroof, leather, TRD ...' : 'Find by feature is part of a paid plan'" @click="hasFeature('feature_search') ? openFeat() : navigateTo('/upgrade')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4" /></svg>Features<span v-if="nFeat || ftext" class="fcount">{{ nFeat + (ftext ? 1 : 0) }}</span><span v-if="nFeat || ftext" class="fx" role="button" tabindex="0" title="Clear the features" aria-label="Clear the features" @click.stop.prevent="clearFeat" @keyup.enter.stop="clearFeat">✕</span><span v-if="!hasFeature('feature_search')" aria-label="Paid plan">🔒</span>
       </button>
       <button class="btn" @click="reload">Search</button>
     </div>
@@ -95,7 +95,7 @@ import { trimmedName, featureLabel, CATALOG, timeLeft, closesInfo, closingTimeTe
 
 const db = useDb()
 const now = useNow()
-const { hasTier, isStaff, isCustomer } = useAuth()
+const { hasFeature, isStaff, isCustomer } = useAuth()
 const route = useRoute()
 const { rate, loadRate } = useRate()
 const watch = useWatch()
@@ -237,9 +237,9 @@ async function fetchOnePrice(from: number) {
 async function fetchPage(from: number) {
   if (kind.value === 'one_price') return fetchOnePrice(from)
   // one embedded join per chosen feature (all of them must be on the car); the text search runs on the sheet text
-  const emb = hasTier('member') ? featKeys.value.map((_, i) => `, f${i}:lot_features!inner(key)`).join('') : ''
+  const emb = hasFeature('feature_search') ? featKeys.value.map((_, i) => `, f${i}:lot_features!inner(key)`).join('') : ''
   let query = db.from('lots').select('id,brand,model,grade,mfg_year,mfg_month,mileage_km,venue,start_price_jpy,photos,bid_deadline,engine_cc,transmission' + emb, { count: 'exact' }).gt('bid_deadline', new Date().toISOString()).eq('my_eligible', true)
-  if (hasTier('member')) {
+  if (hasFeature('feature_search')) {
     featKeys.value.forEach((k, i) => { query = query.eq(`f${i}.key`, k) })
     if (ftext.value.trim()) query = query.textSearch('search', ftext.value.trim(), { config: 'simple', type: 'websearch' })
   }
@@ -325,7 +325,7 @@ onMounted(async () => {
   url.restore(); viewed.load()
   watch.load().catch(() => {})
   recs.load().catch(() => {})
-  if (hasTier('member')) board.load().catch(() => {})
+  if (hasFeature('margin_tools')) board.load().catch(() => {})
   try {
     await loadRate()
     await loadPrefs()

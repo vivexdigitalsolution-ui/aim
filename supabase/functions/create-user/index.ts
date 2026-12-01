@@ -1,6 +1,6 @@
 // create-user: staff add an AP holder (or an admin adds a staff member) from AP holders > Add user.
 // 1. checks the caller is active staff (only an admin may create staff or admins), 2. sends Supabase's invitation email,
-// 3. makes the new profile active with the chosen role, plan and bid limit.
+// 3. makes the new profile active with the chosen role and bid limit. A dealer starts on Free: plans are given in AIM > Membership.
 // Deploy:  supabase functions deploy create-user   (project: Japan Auction).  The service key never leaves this function.
 import { createClient } from 'npm:@supabase/supabase-js@2'
 
@@ -23,7 +23,6 @@ Deno.serve(async (req) => {
     const b = await req.json()
     const email = String(b.email || '').trim().toLowerCase()
     const role = ['ap_holder', 'staff', 'admin'].includes(b.role) ? b.role : 'ap_holder'
-    const tier = ['free', 'member', 'partner'].includes(b.tier) ? b.tier : 'free'
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return reply(400, { error: 'Type a valid email address' })
     if (!b.redirect_to) return reply(400, { error: 'redirect_to is needed' })
     if (role !== 'ap_holder') {
@@ -42,7 +41,6 @@ Deno.serve(async (req) => {
     }
     const patch: Record<string, unknown> = { role, status: 'active' }
     if (role === 'ap_holder') {
-      patch.tier = tier
       if (Number(b.bid_limit_jpy) > 0) patch.bid_limit_jpy = Number(b.bid_limit_jpy)
       if (b.fee_rule_id) patch.fee_rule_id = b.fee_rule_id
     }

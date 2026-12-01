@@ -123,7 +123,7 @@ import { fmtMyt, closesInfo, isPlaceholderDeadline } from '@aim/core'
 
 const db = useDb()
 const now = useNow()
-const { user, profile, planNow, isStaff } = useAuth()
+const { user, profile, planNow, planLabel, isStaff } = useAuth()
 const { loadRate, loadCur, left, money, yen, rm } = useLite()
 const watch = useWatch()
 const broken = reactive(new Set<string>())      // photos that no longer load: show the grey box instead of a broken-image icon
@@ -218,7 +218,7 @@ async function openNote(n: any) {
 }
 
 const initial = computed(() => String(profile.value?.company_name || profile.value?.contact_name || profile.value?.email || '?').charAt(0).toUpperCase())
-const planName = computed(() => ({ free: 'Free', member: 'Member', partner: 'Partner' } as Record<string, string>)[planNow.value])
+const planName = computed(() => planLabel(planNow.value))
 
 onMounted(async () => {
   loadCur()

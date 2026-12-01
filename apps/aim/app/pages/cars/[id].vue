@@ -38,11 +38,11 @@
           <div class="actrow">
             <button class="btn ghost sm" :class="{ starred: watching }" @click="star"><StarIcon :filled="watching" />{{ watching ? 'On your watchlist' : 'Watch this car' }}</button>
             <button v-if="isStaff" class="btn ghost sm" :class="{ starred: recs.has(car.id) }" @click="recommend">{{ recs.has(car.id) ? '✔ Recommended' : '＋ Recommend this car' }}</button>
-            <NuxtLink v-if="hasTier('member')" :to="`/history?brand=${encodeURIComponent(car.brand)}&model=${encodeURIComponent(String(car.model).split(' ')[0])}`" class="btn ghost sm" style="display: inline-flex; align-items: center; gap: 6px; text-decoration: none; white-space: nowrap"><svg class="gicon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18" /><path d="m7 15 4-4 3 3 5-6" /></svg>What it sold for</NuxtLink>
+            <NuxtLink v-if="hasFeature('price_history')" :to="`/history?brand=${encodeURIComponent(car.brand)}&model=${encodeURIComponent(String(car.model).split(' ')[0])}`" class="btn ghost sm" style="display: inline-flex; align-items: center; gap: 6px; text-decoration: none; white-space: nowrap"><svg class="gicon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18" /><path d="m7 15 4-4 3 3 5-6" /></svg>What it sold for</NuxtLink>
           </div>
           <div style="margin-top: 14px">
-            <NuxtLink v-if="hasTier('member')" :to="`/margin?lot=${car.id}`" class="btn" style="display: inline-flex; align-items: center; text-decoration: none">See the margin and bid</NuxtLink>
-            <div v-else class="muted small">Margin, the Malaysian market price and bidding are part of the Member plan. <NuxtLink to="/upgrade" class="ac">See the plans</NuxtLink></div>
+            <NuxtLink v-if="hasFeature('margin_tools')" :to="`/margin?lot=${car.id}`" class="btn" style="display: inline-flex; align-items: center; text-decoration: none">See the margin and bid</NuxtLink>
+            <div v-else class="muted small">Margin, the Malaysian market price and bidding are part of a paid plan. <NuxtLink to="/upgrade" class="ac">See the plans</NuxtLink></div>
           </div>
         </div>
 
@@ -55,7 +55,7 @@
           <div class="price">{{ yenf(recJpy!) }}<small v-if="rateUsed > 0" class="muted rmsmall"> · {{ rmUsed(recJpy!) }}</small></div>
           <div class="muted small">{{ pick === 'low' ? 'The lowest price among the sales behind the recommendation' : pick === 'high' ? 'The highest price among the sales behind the recommendation' : 'What cars like this sold for, on average, rounded up to the next ¥5,000' }}: {{ recBid.basis }}. A guide, not a promise: check the sheet for changes made to a car, which past sales do not record.</div>
           <PriceSales v-if="isStaff" :car="car" :rec="recBid" />
-          <NuxtLink v-if="!hasTier('member')" to="/upgrade" class="small ac" style="display: inline-block; margin-top: 6px">See the import cost and margin with the Member plan</NuxtLink>
+          <NuxtLink v-if="!hasFeature('margin_tools')" to="/upgrade" class="small ac" style="display: inline-block; margin-top: 6px">See the import cost and margin with a paid plan</NuxtLink>
         </div>
         <div v-else-if="recNone" class="card">
           <h2>Recommended bid</h2>
@@ -63,7 +63,7 @@
           <div class="muted small">No past sale has the same model and trim, chassis code and auction score within 1 year of this car, so no price is suggested.</div>
         </div>
 
-        <div v-if="hasTier('member')" class="card">
+        <div v-if="hasFeature('margin_tools')" class="card">
           <h2>Import price breakdown</h2>
           <div v-if="costMsg || selfCalc">
             <ImportCalc :car="car" :price-jpy="recJpy || (car.start_price_jpy > 0 ? car.start_price_jpy : 0)" :docket-id="docket?.id || null" :price-note="recBid ? PICK_NOTE[pick] : '(the starting price; change it to try another price)'" />
@@ -119,7 +119,7 @@
           </div>
         </div>
 
-        <div v-if="features.length && hasTier('member')" class="card">
+        <div v-if="features.length && hasFeature('feature_search')" class="card">
           <h2>On this car</h2>
           <div class="row wrap" style="gap: 6px; margin-top: 8px; justify-content: flex-start">
             <span v-for="f in features" :key="f.key" class="chip" :title="f.evidence || ''">{{ f.label }}</span>
@@ -149,7 +149,7 @@ const router = useRouter()
 /** Back to the list as it was (filters and all); a car opened from a link goes to the plain list. */
 function back() { if (import.meta.client && (window.history.state as any)?.back) router.back(); else navigateTo('/cars') }
 const now = useNow()
-const { hasTier, isStaff, user } = useAuth()
+const { hasFeature, isStaff, user } = useAuth()
 const { rate, loadRate, rm } = useRate()
 const watch = useWatch()
 const watching = computed(() => !!car.value && watch.has(car.value.id))
@@ -241,7 +241,7 @@ vueWatch([recJpy, pick], () => { if (recJpy.value) { bodyJpy.value = recJpy.valu
 const pricing = computed(() => offerPricing({ historyJpy: bodyJpy.value || null, rate: rateUsed.value, dutyMyr: dutyMyr.value, portMyr: Number(portIn.value || 0), inlandMyr: Number(inlandIn.value || 0), apFeeMyr: Number(apFeeIn.value || 0) }))
 // the estimate shown by the start price: at the recommended bid (the same figure as the cars page card), else at the price in the box
 const estTop = computed(() => {
-  if (!hasTier('member') || dutyMyr.value == null || recNone.value) return null      // no comparable sales: no estimate at some other price
+  if (!hasFeature('margin_tools') || dutyMyr.value == null || recNone.value) return null      // no comparable sales: no estimate at some other price
   const jpy = recJpy.value || bodyJpy.value
   if (!(jpy > 0)) return null
   return offerPricing({ historyJpy: jpy, rate: rateUsed.value, dutyMyr: dutyMyr.value, portMyr: Number(portIn.value || 0), inlandMyr: Number(inlandIn.value || 0), apFeeMyr: Number(apFeeIn.value || 0) }).importMyr
@@ -306,7 +306,7 @@ onMounted(async () => {
     car.value = data
     if (data) db.from('lot_paid').select('interior_color').eq('lot_id', data.id).maybeSingle().then((r: any) => { if (r.data?.interior_color && car.value?.id === data.id) car.value = { ...car.value, interior_color: r.data.interior_color } })
     if (data) await loadBid(data).catch(() => {})
-    if (data && hasTier('member')) loadCost(data)
+    if (data && hasFeature('margin_tools')) loadCost(data)
     if (data) { const f = await db.from('lot_features').select('key,label,source,evidence').eq('lot_id', data.id); features.value = f.data || [] }
   } catch (e: any) { err.value = e.message } finally { loading.value = false }
 })

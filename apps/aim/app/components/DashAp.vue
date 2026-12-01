@@ -56,7 +56,7 @@
     <section class="two">
       <div class="card big">
         <div class="row between"><h2>Best room to bid today</h2><span class="chip">Member plan</span></div>
-        <template v-if="hasTier('member')">
+        <template v-if="hasFeature('margin_tools')">
           <div v-if="marginLoading" class="muted small" style="margin-top: 8px">Working out the margins ...</div>
           <div v-else-if="!best.length" class="muted small" style="margin-top: 8px">No open car has both a market price and a docket yet.</div>
           <template v-else>
@@ -93,7 +93,7 @@ import { timeLeft, closesInfo, isPlaceholderDeadline } from '@aim/core'
 
 const db = useDb()
 const now = useNow()
-const { user, profile, planNow, hasTier } = useAuth()
+const { user, profile, planNow, planLabel, hasFeature } = useAuth()
 const bd = useBiddingDay()
 const board = useMarginBoard()
 const watch = useWatch()
@@ -102,7 +102,7 @@ const todayLabel = new Date().toLocaleDateString('en-GB', { weekday: 'long', day
 const hour = Number(new Date().toLocaleTimeString('en-GB', { hour: '2-digit', hour12: false, timeZone: 'Asia/Kuala_Lumpur' }).slice(0, 2))
 const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'
 const name = computed(() => profile.value?.company_name || profile.value?.contact_name || 'there')
-const tierLabel = computed(() => ({ free: 'Free', member: 'Member', partner: 'Partner' } as Record<string, string>)[planNow.value] || 'Free')
+const tierLabel = computed(() => planLabel(planNow.value))
 const yen = (n: number) => '¥' + Math.round(n).toLocaleString('en-US')
 const nf = (n: number | null | undefined) => (n == null ? '—' : n.toLocaleString('en-US'))
 const ago = (iso: string) => { const h = (Date.now() - new Date(iso).getTime()) / 3600_000; return h < 1 ? 'just now' : h < 24 ? Math.round(h) + ' h ago' : Math.round(h / 24) + ' d ago' }
@@ -165,7 +165,7 @@ async function loadFees() {
   Object.assign(fees, { port: Number(data.effective.port_myr), inland: Number(data.effective.inland_myr), ap: Number(data.effective.ap_fee_myr), custom: Object.values(data.mine || {}).some((v) => v != null) })
 }
 async function loadMargins() {
-  if (!hasTier('member')) { marginLoading.value = false; return }
+  if (!hasFeature('margin_tools')) { marginLoading.value = false; return }
   try {
     await board.load()
     best.value = board.lots.value.map((l) => board.evaluate(l, { targetPct: 12, reconMyr: 3000, apFeeMyr: fees.ap })).filter((x) => x.market && x.sellMyr && x.dutyMyr != null && x.headroom != null)

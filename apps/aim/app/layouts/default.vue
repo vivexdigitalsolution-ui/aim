@@ -6,7 +6,7 @@
       <NavPill :items="items" />
       <div class="sidefoot">
         <NuxtLink to="/account" class="acctlink"><b>{{ profile?.company_name || profile?.contact_name || profile?.email }}</b><small>My account</small></NuxtLink>
-        {{ isStaff ? 'Staff access' : profile?.role === 'customer' ? 'Viewing access' : planNow + ' tier' }}
+        {{ isStaff ? 'Staff access' : profile?.role === 'customer' ? 'Viewing access' : planLabel(planNow) + ' plan' }}
         <NuxtLink v-if="isStaff && sysLabel" to="/status" class="sysline"><span class="sdot" :class="sysLevel" />{{ sysLabel }}</NuxtLink>
         <div style="margin-top: 8px"><button class="btn ghost sm" @click="logout">Sign out</button></div>
       </div>
@@ -30,7 +30,7 @@
 
 <script setup lang="ts">
 import type { NavItem } from '~/components/NavPill.vue'
-const { user, profile, isStaff, hasTier, planNow, signOut } = useAuth()
+const { user, profile, isStaff, hasTier, hasFeature, planNow, planLabel, signOut } = useAuth()
 const route = useRoute()
 const showShell = computed(() => !!user.value && profile.value?.status === 'active' && route.path !== '/login' && route.path !== '/pending' && route.path !== '/verify')
 const reviewCount = useState<number | null>('review-count', () => null)
@@ -43,17 +43,20 @@ const { level: sysLevel, label: sysLabel, load: loadStatus } = useSystemStatus()
 const items = computed<NavItem[]>(() => profile.value?.role === 'customer' ? [{ to: '/', label: 'Home', short: 'Home', icon: 'home' }, { to: '/for-you', label: 'Cars for you', short: 'Cars', icon: 'cars' }] : [
   { to: '/', label: 'Dashboard', short: 'Home', icon: 'home' },
   { to: '/cars', label: 'Cars', short: 'Cars', icon: 'cars' },
-  ...(hasTier('member') ? [{ to: '/today', label: 'Today for you', short: 'Today', icon: 'today' }, { to: '/margin', label: 'Margin analysis', short: 'Margin', icon: 'margin' }, { to: '/explorer', label: 'Market explorer', short: 'Explorer', icon: 'explorer' }, { to: '/history', label: 'History price', short: 'History', icon: 'history' }, ...(isStaff.value ? [{ to: '/market', label: 'Market prices', short: 'Prices', icon: 'prices' }] : [])] : [{ to: '/upgrade', label: 'Upgrade', short: 'Upgrade', icon: 'upgrade' }]),
+  ...(hasFeature('margin_tools') ? [{ to: '/today', label: 'Today for you', short: 'Today', icon: 'today' }, { to: '/margin', label: 'Margin analysis', short: 'Margin', icon: 'margin' }, { to: '/explorer', label: 'Market explorer', short: 'Explorer', icon: 'explorer' }] : []),
+  ...(hasFeature('price_history') ? [{ to: '/history', label: 'History price', short: 'History', icon: 'history' }] : []),
+  ...(isStaff.value ? [{ to: '/market', label: 'Market prices', short: 'Prices', icon: 'prices' }] : []),
+  ...(!hasFeature('margin_tools') || !hasFeature('price_history') ? [{ to: '/upgrade', label: 'Upgrade', short: 'Upgrade', icon: 'upgrade' }] : []),
   ...(isStaff.value ? [{ to: '/bids', label: 'Bid pipeline', short: 'Bids', icon: 'bids', badge: bidCount.value || null }, { to: '/lists', label: 'Dealer lists', short: 'Lists', icon: 'lists' }, { to: '/kpi', label: 'KPIs', short: 'KPIs', icon: 'chart' }, { to: '/segments', label: 'Segments', short: 'Segments', icon: 'segments' }, { to: '/customers', label: 'Walk-in customers', short: 'Customers', icon: 'customers' }, { to: '/costing', label: 'Order costing', short: 'Costing', icon: 'costing' }, { to: '/offer', label: 'Offer report', short: 'Offer', icon: 'offer' }, { to: '/targets', label: 'Scrape targets', short: 'Targets', icon: 'targets' }] : []),
   { to: '/calculator', label: 'Import calculator', short: 'Calc', icon: 'calc' },
-  ...(!isStaff.value && hasTier('partner') ? [{ to: '/buylist', label: 'My buy list', short: 'Buy list', icon: 'buylist' }] : []),
+  ...(!isStaff.value && hasFeature('buy_list') ? [{ to: '/buylist', label: 'My buy list', short: 'Buy list', icon: 'buylist' }] : []),
   ...(isStaff.value ? [{ to: '/review', label: 'Docket review', short: 'Review', icon: 'review', badge: reviewCount.value || null }] : []),
   { to: '/watchlist', label: 'Watchlist', short: 'Watch', icon: 'star' },
   { to: '/preferences', label: 'My preferences', short: 'Prefs', icon: 'prefs' },
   { to: '/requests', label: isStaff.value ? 'Sourcing requests' : 'Find me a car', short: isStaff.value ? 'Requests' : 'Request', icon: 'request', badge: isStaff.value ? openRequests.value || null : null },
   ...(!isStaff.value && hasTier('member') ? [{ to: '/orders', label: 'My bid orders', short: 'Orders', icon: 'orders' }] : []),
   { to: '/alerts', label: 'Alerts', short: 'Alerts', icon: 'bell', badge: alertCount.value || null },
-  ...(isStaff.value ? [{ to: '/aps', label: 'AP holders', short: 'APs', icon: 'users', badge: pendingAps.value || null }] : []),
+  ...(isStaff.value ? [{ to: '/aps', label: 'AP holders', short: 'APs', icon: 'users', badge: pendingAps.value || null }, { to: '/membership', label: 'Membership', short: 'Members', icon: 'upgrade' }] : []),
 ])
 // phone bottom bar: 4 main pages + a More button that opens the rest
 const moreOpen = ref(false)

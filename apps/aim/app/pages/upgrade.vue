@@ -1,12 +1,13 @@
 <template>
   <div>
     <h1>Upgrade your plan</h1>
-    <p class="sub">You are on the <b>{{ planNow }}</b> plan. Margin tools show what an auction car can earn you in Malaysia before you bid.</p>
+    <p class="sub">You are on the <b>{{ planLabel(planNow) }}</b> plan<template v-if="ends"> until <b>{{ ends }}</b></template>.</p>
     <div class="grid plans">
-      <div v-for="t in tiers" :key="t.key" class="card" :class="{ cur: planNow === t.key }">
-        <div class="row"><h2>{{ t.name }}</h2><span v-if="planNow === t.key" class="chip ac">your plan</span></div>
+      <div v-for="t in plans" :key="t.id" class="card" :class="{ cur: planNow === t.id }">
+        <div class="row"><h2>{{ t.name }}</h2><span v-if="planNow === t.id" class="chip ac">your plan</span><span v-else-if="t.recommended" class="chip ok">Recommended</span></div>
+        <div v-if="t.price_month > 0" class="muted">RM{{ money(t.price_month) }} a month · RM{{ money(t.price_year) }} a year</div>
         <ul>
-          <li v-for="f in t.features" :key="f">{{ f }}</li>
+          <li v-for="f in lines(t)" :key="f">{{ f }}</li>
         </ul>
       </div>
     </div>
@@ -15,12 +16,17 @@
 </template>
 
 <script setup lang="ts">
-const { planNow } = useAuth()
-const tiers = [
-  { key: 'free', name: 'Free', features: ['Auction listings and photos'] },
-  { key: 'member', name: 'Member', features: ['Everything in Free', 'Find by feature: filter the cars by what is on them (sunroof, leather, TRD ...)', 'Today for you: cars ranked by room to bid', 'Margin analysis: max bid and profit for your target margin', 'Malaysian market price range by catalog variant'] },
-  { key: 'partner', name: 'Partner', features: ['Everything in Member', 'Bid orders and bid tracking', 'Your own buy list and alerts', 'Priority sourcing: your requests are answered first', 'Pre-sold sourcing requests for a customer who is waiting', 'A lower agent fee for committed monthly volume (agreed with us)'] },
-]
+import type { Plan, Feature } from '../../../../packages/base/app/composables/useAuth'
+
+const { profile, planNow, planLabel, plans } = useAuth()
+const ends = computed(() => (planNow.value !== 'free' && profile.value?.expires_at ? new Date(profile.value.expires_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kuala_Lumpur' }) : ''))
+const money = (n: number) => Number(n).toLocaleString('en-US')
+const WORDS: Record<Feature, string> = {
+  feature_search: 'Find by feature and seat colour', price_history: 'Full past sale prices', margin_tools: 'Margin tools and market explorer',
+  buy_list: 'Your own buy list and alerts', priority_requests: 'Priority and pre-sold car requests',
+}
+const lines = (t: Plan) => ['Car listings with photos', ...(Object.keys(WORDS) as Feature[]).filter((k) => t.features.includes(k)).map((k) => WORDS[k]),
+  t.sourcing_limit == null ? 'Car sourcing requests' : `${t.sourcing_limit} car sourcing request${t.sourcing_limit === 1 ? '' : 's'}`]
 </script>
 
 <style scoped>

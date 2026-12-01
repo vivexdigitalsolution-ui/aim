@@ -1,0 +1,41 @@
+/* the Membership screens (pages/membership, components/GivePlan.vue) */
+.mtabs { display: flex; gap: 8px; flex-wrap: wrap; border-bottom: 1px solid var(--line); padding-bottom: 10px; margin-bottom: 14px; }
+.mtabs a { min-height: 40px; display: flex; align-items: center; padding: 0 16px; border-radius: 10px; color: #b9b9c4; }
+.mtabs a.on { background: var(--s3); color: var(--tx); font-weight: 700; }
+.mtiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 14px; }
+.mtiles .card b { font-size: 24px; display: block; }
+.mtable { width: 100%; border-collapse: collapse; }
+.mtable th { text-align: left; color: var(--mu); font-weight: 500; font-size: 12px; padding: 10px 8px; }
+.mtable td { padding: 11px 8px; border-top: 1px solid var(--line); vertical-align: top; }
+.mplan { border-radius: 20px; padding: 3px 10px; font-size: 12px; background: var(--s2); white-space: nowrap; }
+.mplan.member { background: var(--acbg); color: var(--ac2); }
+.mplan.partner { background: #3a2c63; color: #d7c8ff; }
+.mform { display: grid; gap: 12px; }
+.mform label, .mfield { display: grid; gap: 6px; font-size: 13px; color: #b9b9c4; align-content: start; min-width: 0; }
+.mform input:not([type=checkbox]):not([type=radio]), .mform select, .mform textarea { width: 100%; min-height: 44px; border-radius: 10px; }
+.mform textarea { background: var(--s2); border: 1px solid var(--line); padding: 10px 12px; color: var(--tx); font: inherit; }
+.mtwo { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.mseg { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 4px; }
+.mseg button { min-height: 42px; border: 0; border-radius: 9px; background: transparent; color: #b9b9c4; cursor: pointer; font-weight: 600; }
+.mseg button.on { background: var(--s3); color: var(--tx); font-weight: 700; }
+.mseg button:disabled { opacity: .45; cursor: default; }
+.mform .mcheck { display: flex; gap: 10px; align-items: center; min-height: 40px; color: var(--tx); font-size: 14px; }
+.mcheck input { width: 20px; height: 20px; flex: none; }
+.mhappens { background: var(--okbg); border: 1px solid rgba(61, 220, 151, .35); border-radius: 12px; padding: 14px 16px; line-height: 1.6; }
+.mwarn { background: var(--warnbg); color: var(--warn); border-radius: 12px; padding: 12px 16px; line-height: 1.5; }
+.moverlay { position: fixed; inset: 0; background: rgba(0, 0, 0, .65); display: grid; place-items: start center; z-index: 30; padding: 24px 12px; overflow: auto; }
+.mdialog { background: var(--s1); border: 1px solid var(--line); border-radius: 18px; padding: 22px; width: 100%; max-width: 600px; display: grid; gap: 14px; }
+.mmain { min-height: 48px; width: 100%; }
+.gbtn { display: inline-flex; align-items: center; justify-content: center; white-space: nowrap; }
+@media (max-width: 760px) {
+  /* a phone: each row of the list is a card, and boxes use 16px so the page does not zoom */
+  .mlist thead { display: none; }
+  .mlist, .mlist tbody, .mlist tr, .mlist td { display: block; width: 100%; }
+  .mlist tr { border-top: 1px solid var(--line); padding: 10px 0; }
+  .mlist td { border: 0; padding: 3px 4px; }
+  .mlist td[data-label]::before { content: attr(data-label) ': '; color: var(--mu); font-size: 12px; }
+  .mlist td.act .btn { width: 100%; min-height: 44px; justify-content: center; margin-top: 6px; }
+  .mform input:not([type=checkbox]), .mform select, .mform textarea { font-size: 16px; min-height: 48px; }
+  .moverlay { padding: 0; }
+  .mdialog { border-radius: 0; border: 0; min-height: 100%; padding: 18px 16px 28px; align-content: start; }
+}

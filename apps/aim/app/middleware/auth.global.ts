@@ -1,5 +1,5 @@
 export default defineNuxtRouteMiddleware(async (to) => {
-  const { init, user, profile, isStaff, hasTier, customerExpired, startCustomerAccess, checkDevice, signOut } = useAuth()
+  const { init, user, profile, isStaff, customerExpired, startCustomerAccess, checkDevice, hasFeature, signOut } = useAuth()
   // a personal list link opens without a login (the long random token is the key)
   if (to.path.startsWith('/t/') || to.path === '/reset') return
   await init()
@@ -28,9 +28,9 @@ export default defineNuxtRouteMiddleware(async (to) => {
   if (to.path === '/verify') return navigateTo('/')
   if (to.path === '/pending') return navigateTo('/')
 
-  if (['/review', '/bids', '/aps', '/status', '/market', '/lists', '/kpi', '/segments', '/customers', '/costing', '/offer', '/targets'].some((p) => to.path.startsWith(p)) && !isStaff.value) return navigateTo('/')
-  // margin screens: member tier and up (the server enforces it too: ap_lot_costs, market_stats and lot_catalog need the tier)
-  if (['/today', '/margin', '/explorer', '/history'].some((p) => to.path.startsWith(p)) && !hasTier('member')) return navigateTo('/upgrade')
-  // own buy list: Business (database update 71)
-  if (to.path.startsWith('/buylist') && !hasTier('partner')) return navigateTo('/upgrade')
+  if (['/review', '/bids', '/aps', '/status', '/market', '/lists', '/kpi', '/segments', '/customers', '/costing', '/offer', '/targets', '/membership'].some((p) => to.path.startsWith(p)) && !isStaff.value) return navigateTo('/')
+  // screens that belong to a plan feature (the database enforces the same ticks)
+  if (['/today', '/margin', '/explorer'].some((p) => to.path.startsWith(p)) && !hasFeature('margin_tools')) return navigateTo('/upgrade')
+  if (to.path.startsWith('/history') && !hasFeature('price_history')) return navigateTo('/upgrade')
+  if (to.path.startsWith('/buylist') && !hasFeature('buy_list')) return navigateTo('/upgrade')
 })

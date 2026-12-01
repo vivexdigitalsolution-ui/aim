@@ -1,7 +1,7 @@
 <template>
   <div>
     <h1>AP holders</h1>
-    <p class="sub">Approve dealers, set their plan, bid limits and agent fee. Fee rules and settings can be changed by an admin only.</p>
+    <p class="sub">Approve dealers, set bid limits and agent fee. Plans are in Membership. Fee rules and settings can be changed by an admin only.</p>
 
     <div class="row wrap" style="gap: 8px; margin-bottom: 14px">
       <span v-for="t in tabs" :key="t.key" class="chip tag" :class="{ on: tab === t.key }" @click="tab = t.key">{{ t.label }}</span>
@@ -23,7 +23,7 @@
             <td><b>{{ a.company_name || '—' }}</b></td>
             <td>{{ a.contact_name }}<div class="small muted">{{ a.phone || a.email }}</div></td>
             <td><span class="chip" :class="a.status === 'active' ? 'ok' : a.status === 'pending' ? 'warn' : 'bad'">{{ a.status === 'pending' ? 'waiting approval' : a.status }}</span></td>
-            <td><span class="chip" :class="a.tier === 'partner' ? 'ac' : a.tier === 'member' ? 'ok' : ''">{{ a.tier }}</span></td>
+            <td><span class="chip" :class="planToday(a) === 'partner' ? 'ac' : planToday(a) === 'member' ? 'ok' : ''">{{ planLabel(planToday(a)) }}</span></td>
             <td class="r">{{ yen(a.bid_limit_jpy) }}</td>
             <td class="r">{{ stat(a).open ? stat(a).open + ' · ' + yen(stat(a).openJpy) : '—' }}</td>
             <td>{{ stat(a).won || '—' }}</td>
@@ -105,14 +105,8 @@
         <div><button v-if="isAdmin" class="btn" :disabled="busy" @click="saveSettings">Save settings</button><span v-else class="chip warn">Read only: only an admin can change settings</span></div>
       </div>
       <div class="card col" style="margin-top: 14px">
-        <h2>Import calculator: who may use it</h2>
-        <p class="small muted" style="margin: 0">Staff always can. Walk-in customers never can. Choose how often each plan may calculate.</p>
-        <div v-for="l in calcLimits" :key="l.tier" class="row wrap" style="gap: 10px; justify-content: flex-start">
-          <b style="width: 90px; text-transform: capitalize">{{ l.tier }}</b>
-          <select v-model="l.period" :disabled="!isAdmin"><option value="once">in total (once)</option><option value="day">per day</option><option value="month">per month</option><option value="unlimited">unlimited</option></select>
-          <label v-if="l.period !== 'unlimited'" class="small">up to <input v-model.number="l.uses" type="number" min="0" style="width: 70px" :disabled="!isAdmin" /> calculation(s)</label>
-        </div>
-        <div v-if="isAdmin"><button class="btn" :disabled="busy" @click="saveCalcLimits">Save calculator limits</button></div>
+        <h2>Import calculator limits</h2>
+        <p class="small muted" style="margin: 0">They are part of each plan now: <NuxtLink to="/membership/settings" class="ac">Membership &gt; Plan settings</NuxtLink>.</p>
       </div>
       <DeviceSettings />
       <div class="card col" style="margin-top: 14px">
@@ -138,7 +132,6 @@
           <label class="f">Phone<input v-model="nu.phone" /></label>
           <label class="f">WhatsApp<input v-model="nu.whatsapp" /></label>
           <template v-if="nu.role === 'ap_holder'">
-            <label class="f">Plan<select v-model="nu.tier"><option value="free">Free</option><option value="member">Member</option><option value="partner">Partner</option></select></label>
             <label class="f">Bid limit per car (¥, 0 = cannot bid yet)<NumInput v-model="nu.bid_limit_jpy" /></label>
             <label class="f" style="grid-column: 1 / -1">Agent fee rule<select v-model="nu.fee_rule_id"><option value="">None yet</option><option v-for="r in rules" :key="r.id" :value="r.id">{{ r.name }}</option></select></label>
           </template>
@@ -159,13 +152,11 @@
         <div class="row wrap" style="gap: 8px; justify-content: flex-start">
           <button v-if="sel.status !== 'active'" class="btn" :disabled="busy" @click="setStatus('active')">{{ sel.status === 'pending' ? 'Approve' : 'Reactivate' }}</button>
           <button v-if="sel.status === 'active'" class="btn ghost down" :disabled="busy" @click="setStatus('suspended', 'Suspended by staff')">Suspend</button>
-          <span v-if="sel.status === 'pending'" class="muted small">A new dealer starts on the plan chosen below.</span>
+          <span v-if="sel.status === 'pending'" class="muted small">A new dealer starts on Free. The free trial, if it is on, starts at their first sign-in.</span>
         </div>
 
         <div class="grid2">
-          <label class="f">Plan
-            <select v-model="edit.tier"><option value="free">Free</option><option value="member">Member</option><option value="partner">Partner</option></select>
-          </label>
+          <div class="f"><span>Plan</span><div><b>{{ planLabel(planToday(sel)) }}</b><template v-if="planToday(sel) !== 'free' && sel.expires_at"> until {{ fmtMytDate(sel.expires_at) }}</template> · <NuxtLink :to="`/membership/${sel.id}`" class="ac">Open in Membership</NuxtLink></div></div>
           <label class="f">History price until<input v-model="edit.history_until" type="date" /></label>
           <label class="f">Highest bid per car (¥)<NumInput v-model="edit.bid_limit_jpy" /></label>
           <label class="f">Total open orders cap (¥, empty = none)<NumInput v-model="edit.open_limit_jpy" /></label>
@@ -238,23 +229,17 @@
 import { fmtMytDateTime } from '@aim/core'
 
 const db = useDb()
-const { isAdmin } = useAuth()
+const { isAdmin, planLabel } = useAuth()
+/** The plan that counts today: past its end date it is Free. */
+const planToday = (a: any) => (a?.expires_at && new Date(a.expires_at).getTime() <= Date.now() ? 'free' : a?.tier || 'free')
+const fmtMytDate = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kuala_Lumpur' })
 const tab = ref('aps'), err = ref(''), msg = ref(''), busy = ref(false)
 const tabs = [{ key: 'aps', label: 'AP holders' }, { key: 'fees', label: 'Agent fees' }, { key: 'levels', label: 'Service levels' }, { key: 'rebates', label: 'Volume rebate' }, { key: 'settings', label: 'Settings' }]
 const levels = ref<any[]>([]), rebates = ref<any[]>([]), lvForm = ref<any>(null), lvErr = ref(''), rb = reactive({ min_units: null as number | null, rebate_pct: null as number | null })
 const aps = ref<any[]>([]), rules = ref<any[]>([]), bids = ref<any[]>([]), settings = ref<any>(null), hk = ref<any>(null)
 const filter = ref('all'), search = ref('')
-const calcLimits = ref<any[]>([])
-async function saveCalcLimits() {
-  busy.value = true; err.value = ''; msg.value = ''
-  try {
-    for (const l of calcLimits.value) { const { error } = await db.from('calculator_limits').update({ period: l.period, uses: l.period === 'unlimited' ? 0 : Math.max(0, Number(l.uses) || 0) }).eq('tier', l.tier); if (error) throw error }
-    msg.value = 'Calculator limits saved.'
-  } catch (e: any) { err.value = e.message } finally { busy.value = false }
-}
-onMounted(async () => { const { data } = await db.from('calculator_limits').select('*'); calcLimits.value = ['free', 'member', 'partner'].map((t) => (data || []).find((x: any) => x.tier === t)).filter(Boolean) })
 const nu = ref<any>(null), nuErr = ref(''), nuOk = ref('')
-function openAdd() { nu.value = { email: '', role: 'ap_holder', company_name: '', contact_name: '', phone: '', whatsapp: '', tier: 'free', bid_limit_jpy: 0, fee_rule_id: '' }; nuErr.value = ''; nuOk.value = '' }
+function openAdd() { nu.value = { email: '', role: 'ap_holder', company_name: '', contact_name: '', phone: '', whatsapp: '', bid_limit_jpy: 0, fee_rule_id: '' }; nuErr.value = ''; nuOk.value = '' }
 async function addUser() {
   busy.value = true; nuErr.value = ''; nuOk.value = ''
   try {
@@ -306,14 +291,14 @@ async function select(a: any | null) {
   sel.value = a; msg.value = ''
   if (!a) return
   const n = await db.from('ap_notes').select('notes').eq('ap_id', a.id).maybeSingle()   // staff-only table: a dealer can read their own profile row, never this
-  Object.assign(edit, { tier: a.tier || 'free', bid_limit_jpy: a.bid_limit_jpy, open_limit_jpy: a.open_limit_jpy, fee_rule_id: a.fee_rule_id, service_level_id: a.service_level_id || null, history_until: a.history_until, notes: n.data?.notes || '' })
+  Object.assign(edit, { bid_limit_jpy: a.bid_limit_jpy, open_limit_jpy: a.open_limit_jpy, fee_rule_id: a.fee_rule_id, service_level_id: a.service_level_id || null, history_until: a.history_until, notes: n.data?.notes || '' })
   const { data } = await db.from('ap_contacts').select('*').eq('ap_id', a.id).order('created_at')
   contacts.value = data || []
 }
 async function save() {
   busy.value = true; msg.value = ''; err.value = ''
   const { error } = await db.from('profiles').update({
-    tier: edit.tier, bid_limit_jpy: Number(edit.bid_limit_jpy) || 0, open_limit_jpy: edit.open_limit_jpy === '' || edit.open_limit_jpy == null ? null : Number(edit.open_limit_jpy),
+    bid_limit_jpy: Number(edit.bid_limit_jpy) || 0, open_limit_jpy: edit.open_limit_jpy === '' || edit.open_limit_jpy == null ? null : Number(edit.open_limit_jpy),
     fee_rule_id: edit.fee_rule_id || null, service_level_id: edit.service_level_id || null, history_until: edit.history_until || null,
   }).eq('id', sel.value.id)
   const nt = error ? null : await db.from('ap_notes').upsert({ ap_id: sel.value.id, notes: edit.notes || null, updated_at: new Date().toISOString() }, { onConflict: 'ap_id' })
@@ -323,9 +308,7 @@ async function save() {
 }
 async function setStatus(status: string, reason: string | null = null) {
   busy.value = true; err.value = ''
-  // approving also saves the plan chosen in the form, so a new dealer never starts on a plan by accident
   const patch: any = { status, suspended_reason: reason }
-  if (status === 'active') patch.tier = edit.tier
   const { error } = await db.from('profiles').update(patch).eq('id', sel.value.id)
   busy.value = false
   if (error) { err.value = error.message; return }
