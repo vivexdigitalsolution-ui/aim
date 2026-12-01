@@ -1,5 +1,5 @@
 export default defineNuxtRouteMiddleware(async (to) => {
-  const { init, user, profile, isStaff } = useAuth()
+  const { init, user, profile, isStaff, checkDevice } = useAuth()
   if (to.path === '/reset') return       // the e-mail link to choose a new password
   await init()
   if (to.path === '/about') return       // the PAW-J introduction: open to everyone, signed in or not
@@ -7,6 +7,14 @@ export default defineNuxtRouteMiddleware(async (to) => {
   if (to.path === '/login') return navigateTo('/')
   // signed in, but waiting for approval or suspended
   if (!profile.value || profile.value.status !== 'active') return to.path === '/pending' ? undefined : navigateTo('/pending')
+  // a dealer on a second device: nothing but the code page until it is confirmed (the database refuses the data anyway)
+  if (profile.value.role === 'ap_holder') {
+    const lock = useDeviceLock()
+    if (lock.state.value !== 'verify' && Date.now() - lock.checkedAt.value > 20_000) await checkDevice()
+    if (lock.state.value === 'suspended') return to.path === '/pending' ? undefined : navigateTo('/pending')
+    if (lock.state.value === 'verify') return to.path === '/verify' ? undefined : navigateTo('/verify')
+  }
+  if (to.path === '/verify') return navigateTo('/')
   if (to.path === '/pending') return navigateTo('/')
   // dealers' own pages: staff place the dealers' bids in the Bid queue, they have no favourites or orders of their own
   if (['/orders', '/watchlist'].some((p) => to.path.startsWith(p)) && isStaff.value) return navigateTo('/')

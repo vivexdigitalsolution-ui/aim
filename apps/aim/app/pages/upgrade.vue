@@ -1,10 +1,10 @@
 <template>
   <div>
     <h1>Upgrade your plan</h1>
-    <p class="sub">You are on the <b>{{ profile?.tier || 'free' }}</b> plan. Margin tools show what an auction car can earn you in Malaysia before you bid.</p>
+    <p class="sub">You are on the <b>{{ planNow }}</b> plan. Margin tools show what an auction car can earn you in Malaysia before you bid.</p>
     <div class="grid plans">
-      <div v-for="t in tiers" :key="t.key" class="card" :class="{ cur: (profile?.tier || 'free') === t.key }">
-        <div class="row"><h2>{{ t.name }}</h2><span v-if="(profile?.tier || 'free') === t.key" class="chip ac">your plan</span></div>
+      <div v-for="t in tiers" :key="t.key" class="card" :class="{ cur: planNow === t.key }">
+        <div class="row"><h2>{{ t.name }}</h2><span v-if="planNow === t.key" class="chip ac">your plan</span></div>
         <ul>
           <li v-for="f in t.features" :key="f">{{ f }}</li>
         </ul>
@@ -15,7 +15,7 @@
 </template>
 
 <script setup lang="ts">
-const { profile } = useAuth()
+const { planNow } = useAuth()
 const tiers = [
   { key: 'free', name: 'Free', features: ['Auction listings and photos'] },
   { key: 'member', name: 'Member', features: ['Everything in Free', 'Find by feature: filter the cars by what is on them (sunroof, leather, TRD ...)', 'Today for you: cars ranked by room to bid', 'Margin analysis: max bid and profit for your target margin', 'Malaysian market price range by catalog variant'] },

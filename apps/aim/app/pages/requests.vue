@@ -77,8 +77,8 @@
 import { fmtMytDateTime } from '@aim/core'
 
 const db = useDb()
-const { user, isStaff, profile, hasTier } = useAuth()
-const isPartner = computed(() => !isStaff.value && profile.value?.tier === 'partner')
+const { user, isStaff, planNow, hasTier } = useAuth()
+const isPartner = computed(() => !isStaff.value && planNow.value === 'partner')
 const now = useNow()
 const waited = (iso: string) => { const m = Math.max(0, Math.round((now.value - new Date(iso).getTime()) / 60000)); return m < 60 ? m + ' min' : m < 1440 ? Math.floor(m / 60) + ' h' : Math.floor(m / 1440) + ' days' }
 const rows = ref<any[]>([]), loading = ref(true), busy = ref(false), err = ref('')
@@ -92,7 +92,7 @@ const shown = computed(() => rows.value.filter((r) => r.status === tab.value).so
   ? Number(b.priority) - Number(a.priority) || Number(b.presold) - Number(a.presold) || (a.needed_by || '9999').localeCompare(b.needed_by || '9999') || a.created_at.localeCompare(b.created_at)
   : b.created_at.localeCompare(a.created_at)))
 const FREE_LIMIT = 2
-const quotaLeft = computed(() => (profile.value?.tier === 'free' && !isStaff.value ? Math.max(0, FREE_LIMIT - rows.value.length) : null))
+const quotaLeft = computed(() => (planNow.value === 'free' && !isStaff.value ? Math.max(0, FREE_LIMIT - rows.value.length) : null))
 
 async function load() {
   const { data, error } = await db.from('sourcing_requests').select(isStaff.value ? '*, ap:profiles!ap_id(company_name,contact_name,email,tier)' : '*').order('created_at', { ascending: false }).limit(500)

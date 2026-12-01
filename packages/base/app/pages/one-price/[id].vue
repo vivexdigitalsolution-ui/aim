@@ -121,6 +121,8 @@ onMounted(async () => {
     const { data, error } = await db.from('one_price_lots').select('*').eq('id', route.params.id as string).maybeSingle()
     if (error) throw error
     car.value = data
+    // One price features and seat colour sit in a protected table since database update 71 (a Free dealer gets nothing)
+    if (data) db.from('one_price_paid').select('features,interior_color').eq('one_price_id', data.id).maybeSingle().then((r: any) => { if (r.data && car.value?.id === data.id) car.value = { ...car.value, features: r.data.features ?? car.value.features, interior_color: r.data.interior_color ?? car.value.interior_color } })
   } catch (e: any) { err.value = e.message } finally { loading.value = false }
 })
 </script>

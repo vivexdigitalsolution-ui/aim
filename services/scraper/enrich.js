@@ -25,6 +25,7 @@
  */
 
 const supabase = require('./lib/db')
+const { withPaid } = require('./lib/paid')
 const claude = require('./lib/claude')
 const { enrichLot } = require('./lib/enrich')
 const { headerZoom } = require('./lib/sheetzoom')
@@ -128,7 +129,7 @@ async function onePriceRows(limit) {
     const waiting = await supabase.from('one_price_lots').select('id', { count: 'exact', head: true }).eq('source', 'asnet').is('equipment', null)
     if (waiting.count && SOURCE !== 'uss') console.log(`${waiting.count} ASNET car(s) wait for their equipment (node asnet.js --from-db --write saves it): not read`)
   }
-  if (FEATURES) return (await upTo(build, Infinity)).filter((o) => !(Array.isArray(o.features) && o.features.some((f) => f && f.evidence && f.evidence !== 'text match'))).slice(0, limit)
+  if (FEATURES) return (await withPaid(supabase, 'one_price_lots', await upTo(build, Infinity))).filter((o) => !(Array.isArray(o.features) && o.features.some((f) => f && f.evidence && f.evidence !== 'text match'))).slice(0, limit)
   return upTo(build, limit)
 }
 
@@ -144,8 +145,9 @@ function asLot(o, ref) {
 
 /** the same car was already read as a bidding car: copy that result (no Claude call). @returns {boolean} copied */
 async function copyFromBid(o) {
-  const { data: l } = await supabase.from('lots').select('*').eq('ex_key', o.ex_key).not('enriched_at', 'is', null).order('enriched_at', { ascending: false }).limit(1).maybeSingle()
-  if (!l) return false
+  const { data: found } = await supabase.from('lots').select('*').eq('ex_key', o.ex_key).not('enriched_at', 'is', null).order('enriched_at', { ascending: false }).limit(1).maybeSingle()
+  if (!found) return false
+  const [l] = await withPaid(supabase, 'lots', [found])
   const patch = {}
   for (const k of READ_FIELDS) if (l[k] !== undefined && l[k] !== null) patch[k] = l[k]
   const { data: c } = await supabase.from('lot_costs').select('*').eq('lot_id', l.id).maybeSingle()

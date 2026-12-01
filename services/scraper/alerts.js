@@ -22,6 +22,9 @@ const supabase = require('./lib/db')
 const notify = require('./lib/notify')
 const fcm = require('./lib/fcm')
 
+// the own buy list is a Business (partner) tool, and a plan past its end date counts as Free (database update 71)
+const hasBuyList = (ap) => ap?.status === 'active' && ap.role === 'ap_holder' && ap.tier === 'partner' && !(ap.expires_at && new Date(ap.expires_at) <= new Date())
+
 const has = (n) => process.argv.includes(n)
 const arg = (n) => { const i = process.argv.indexOf(n); return i > -1 ? process.argv[i + 1] : null }
 const only = (arg('--only') || '').split(',').filter(Boolean)
@@ -73,9 +76,9 @@ async function watchClosing() {
 // staff: a DRAFT personal list per dealer (nothing is sent; the dealer sees nothing until staff press Send on the Dealer lists page)
 async function draftTop5(core) {
   const { loadBoard } = require('./lib/board')
-  const { data: lists, error } = await supabase.from('buy_lists').select('*, ap:profiles!ap_id(id,status,tier,role,company_name,contact_name)')
+  const { data: lists, error } = await supabase.from('buy_lists').select('*, ap:profiles!ap_id(*)')
   if (error) throw new Error(error.message)
-  const dealers = (lists || []).filter((l) => l.ap?.status === 'active' && l.ap.role === 'ap_holder' && l.ap.tier !== 'free')
+  const dealers = (lists || []).filter((l) => hasBuyList(l.ap))
   console.log(`top5: ${dealers.length} dealer(s) with a buy list`)
   if (!dealers.length) return
   const segMap = await loadSegmentMap()
@@ -115,9 +118,9 @@ async function draftTop5(core) {
 async function matchBuyLists(core) {
   const { loadBoard } = require('./lib/board')
   const segMap = await loadSegmentMap()
-  const { data: lists, error } = await supabase.from('buy_lists').select('*, ap:profiles!ap_id(id,status,tier,role,company_name,contact_name)')
+  const { data: lists, error } = await supabase.from('buy_lists').select('*, ap:profiles!ap_id(*)')
   if (error) throw new Error(/buy_lists/.test(error.message) ? 'buy_lists missing: run migration 26 first' : error.message)
-  const dealers = (lists || []).filter((l) => l.ap?.status === 'active' && l.ap.role === 'ap_holder' && l.ap.tier !== 'free')
+  const dealers = (lists || []).filter((l) => hasBuyList(l.ap))
   console.log(`match: ${dealers.length} dealer(s) with a buy list`)
   if (!dealers.length) return
   const board = await loadBoard(core)

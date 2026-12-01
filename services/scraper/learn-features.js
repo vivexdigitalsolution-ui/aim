@@ -10,6 +10,7 @@
  */
 
 const supabase = require('./lib/db')
+const { withPaid } = require('./lib/paid')
 const { loadRef } = require('./lib/ref')
 
 const arg = (n) => { const i = process.argv.indexOf(n); return i > -1 ? process.argv[i + 1] : null }
@@ -48,7 +49,7 @@ function candidates(C, saved, min) {
 async function main() {
   const ref = await loadRef(), C = ref.duty
   const saved = (await pages('lot_features', 'lot_id,key,label,evidence', ['lot_id', 'key'])).map((r) => ({ ...r, car: r.lot_id }))
-  for (const o of await pages('one_price_lots', 'id,features', ['id'])) for (const f of Array.isArray(o.features) ? o.features : []) saved.push({ ...f, car: o.id })
+  for (const o of await withPaid(supabase, 'one_price_lots', await pages('one_price_lots', 'id,features', ['id']))) for (const f of Array.isArray(o.features) ? o.features : []) saved.push({ ...f, car: o.id })
   const known = new Set((ref.dictionary || []).map((d) => d.word))
   const found = candidates(C, saved, MIN).filter((w) => !known.has(w.word))
   console.log(`${found.length} new word(s) on ${MIN} cars or more, from ${saved.length} saved features.`)

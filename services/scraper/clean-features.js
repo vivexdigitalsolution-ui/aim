@@ -10,6 +10,7 @@
  */
 
 const supabase = require('./lib/db')
+const { withPaid } = require('./lib/paid')
 const { loadRef } = require('./lib/ref')
 
 const DRY = process.argv.includes('--dry')
@@ -72,9 +73,11 @@ async function main() {
   // 2. One price cars (the features sit on the car as a list)
   let opSeen = 0, opBad = 0, opCars = 0, opChanged = 0
   for (let from = 0; ; from += 500) {
-    const { data, error } = await supabase.from('one_price_lots').select('id,features').not('features', 'is', null).range(from, from + 499)
-    if (error) { console.log('One price cars: ' + error.message); break }
-    if (!data.length) break
+    // by id, not "has features": since database update 71 the list sits in another table (lib/paid.js)
+    const page = await supabase.from('one_price_lots').select('id,features').order('id').range(from, from + 499)
+    if (page.error) { console.log('One price cars: ' + page.error.message); break }
+    if (!page.data.length) break
+    const data = await withPaid(supabase, 'one_price_lots', page.data)
     for (const row of data) {
       const list = Array.isArray(row.features) ? row.features : []
       const out = new Map()

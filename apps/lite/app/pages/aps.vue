@@ -115,6 +115,7 @@
         </div>
         <div v-if="isAdmin"><button class="btn" :disabled="busy" @click="saveCalcLimits">Save calculator limits</button></div>
       </div>
+      <DeviceSettings />
       <div class="card col" style="margin-top: 14px">
         <h2>Housekeeping</h2>
         <p class="small muted" style="margin: 0">Runs every day on its own: deletes cars from past auction days that nobody ordered, deletes old history, and suspends dealers with no order for the number of days above. You can run it now.</p>
@@ -180,6 +181,8 @@
         <label class="f">Internal notes (never shown to the dealer)<textarea v-model="edit.notes" rows="2" /></label>
         <div v-if="msg" class="okmsg">{{ msg }}</div>
         <div><button class="btn" :disabled="busy" @click="save">Save</button></div>
+
+        <ApDevices :ap-id="sel.id" :status="sel.status" />
 
         <div class="contacts">
           <h2 style="font-size: 14px">Other contacts</h2>

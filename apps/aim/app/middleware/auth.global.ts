@@ -1,5 +1,5 @@
 export default defineNuxtRouteMiddleware(async (to) => {
-  const { init, user, profile, isStaff, hasTier, customerExpired, startCustomerAccess, signOut } = useAuth()
+  const { init, user, profile, isStaff, hasTier, customerExpired, startCustomerAccess, checkDevice, signOut } = useAuth()
   // a personal list link opens without a login (the long random token is the key)
   if (to.path.startsWith('/t/') || to.path === '/reset') return
   await init()
@@ -16,9 +16,19 @@ export default defineNuxtRouteMiddleware(async (to) => {
 
   // signed in, but waiting for approval or suspended
   if (!profile.value || profile.value.status !== 'active') return to.path === '/pending' ? undefined : navigateTo('/pending')
+  // a dealer on a second device: nothing but the code page until it is confirmed (the database refuses the data anyway)
+  if (profile.value.role === 'ap_holder') {
+    const lock = useDeviceLock()
+    if (lock.state.value !== 'verify' && Date.now() - lock.checkedAt.value > 20_000) await checkDevice()
+    if (lock.state.value === 'suspended') return to.path === '/pending' ? undefined : navigateTo('/pending')
+    if (lock.state.value === 'verify') return to.path === '/verify' ? undefined : navigateTo('/verify')
+  }
+  if (to.path === '/verify') return navigateTo('/')
   if (to.path === '/pending') return navigateTo('/')
 
   if (['/review', '/bids', '/aps', '/status', '/market', '/lists', '/kpi', '/segments', '/customers', '/costing', '/offer', '/targets'].some((p) => to.path.startsWith(p)) && !isStaff.value) return navigateTo('/')
   // margin screens: member tier and up (the server enforces it too: ap_lot_costs, market_stats and lot_catalog need the tier)
   if (['/today', '/margin', '/explorer', '/history'].some((p) => to.path.startsWith(p)) && !hasTier('member')) return navigateTo('/upgrade')
+  // own buy list: Business (database update 71)
+  if (to.path.startsWith('/buylist') && !hasTier('partner')) return navigateTo('/upgrade')
 })

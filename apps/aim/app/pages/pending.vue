@@ -1,7 +1,6 @@
 <template>
   <div class="login card">
-    <h1>Waiting for approval</h1>
-    <p class="muted">Your account is not active yet. We will activate it after checking your details.</p>
+    <AccountHeld />
     <button class="btn ghost" @click="logout">Sign out</button>
   </div>
 </template>

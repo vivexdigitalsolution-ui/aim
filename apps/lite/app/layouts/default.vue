@@ -39,7 +39,7 @@
 const db = useDb()
 const { user, profile, signOut, isStaff } = useAuth()
 const route = useRoute()
-const showShell = computed(() => !!user.value && profile.value?.status === 'active' && route.path !== '/login' && route.path !== '/pending')
+const showShell = computed(() => !!user.value && profile.value?.status === 'active' && route.path !== '/login' && route.path !== '/pending' && route.path !== '/verify')
 async function logout() { await signOut(); await navigateTo('/login') }
 
 const toPlace = useState<number>('lite-to-place', () => 0)

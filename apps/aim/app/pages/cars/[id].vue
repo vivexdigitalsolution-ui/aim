@@ -304,6 +304,7 @@ onMounted(async () => {
     const { data, error } = await db.from('lots').select('*').eq('id', route.params.id as string).eq('my_eligible', true).maybeSingle()
     if (error) throw error
     car.value = data
+    if (data) db.from('lot_paid').select('interior_color').eq('lot_id', data.id).maybeSingle().then((r: any) => { if (r.data?.interior_color && car.value?.id === data.id) car.value = { ...car.value, interior_color: r.data.interior_color } })
     if (data) await loadBid(data).catch(() => {})
     if (data && hasTier('member')) loadCost(data)
     if (data) { const f = await db.from('lot_features').select('key,label,source,evidence').eq('lot_id', data.id); features.value = f.data || [] }

@@ -93,7 +93,7 @@ import { timeLeft, closesInfo, isPlaceholderDeadline } from '@aim/core'
 
 const db = useDb()
 const now = useNow()
-const { user, profile, hasTier } = useAuth()
+const { user, profile, planNow, hasTier } = useAuth()
 const bd = useBiddingDay()
 const board = useMarginBoard()
 const watch = useWatch()
@@ -102,7 +102,7 @@ const todayLabel = new Date().toLocaleDateString('en-GB', { weekday: 'long', day
 const hour = Number(new Date().toLocaleTimeString('en-GB', { hour: '2-digit', hour12: false, timeZone: 'Asia/Kuala_Lumpur' }).slice(0, 2))
 const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'
 const name = computed(() => profile.value?.company_name || profile.value?.contact_name || 'there')
-const tierLabel = computed(() => ({ free: 'Free', member: 'Member', partner: 'Partner' } as Record<string, string>)[profile.value?.tier || 'free'] || 'Free')
+const tierLabel = computed(() => ({ free: 'Free', member: 'Member', partner: 'Partner' } as Record<string, string>)[planNow.value] || 'Free')
 const yen = (n: number) => '¥' + Math.round(n).toLocaleString('en-US')
 const nf = (n: number | null | undefined) => (n == null ? '—' : n.toLocaleString('en-US'))
 const ago = (iso: string) => { const h = (Date.now() - new Date(iso).getTime()) / 3600_000; return h < 1 ? 'just now' : h < 24 ? Math.round(h) + ' h ago' : Math.round(h / 24) + ' d ago' }

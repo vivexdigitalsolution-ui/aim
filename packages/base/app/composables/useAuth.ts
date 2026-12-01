@@ -12,12 +12,19 @@ export function useAuth() {
   const user = useState<any>('auth-user', () => null)
   const profile = useState<Profile | null>('auth-profile', () => null)
   const ready = useState('auth-ready', () => false)
+  const device = useDeviceLock()
 
   const isStaff = computed(() => profile.value?.role === 'admin' || profile.value?.role === 'staff')
   const isAdmin = computed(() => profile.value?.role === 'admin')
   const RANK: Record<string, number> = { free: 0, member: 1, partner: 2 }
+  /** The plan that counts today: a plan with an end date in the past is Free (the database applies the same rule). */
+  const planNow = computed<'free' | 'member' | 'partner'>(() => {
+    const end = profile.value?.expires_at
+    if (profile.value?.role === 'ap_holder' && end && new Date(end).getTime() <= Date.now()) return 'free'
+    return profile.value?.tier || 'member'
+  })
   /** Staff pass every tier; an AP holder needs a tier at least `min` (a missing tier counts as member: the default). */
-  const hasTier = (min: 'free' | 'member' | 'partner') => isStaff.value || (RANK[profile.value?.tier || 'member'] ?? 1) >= RANK[min]!
+  const hasTier = (min: 'free' | 'member' | 'partner') => isStaff.value || (RANK[planNow.value] ?? 1) >= RANK[min]!
   const isCustomer = computed(() => profile.value?.role === 'customer')
   /** A walk-in customer whose viewing time is over (the server has already stopped giving them data). */
   const customerExpired = () => profile.value?.role === 'customer' && (!profile.value.expires_at || new Date(profile.value.expires_at).getTime() <= Date.now())
@@ -29,12 +36,23 @@ export function useAuth() {
     profile.value = (data as Profile) || null
   }
 
+  /** A dealer's device must be registered before the database answers anything else (database update 72). */
+  async function checkDevice() {
+    const p = profile.value
+    if (!user.value || !p || p.role !== 'ap_holder') { device.reset(); return }
+    // suspended for too many devices: asked again only to get the support contact
+    const forDevices = p.status === 'suspended' && /^Too many devices/.test(p.suspended_reason || '')
+    if (p.status !== 'active' && !forDevices) { device.reset(); return }
+    if ((await device.check()) === 'suspended' && p.status === 'active') await loadProfile()
+  }
+
   let listening = false
   async function init() {
     if (ready.value) return
     const { data } = await db.auth.getSession()
     user.value = data.session?.user ?? null
     await loadProfile()
+    await checkDevice()
     ready.value = true
     if (!listening) {
       listening = true
@@ -52,6 +70,20 @@ export function useAuth() {
     const { data } = await db.auth.getSession()
     user.value = data.session?.user ?? null
     await loadProfile()
+    await checkDevice()
+  }
+
+  /** The code for moving the account to this device, sent to the account's own email. */
+  async function sendDeviceCode() {
+    const { error } = await db.auth.signInWithOtp({ email: user.value!.email, options: { shouldCreateUser: false } })
+    if (error) throw error
+  }
+  async function confirmDeviceCode(code: string) {
+    const { data, error } = await db.auth.verifyOtp({ email: user.value!.email, token: code, type: 'email' })
+    if (error) throw error
+    user.value = data.session?.user ?? user.value
+    await loadProfile()
+    await checkDevice()
   }
 
   async function signUp(email: string, password: string, meta: Record<string, string>) {
@@ -74,10 +106,12 @@ export function useAuth() {
   }
 
   async function signOut() {
-    await db.auth.signOut()
+    // this device only: the default would also sign out the device that is working now
+    await db.auth.signOut({ scope: 'local' })
+    device.reset()
     user.value = null
     profile.value = null
   }
 
-  return { user, profile, ready, isStaff, isAdmin, isCustomer, customerExpired, hasTier, hasHistory, init, loadProfile, signIn, signUp, startCustomerAccess, resetPassword, signOut }
+  return { user, profile, ready, isStaff, isAdmin, isCustomer, customerExpired, planNow, hasTier, hasHistory, init, loadProfile, signIn, signUp, startCustomerAccess, resetPassword, checkDevice, sendDeviceCode, confirmDeviceCode, signOut }
 }

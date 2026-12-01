@@ -14,6 +14,7 @@
 
 require('dotenv').config()
 const supabase = require('./lib/db')
+const { withPaid } = require('./lib/paid')
 const claude = require('./lib/claude')
 const { loadRef } = require('./lib/ref')
 const { READ_SCHEMA } = require('./lib/enrich')
@@ -66,8 +67,8 @@ async function todo(C) {
     return q
   })
   const rows = [
-    ...bid.sort((a, b) => String(a.bid_deadline).localeCompare(String(b.bid_deadline))).map((c) => ({ ...c, table: 'lots', source: 'uss', docket: priced.has(c.id) })),
-    ...one.map((c) => ({ ...c, table: 'one_price_lots', source: c.source || 'uss', docket: !!c.docket_id })),
+    ...(await withPaid(supabase, 'lots', bid)).sort((a, b) => String(a.bid_deadline).localeCompare(String(b.bid_deadline))).map((c) => ({ ...c, table: 'lots', source: 'uss', docket: priced.has(c.id) })),
+    ...(await withPaid(supabase, 'one_price_lots', one)).map((c) => ({ ...c, table: 'one_price_lots', source: c.source || 'uss', docket: !!c.docket_id })),
   ]
   return rows.map((c) => ({
     ...c,

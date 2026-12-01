@@ -1,7 +1,7 @@
 <template>
   <div class="acct">
     <h1>My account</h1>
-    <p class="sub muted">Your details and your password. {{ isStaff ? 'Staff access' : 'Plan: ' + (profile?.tier || 'free') }}</p>
+    <p class="sub muted">Your details and your password. {{ isStaff ? 'Staff access' : 'Plan: ' + planNow }}</p>
 
     <div class="card" style="margin-bottom: 16px">
       <h2>Contact details</h2>
@@ -89,7 +89,7 @@
 
 <script setup lang="ts">
 const db = useDb()
-const { profile, isStaff, loadProfile } = useAuth()
+const { profile, isStaff, loadProfile, checkDevice } = useAuth()
 const push = useFcm()
 const pushBusy = ref(false), pushErr = ref('')
 const pushText = computed(() => ({ on: 'On for this device.', off: 'Off for this device.', blocked: 'Blocked. Allow notifications for this site in your browser or phone settings, then come back.', needs_install: 'On an iPhone, add this app to the Home Screen first, then turn notifications on.', not_configured: 'Not set up yet. The team still has to add the Google Firebase settings.', unsupported: 'This browser cannot receive notifications.' } as Record<string, string>)[push.state.value])
@@ -227,6 +227,7 @@ async function changePassword() {
     // check the current password first: someone at an unlocked screen cannot change it without knowing it
     const chk = await db.auth.signInWithPassword({ email: profile.value!.email!, password: cur.value })
     if (chk.error) throw new Error('The current password is not correct')
+    await checkDevice()                       // that was a new sign-in: register it, or the database refuses it (update 72)
     const { error } = await db.auth.updateUser({ password: next.value })
     if (error) throw error
     cur.value = next.value = again.value = ''
