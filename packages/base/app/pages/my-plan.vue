@@ -26,6 +26,7 @@
           <AskUs :plan="current" keep :ghost="online" :label="`Keep ${current.name} — ask us on WhatsApp`" />
         </template>
         <template v-else-if="next">
+          <div v-if="planNow !== 'free'" class="muted small">We take your unused {{ current.name }} time off the price.</div>
           <PayOnline :plan="next" :label="`Upgrade to ${next.name}`" />
           <AskUs :plan="next" :ghost="online" :label="`Upgrade to ${next.name} — ask us on WhatsApp`" />
         </template>

@@ -34,6 +34,7 @@
         <div class="grow" />
         <template v-if="t.id !== 'free' && (rank(t.id) > rank(planNow) || (planNow === t.id && (onTrial || renewSoon)))">
           <PayOnline :plan="t" :period="period" :ghost="!t.recommended" :label="planNow === t.id ? `Renew ${t.name}` : undefined" />
+          <div v-if="planNow !== 'free' && !onTrial && rank(t.id) > rank(planNow)" class="muted small">We take your unused {{ planLabel(planNow) }} time off the price.</div>
           <AskUs :plan="t" :period="period" :keep="planNow === t.id" :ghost="online || !t.recommended" :label="planNow === t.id ? `Keep ${t.name} — ask us on WhatsApp` : undefined" />
         </template>
       </div>

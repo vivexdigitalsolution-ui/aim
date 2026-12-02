@@ -24,13 +24,19 @@
         <div class="line"><span>{{ q.offer ? 'Launch offer price' : 'Price' }}</span><span>RM{{ money(q.base ?? 0) }}</span></div>
         <div class="line"><span>{{ q.tax_name }} {{ Number(q.tax_rate) }}%</span><span>RM{{ money(q.tax ?? 0) }}</span></div>
       </template>
+      <template v-if="Number(q.credit) > 0">
+        <div class="line"><span>{{ plan.name }} price<template v-if="q.tax_on && q.tax_mode === 'add'"> with {{ q.tax_name }}</template></span><span>RM{{ money(q.gross ?? 0) }}</span></div>
+        <div class="line"><span>Credit for your unused {{ planLabel(q.now_plan || '') }} time</span><span>− RM{{ money(q.credit ?? 0) }}</span></div>
+      </template>
       <div class="line"><span>You pay</span><b class="big">RM{{ money(q.amount) }}</b></div>
+      <div v-if="q.upgrade" class="upnote">Your {{ planLabel(q.now_plan || '') }} plan ends today and {{ plan.name }} starts today. The time you already paid for but have not used is taken off the price.</div>
+      <div v-if="q.credit_exceeds" class="err" role="alert">The unused {{ planLabel(q.now_plan || '') }} time you paid for (RM{{ money(q.credit ?? 0) }}) is worth more than {{ period === 'year' ? 'a year' : 'a month' }} of {{ plan.name }}. Choose a longer period, or ask us on WhatsApp.</div>
       <div v-if="q.tax_on && q.tax_mode === 'included'" class="line"><span>Includes {{ q.tax_name }} {{ Number(q.tax_rate) }}%</span><span>RM{{ money(q.tax ?? 0) }}</span></div>
       <div class="line"><span>{{ q.starts_now ? 'Starts' : 'Starts after your current time' }}</span><span>{{ q.starts_now ? 'today' : day(q.from) }}</span></div>
       <div class="line"><span>Runs to</span><span>{{ day(q.to) }}</span></div>
       <div v-if="!q.online" class="muted small">Online payment is not open yet. Please ask us on WhatsApp.</div>
       <div v-if="err" class="err" role="alert">{{ err }}</div>
-      <button type="button" class="btn paybtn" :disabled="busy || !q.online" @click="pay">{{ busy ? 'Opening Billplz ...' : `Pay RM${money(q.amount)} with Billplz` }}</button>
+      <button type="button" class="btn paybtn" :disabled="busy || !q.online || q.credit_exceeds" @click="pay">{{ busy ? 'Opening Billplz ...' : `Pay RM${money(q.amount)} with Billplz` }}</button>
       <AskUs :plan="plan" ghost label="Ask us on WhatsApp instead" />
       <details class="refund"><summary>Refunds</summary><ul><li v-for="r in REFUND_POINTS" :key="r">{{ r }}</li></ul></details>
       <p class="muted small" style="margin: 0">Time you have already paid for is never lost: a renewal is added after it. After paying you come back here and your plan is switched on. Billplz also emails you a receipt.</p>
@@ -42,7 +48,7 @@
 import type { Quote } from '../composables/useMembership'
 
 const route = useRoute()
-const { quote, startPayment, load, plans, day, money, tax, taxNote } = useMembership()
+const { quote, startPayment, load, plans, day, money, tax, taxNote, planLabel } = useMembership()
 const plan = computed(() => plans.value.find((p) => p.id === route.query.plan && p.id !== 'free'))
 const picked = ref(route.query.period === 'month' || route.query.period === 'year')     // the Plans page already asked: show a small switch instead of two big boxes
 const period = ref<'month' | 'year'>(route.query.period === 'month' ? 'month' : 'year')
@@ -80,6 +86,7 @@ onMounted(async () => {
 .big { font-size: 22px; }
 .sv { color: var(--ok) !important; font-weight: 700 !important; }
 .switch { font-size: 14px; color: var(--mu); }
+.upnote { font-size: 13px; color: var(--mu); background: var(--acbg); border-radius: 10px; padding: 8px 12px; }
 .link { background: none; border: 0; padding: 0; color: var(--ac); font: inherit; text-decoration: underline; cursor: pointer; text-align: left; }
 .paybtn { height: auto; min-height: 44px; }
 .back { display: flex; align-items: center; justify-content: center; text-decoration: none; min-height: 40px; }

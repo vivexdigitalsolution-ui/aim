@@ -2,7 +2,7 @@ import type { Plan, Feature } from './useAuth'
 
 export interface MyPayment { plan: string; amount: number; received_on: string; method: string; period_from: string; period_to: string; receipt?: string | null; tax?: number | null; tax_name?: string | null }
 export interface Waiting { bill_id: string; plan: string; period: string; amount: number; status: string; at: string }
-export interface Quote { amount: number; offer: boolean; from: string; to: string; starts_now: boolean; on_trial: boolean; online: boolean; base?: number; tax?: number; tax_on?: boolean; tax_name?: string; tax_rate?: number; tax_mode?: 'add' | 'included' }
+export interface Quote { amount: number; offer: boolean; from: string; to: string; starts_now: boolean; on_trial: boolean; online: boolean; base?: number; tax?: number; tax_on?: boolean; tax_name?: string; tax_rate?: number; tax_mode?: 'add' | 'included'; upgrade?: boolean; now_plan?: string; gross?: number; credit?: number; credit_exceeds?: boolean }
 export interface TaxRule { name: string; rate: number; mode: 'add' | 'included' }
 
 /** The dealer's own membership: how the plan started (trial or paid), their payments, and the WhatsApp number staff set for upgrades. */

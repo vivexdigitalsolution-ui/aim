@@ -28,7 +28,7 @@
       <div v-if="previewError" class="err" role="alert">{{ previewError }}</div>
       <template v-else-if="preview">
         <div class="mhappens"><b>What happens when you save</b><br />{{ happens }}</div>
-        <div v-if="preview.upgrade && !preview.on_trial" class="mwarn">{{ planLabel(preview.now_plan) }} still had time<template v-if="preview.now_ends"> until {{ dayOf(preview.now_ends) }}</template>. Check what is unused and set the end date: the system gives no credit by itself.<template v-if="preview.needs_admin && !isAdmin"> <b>Only an admin can save this.</b></template></div>
+        <div v-if="preview.upgrade && !preview.on_trial" class="mwarn">{{ planLabel(preview.now_plan) }} still had time<template v-if="preview.now_ends"> until {{ dayOf(preview.now_ends) }}</template>. <template v-if="Number(preview.credit) > 0">The unused paid time ({{ rm(preview.credit) }}) is already taken off the price below, and {{ planLabel(f.plan) }} starts today.</template><template v-else>There is no paid time to credit (free time has none).</template><template v-if="preview.needs_admin && !isAdmin"> <b>Only an admin can save this.</b></template></div>
         <div v-if="preview.upgrade && preview.on_trial" class="mwarn">This replaces the {{ planLabel(preview.now_plan) }} trial today. The trial days left are not added on.</div>
         <div v-if="preview.replaces_no_end" class="mwarn">The plan now has no end date. After saving it ends on {{ dayOf(preview.to) }}.</div>
       </template>
