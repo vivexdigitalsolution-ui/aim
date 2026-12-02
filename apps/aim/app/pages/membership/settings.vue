@@ -54,6 +54,12 @@
         </fieldset>
       </div>
 
+      <fieldset :disabled="!isAdmin" class="card mform">
+        <h2>Upgrade contact</h2>
+        <label>WhatsApp number dealers are sent to when they want to upgrade<input v-model="form.settings.upgrade_whatsapp" inputmode="tel" placeholder="e.g. 60123456789" /></label>
+        <p class="muted small">With the country code, no plus sign needed (Malaysia starts with 60). Dealers see an "Ask us on WhatsApp" button with this number. Leave it empty to hide the button.</p>
+      </fieldset>
+
       <div v-if="isAdmin"><button type="submit" class="btn mmain" style="max-width: 320px">Check and save changes</button><div class="muted small" style="margin-top: 6px">Before saving, you see a list of what changes.</div></div>
     </form>
 
@@ -99,7 +105,7 @@ async function load() {
   const settings: any = s.data
   form.value = {
     plans: (p.data as any[]).map((x) => ({ id: x.id, name: x.name, price_month: text(Number(x.price_month)), price_year: text(Number(x.price_year)), features: [...x.features], sourcing_limit: text(x.sourcing_limit), calc_limit: limit(x.id), recommended: x.recommended })),
-    settings: { trial_on: settings.trial_on, trial_days: text(settings.trial_days), trial_plan: settings.trial_plan, offer_on: settings.offer_on, offer_plan: settings.offer_plan, offer_month: text(Number(settings.offer_month)), offer_year: text(Number(settings.offer_year)), offer_places: text(settings.offer_places) },
+    settings: { trial_on: settings.trial_on, trial_days: text(settings.trial_days), trial_plan: settings.trial_plan, offer_on: settings.offer_on, offer_plan: settings.offer_plan, offer_month: text(Number(settings.offer_month)), offer_year: text(Number(settings.offer_year)), offer_places: text(settings.offer_places), upgrade_whatsapp: settings.upgrade_whatsapp ?? '' },
   }
   saved.value = JSON.parse(JSON.stringify(form.value))
   history.value = h.data || []; used.value = u.count || 0
@@ -120,6 +126,8 @@ function review() {
   const s = b.settings
   if (!whole.test(s.trial_days) || !(+s.trial_days >= 1 && +s.trial_days <= 90)) { err.value = 'Trial days: a number from 1 to 90.'; return }
   if (!number.test(s.offer_month) || !number.test(s.offer_year) || !+s.offer_month || !+s.offer_year || !whole.test(s.offer_places)) { err.value = 'Launch offer: enter both prices and the number of dealers.'; return }
+  s.upgrade_whatsapp = String(s.upgrade_whatsapp || '').replace(/\D/g, '')
+  if (s.upgrade_whatsapp && (s.upgrade_whatsapp.length < 9 || s.upgrade_whatsapp.length > 15)) { err.value = 'WhatsApp number: 9 to 15 digits with the country code, for example 60123456789.'; return }
   const limit = (v: string) => (v === '' ? 'no limit' : v)
   b.plans.forEach((p: any, i: number) => {
     const o = a.plans[i]
@@ -131,8 +139,8 @@ function review() {
     for (const r of FEATURE_ROWS) say(`· ${r.label}`, o.features.includes(r.key) ? 'on' : 'off', p.features.includes(r.key) ? 'on' : 'off')
     if (p.recommended && !o.recommended) out.push(`${p.name} is now marked Recommended`)
   })
-  const names: Record<string, string> = { trial_on: 'Trial', trial_days: 'Trial days', trial_plan: 'Trial plan', offer_on: 'Launch offer', offer_plan: 'Offer plan', offer_month: 'Offer price a month (RM)', offer_year: 'Offer price, first year (RM)', offer_places: 'Offer places' }
-  const show = (v: any) => (v === true ? 'on' : v === false ? 'off' : b.plans.find((p: any) => p.id === v)?.name || String(v))
+  const names: Record<string, string> = { trial_on: 'Trial', trial_days: 'Trial days', trial_plan: 'Trial plan', offer_on: 'Launch offer', offer_plan: 'Offer plan', offer_month: 'Offer price a month (RM)', offer_year: 'Offer price, first year (RM)', offer_places: 'Offer places', upgrade_whatsapp: 'Upgrade WhatsApp number' }
+  const show = (v: any) => (v === true ? 'on' : v === false ? 'off' : v === '' ? 'not set' : b.plans.find((p: any) => p.id === v)?.name || String(v))
   for (const k of Object.keys(names)) if (String(a.settings[k]) !== String(s[k])) out.push(`${names[k]}: ${show(a.settings[k])} → ${show(s[k])}`)
   if (!out.length) { done.value = 'Nothing has changed.'; return }
   changes.value = out

@@ -111,7 +111,7 @@
       <DeviceSettings />
       <div class="card col" style="margin-top: 14px">
         <h2>Housekeeping</h2>
-        <p class="small muted" style="margin: 0">Runs every day on its own: deletes cars from past auction days that nobody ordered, deletes old history, and suspends dealers with no order for the number of days above. You can run it now.</p>
+        <p class="small muted" style="margin: 0">Runs every day on its own: deletes cars from past auction days that nobody ordered, deletes old history, and suspends dealers with no order for the number of days above (a dealer with a running paid plan is never suspended this way). You can run it now.</p>
         <div v-if="hk" class="okmsg">{{ hk.lots_deleted }} old cars deleted · {{ hk.history_deleted }} old history rows deleted · {{ hk.ap_suspended }} dealer(s) suspended</div>
         <div><button class="btn ghost" :disabled="busy" @click="runHousekeeping">Run housekeeping now</button></div>
       </div>
