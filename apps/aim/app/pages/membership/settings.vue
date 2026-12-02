@@ -60,6 +60,12 @@
         <p class="muted small">With the country code, no plus sign needed (Malaysia starts with 60). Dealers see an "Ask us on WhatsApp" button with this number. Leave it empty to hide the button.</p>
       </fieldset>
 
+      <fieldset :disabled="!isAdmin" class="card mform">
+        <h2>Online payment</h2>
+        <label class="mcheck"><input v-model="form.settings.online_on" type="checkbox" />Dealers can pay online (Billplz)</label>
+        <p class="muted small">Keep this off until the Billplz keys are in place and a test payment has worked. When it is on, a dealer sees "Pay online" next to the WhatsApp button. The prices above are what they pay; the launch offer applies by itself when it is open to them.</p>
+      </fieldset>
+
       <div v-if="isAdmin"><button type="submit" class="btn mmain" style="max-width: 320px">Check and save changes</button><div class="muted small" style="margin-top: 6px">Before saving, you see a list of what changes.</div></div>
     </form>
 
@@ -105,7 +111,7 @@ async function load() {
   const settings: any = s.data
   form.value = {
     plans: (p.data as any[]).map((x) => ({ id: x.id, name: x.name, price_month: text(Number(x.price_month)), price_year: text(Number(x.price_year)), features: [...x.features], sourcing_limit: text(x.sourcing_limit), calc_limit: limit(x.id), recommended: x.recommended })),
-    settings: { trial_on: settings.trial_on, trial_days: text(settings.trial_days), trial_plan: settings.trial_plan, offer_on: settings.offer_on, offer_plan: settings.offer_plan, offer_month: text(Number(settings.offer_month)), offer_year: text(Number(settings.offer_year)), offer_places: text(settings.offer_places), upgrade_whatsapp: settings.upgrade_whatsapp ?? '' },
+    settings: { trial_on: settings.trial_on, trial_days: text(settings.trial_days), trial_plan: settings.trial_plan, offer_on: settings.offer_on, offer_plan: settings.offer_plan, offer_month: text(Number(settings.offer_month)), offer_year: text(Number(settings.offer_year)), offer_places: text(settings.offer_places), upgrade_whatsapp: settings.upgrade_whatsapp ?? '', online_on: !!settings.online_on },
   }
   saved.value = JSON.parse(JSON.stringify(form.value))
   history.value = h.data || []; used.value = u.count || 0
@@ -139,7 +145,7 @@ function review() {
     for (const r of FEATURE_ROWS) say(`· ${r.label}`, o.features.includes(r.key) ? 'on' : 'off', p.features.includes(r.key) ? 'on' : 'off')
     if (p.recommended && !o.recommended) out.push(`${p.name} is now marked Recommended`)
   })
-  const names: Record<string, string> = { trial_on: 'Trial', trial_days: 'Trial days', trial_plan: 'Trial plan', offer_on: 'Launch offer', offer_plan: 'Offer plan', offer_month: 'Offer price a month (RM)', offer_year: 'Offer price, first year (RM)', offer_places: 'Offer places', upgrade_whatsapp: 'Upgrade WhatsApp number' }
+  const names: Record<string, string> = { trial_on: 'Trial', trial_days: 'Trial days', trial_plan: 'Trial plan', offer_on: 'Launch offer', offer_plan: 'Offer plan', offer_month: 'Offer price a month (RM)', offer_year: 'Offer price, first year (RM)', offer_places: 'Offer places', upgrade_whatsapp: 'Upgrade WhatsApp number', online_on: 'Online payment' }
   const show = (v: any) => (v === true ? 'on' : v === false ? 'off' : v === '' ? 'not set' : b.plans.find((p: any) => p.id === v)?.name || String(v))
   for (const k of Object.keys(names)) if (String(a.settings[k]) !== String(s[k])) out.push(`${names[k]}: ${show(a.settings[k])} → ${show(s[k])}`)
   if (!out.length) { done.value = 'Nothing has changed.'; return }

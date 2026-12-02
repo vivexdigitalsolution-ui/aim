@@ -4,7 +4,8 @@
     <h2>{{ info.title }}</h2>
     <p class="muted" style="margin: 0">{{ info.text }}<template v-if="plan && plan.price_month > 0"> It is part of {{ plan.name }}, RM{{ money(plan.price_month) }} a month.</template></p>
     <div class="acts">
-      <AskUs v-if="plan" :plan="plan" show-none />
+      <PayOnline v-if="plan" :plan="plan" />
+      <AskUs v-if="plan" :plan="plan" :ghost="online" show-none />
       <NuxtLink to="/upgrade" class="btn ghost seeall">See all plans</NuxtLink>
     </div>
   </div>
@@ -13,7 +14,7 @@
 <script setup lang="ts">
 import type { Feature } from '../composables/useAuth'
 const props = defineProps<{ feature: Feature }>()
-const { planWith, money, load } = useMembership()
+const { planWith, money, load, online } = useMembership()
 onMounted(load)
 const plan = computed(() => planWith(props.feature))
 const WORDS: Record<Feature, { title: string; text: string }> = {

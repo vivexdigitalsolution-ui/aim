@@ -9,6 +9,8 @@
       <b>Your {{ planLabel(planNow) }} trial: {{ daysLeft }} {{ daysLeft === 1 ? 'day' : 'days' }} left.</b> It ends on {{ day(ends) }}, then you move to Free. Nothing is charged.
     </div>
 
+    <div v-if="renewSoon" class="trial">Your {{ planLabel(planNow) }} plan ends on {{ day(ends) }}. Renew now and the new time is added after it, so nothing is lost.</div>
+
     <div class="grid plans">
       <div v-for="t in plans" :key="t.id" class="card plan" :class="{ cur: planNow === t.id, rec: t.recommended && planNow !== t.id }">
         <div class="row"><h2>{{ t.name }}</h2>
@@ -20,12 +22,15 @@
           <li v-for="f in lines(t)" :key="f.text" :class="{ off: !f.on }">{{ f.text }}</li>
         </ul>
         <div class="grow" />
-        <AskUs v-if="t.id !== 'free' && rank(t.id) > rank(planNow)" :plan="t" :ghost="!t.recommended" />
-        <AskUs v-else-if="t.id !== 'free' && planNow === t.id && onTrial" :plan="t" keep :label="`Keep ${t.name} — ask us on WhatsApp`" />
+        <template v-if="t.id !== 'free' && (rank(t.id) > rank(planNow) || (planNow === t.id && (onTrial || renewSoon)))">
+          <PayOnline :plan="t" :label="planNow === t.id ? `Renew ${t.name}` : undefined" />
+          <AskUs :plan="t" :keep="planNow === t.id" :ghost="online || !t.recommended" :label="planNow === t.id ? `Keep ${t.name} — ask us on WhatsApp` : undefined" />
+        </template>
       </div>
     </div>
     <p class="muted small" style="margin-top: 14px">
-      <template v-if="whatsapp">Online payment is coming. For now we confirm your plan and record your payment by hand, usually the same day.</template>
+      <template v-if="online">Pay online with FPX or card, or ask us on WhatsApp.</template>
+      <template v-else-if="whatsapp">Online payment is coming. For now we confirm your plan and record your payment by hand, usually the same day.</template>
       <template v-else>To change your plan, contact the team. Online payment is coming.</template>
       <NuxtLink to="/my-plan" class="ac"> My membership</NuxtLink>
     </p>
@@ -37,7 +42,7 @@ import type { Plan, Feature } from '../composables/useAuth'
 
 const route = useRoute()
 const db = useDb()
-const { load, onTrial, daysLeft, endsAt: ends, day, money, whatsapp, planNow, planLabel, plans } = useMembership()
+const { load, onTrial, daysLeft, endsAt: ends, day, money, whatsapp, online, renewSoon, planNow, planLabel, plans } = useMembership()
 onMounted(load)
 
 const FEATURES: Feature[] = ['feature_search', 'price_history', 'margin_tools', 'buy_list', 'priority_requests']

@@ -1,6 +1,8 @@
 import type { Plan, Feature } from './useAuth'
 
-export interface MyPayment { plan: string; amount: number; received_on: string; method: string; period_from: string; period_to: string }
+export interface MyPayment { plan: string; amount: number; received_on: string; method: string; period_from: string; period_to: string; receipt?: string | null }
+export interface Waiting { bill_id: string; plan: string; period: string; amount: number; status: string; at: string }
+export interface Quote { amount: number; offer: boolean; from: string; to: string; starts_now: boolean; on_trial: boolean; online: boolean }
 
 /** The dealer's own membership: how the plan started (trial or paid), their payments, and the WhatsApp number staff set for upgrades. */
 export function useMembership() {
@@ -9,13 +11,15 @@ export function useMembership() {
   const source = useState<string | null>('mship-source', () => null)
   const payments = useState<MyPayment[]>('mship-payments', () => [])
   const whatsapp = useState<string | null>('mship-wa', () => null)
+  const online = useState('mship-online', () => false)
+  const waiting = useState<Waiting[]>('mship-waiting', () => [])
   const loaded = useState('mship-loaded', () => false)
 
   /** Before updates 75 and 76 are run the calls fail: the screens then still work, without trial details and the button. */
   async function load(force = false) {
     if (loaded.value && !force) return
     const [m, w] = await Promise.all([db.rpc('my_membership'), db.rpc('plan_contact')])
-    if (!m.error && m.data) { source.value = (m.data as any).source ?? null; payments.value = (m.data as any).payments || [] }
+    if (!m.error && m.data) { source.value = (m.data as any).source ?? null; payments.value = (m.data as any).payments || []; online.value = !!(m.data as any).online; waiting.value = (m.data as any).waiting || [] }
     if (!w.error) whatsapp.value = (w.data as string | null) || null
     loaded.value = true
   }
@@ -37,5 +41,33 @@ export function useMembership() {
     return `https://wa.me/${whatsapp.value}?text=${encodeURIComponent(lines.filter(Boolean).join(' '))}`
   }
 
-  return { source, payments, whatsapp, loaded, load, endsAt, onTrial, daysLeft, day, money, planWith, whatsappLink, planNow, planLabel, planOf, plans, profile }
+  /** Which app this is, for the payment (each app can belong to a different company's Billplz account). */
+  const appName = () => (typeof location !== 'undefined' && /paw-j/i.test(location.hostname) ? 'lite' : 'aim')
+
+  /** What the dealer would pay and from when, worked out by the database. */
+  async function quote(plan: string, period: 'month' | 'year'): Promise<Quote> {
+    const { data, error } = await db.rpc('my_quote', { p_plan: plan, p_period: period })
+    if (error) throw new Error(error.message)
+    return data as Quote
+  }
+  /** Makes the Billplz bill and gives back the page to pay on. */
+  async function startPayment(plan: string, period: 'month' | 'year'): Promise<string> {
+    const { data, error } = await db.functions.invoke('billplz', { body: { action: 'checkout', plan, period, app: appName() } })
+    if (error) { let msg = error.message; try { const j = await (error as any).context?.json?.(); if (j?.error) msg = j.error } catch { /* keep the generic message */ } throw new Error(msg) }
+    if (!(data as any)?.url) throw new Error('The payment page could not be opened. Please try again.')
+    return (data as any).url as string
+  }
+  /** Asks the server whether a bill was paid (it asks Billplz), and refreshes the plan. */
+  async function checkPayment(billId: string): Promise<{ state: 'applied' | 'review' | 'unpaid' | 'unknown'; to: string | null }> {
+    const { data, error } = await db.functions.invoke('billplz', { body: { action: 'check', bill_id: billId } })
+    if (error) throw new Error('We could not check the payment just now. Please try again in a minute.')
+    return data as any
+  }
+  const { loadProfile } = useAuth()
+  async function refresh() { await loadProfile(); await load(true) }
+
+  /** The plan ends within a week and is paid (not a trial): time to renew. */
+  const renewSoon = computed(() => !!endsAt.value && !onTrial.value && planNow.value !== 'free' && endsAt.value.getTime() - Date.now() < 7 * 86400000)
+
+  return { online, waiting, quote, startPayment, checkPayment, refresh, renewSoon, source, payments, whatsapp, loaded, load, endsAt, onTrial, daysLeft, day, money, planWith, whatsappLink, planNow, planLabel, planOf, plans, profile }
 }

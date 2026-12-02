@@ -39,3 +39,8 @@
   .moverlay { padding: 0; }
   .mdialog { border-radius: 0; border: 0; min-height: 100%; padding: 18px 16px 28px; align-content: start; }
 }
+
+/* online payments to check (Membership) */
+.rv { display: grid; gap: 8px; border-top: 1px solid var(--line); padding: 10px 0; }
+.rvact { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.rvact input { flex: 1 1 200px; min-width: 0; }

@@ -6,6 +6,19 @@
     <div v-if="err" class="err" style="margin-bottom: 12px">{{ err }}</div>
     <div v-if="loading" class="muted">Loading ...</div>
     <template v-else-if="!err">
+      <div v-if="review.length" class="card" style="border-color: var(--warn); margin-bottom: 14px" aria-label="Online payments to check">
+        <h2 style="margin: 0 0 4px">Online payments to check ({{ review.length }})</h2>
+        <p class="muted small" style="margin: 0 0 10px">The money may have arrived but the plan was not given. Look in the Billplz dashboard, then use Give plan or refund, and write what you did.</p>
+        <div v-for="o in review" :key="o.id" class="rv">
+          <div><b>{{ o.dealer_name || 'Dealer' }}</b> · {{ planLabel(o.plan) }} {{ o.period === 'year' ? 'yearly' : 'monthly' }} · {{ rm(o.amount) }} · {{ dayPlain(o.created_at) }}<div class="small muted">Bill {{ o.bill_id }} · {{ o.error }}</div></div>
+          <div class="rvact">
+            <NuxtLink :to="`/membership/${o.ap_id}?give=1`" class="btn ghost sm gbtn">Give plan</NuxtLink>
+            <input v-model="notes[o.id]" :aria-label="'What was done for bill ' + o.bill_id" placeholder="What did you do?" />
+            <button type="button" class="btn sm gbtn" :disabled="!(notes[o.id] || '').trim() || busyId === o.id" @click="resolve(o)">Done</button>
+          </div>
+          <div v-if="rvErr[o.id]" class="err small">{{ rvErr[o.id] }}</div>
+        </div>
+      </div>
       <div class="mtiles">
         <div class="card"><span class="muted small">Paid now</span><b>{{ rows.filter((r) => r.source === 'paid').length }}</b></div>
         <div class="card"><span class="muted small">On trial</span><b>{{ rows.filter((r) => r.source === 'trial').length }}</b></div>
@@ -42,6 +55,18 @@ const db = useDb()
 const { planLabel, plans, loadPlans } = useAuth()
 const loading = ref(true), err = ref(''), search = ref(''), filter = ref('all')
 const rows = ref<MemberRow[]>([]), received = ref(0)
+const review = ref<any[]>([]), notes = reactive<Record<string, string>>({}), rvErr = reactive<Record<string, string>>({}), busyId = ref('')
+async function loadReview() {
+  const { data, error } = await db.from('online_payments').select('*').eq('status', 'review').order('created_at', { ascending: false })
+  review.value = error ? [] : data || []                // before update 77 there is no such table: nothing to show
+}
+async function resolve(o: any) {
+  busyId.value = o.id; rvErr[o.id] = ''
+  const { error } = await db.rpc('online_mark_done', { p_id: o.id, p_note: (notes[o.id] || '').trim() })
+  busyId.value = ''
+  if (error) { rvErr[o.id] = error.message; return }
+  await loadReview()
+}
 
 const filters = computed(() => [
   { key: 'all', label: 'All', fits: () => true },
@@ -74,6 +99,7 @@ onMounted(async () => {
       db.from('membership_settings').select('*').maybeSingle(),
     ])
     if (settings.error) throw settings.error
+    await loadReview()
     const byAp = new Map<string, any[]>()
     for (const m of pays) (byAp.get(m.ap_id) || byAp.set(m.ap_id, []).get(m.ap_id)!).push(m)
     const state = new Map(states.map((s: any) => [s.ap_id, s]))
