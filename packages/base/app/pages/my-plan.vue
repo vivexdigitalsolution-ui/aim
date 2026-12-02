@@ -38,7 +38,7 @@
         <div v-for="(p, i) in payments" :key="i" class="pay">
           <span><b>{{ planLabel(p.plan) }}</b> · {{ months(p) }}</span>
           <span class="amt">RM{{ money(p.amount) }} <span class="chip ok">Paid</span></span>
-          <small class="muted">{{ day(p.received_on) }} · {{ METHODS[p.method] || p.method }}<template v-if="p.receipt"> · receipt {{ p.receipt }}</template> · plan runs to {{ day(p.period_to) }}</small>
+          <small class="muted">{{ day(p.received_on) }} · {{ METHODS[p.method] || p.method }}<template v-if="p.receipt"> · receipt {{ p.receipt }}</template><template v-if="Number(p.tax) > 0"> · includes {{ p.tax_name }} RM{{ money(p.tax || 0) }}</template> · plan runs to {{ day(p.period_to) }}</small>
         </div>
       </div>
     </div>

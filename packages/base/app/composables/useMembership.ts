@@ -1,8 +1,9 @@
 import type { Plan, Feature } from './useAuth'
 
-export interface MyPayment { plan: string; amount: number; received_on: string; method: string; period_from: string; period_to: string; receipt?: string | null }
+export interface MyPayment { plan: string; amount: number; received_on: string; method: string; period_from: string; period_to: string; receipt?: string | null; tax?: number | null; tax_name?: string | null }
 export interface Waiting { bill_id: string; plan: string; period: string; amount: number; status: string; at: string }
-export interface Quote { amount: number; offer: boolean; from: string; to: string; starts_now: boolean; on_trial: boolean; online: boolean }
+export interface Quote { amount: number; offer: boolean; from: string; to: string; starts_now: boolean; on_trial: boolean; online: boolean; base?: number; tax?: number; tax_on?: boolean; tax_name?: string; tax_rate?: number; tax_mode?: 'add' | 'included' }
+export interface TaxRule { name: string; rate: number; mode: 'add' | 'included' }
 
 /** The dealer's own membership: how the plan started (trial or paid), their payments, and the WhatsApp number staff set for upgrades. */
 export function useMembership() {
@@ -13,13 +14,14 @@ export function useMembership() {
   const whatsapp = useState<string | null>('mship-wa', () => null)
   const online = useState('mship-online', () => false)
   const waiting = useState<Waiting[]>('mship-waiting', () => [])
+  const tax = useState<TaxRule | null>('mship-tax', () => null)
   const loaded = useState('mship-loaded', () => false)
 
   /** Before updates 75 and 76 are run the calls fail: the screens then still work, without trial details and the button. */
   async function load(force = false) {
     if (loaded.value && !force) return
     const [m, w] = await Promise.all([db.rpc('my_membership'), db.rpc('plan_contact')])
-    if (!m.error && m.data) { source.value = (m.data as any).source ?? null; payments.value = (m.data as any).payments || []; online.value = !!(m.data as any).online; waiting.value = (m.data as any).waiting || [] }
+    if (!m.error && m.data) { source.value = (m.data as any).source ?? null; payments.value = (m.data as any).payments || []; online.value = !!(m.data as any).online; tax.value = (m.data as any).tax || null; waiting.value = (m.data as any).waiting || [] }
     if (!w.error) whatsapp.value = (w.data as string | null) || null
     loaded.value = true
   }
@@ -27,6 +29,8 @@ export function useMembership() {
   const endsAt = computed(() => (planNow.value !== 'free' && profile.value?.expires_at ? new Date(profile.value.expires_at) : null))
   const onTrial = computed(() => source.value === 'trial' && !!endsAt.value && endsAt.value.getTime() > Date.now())
   const daysLeft = computed(() => (endsAt.value ? Math.max(0, Math.ceil((endsAt.value.getTime() - Date.now()) / 86400000)) : 0))
+  /** What the price line says about tax: nothing while tax is off. */
+  const taxNote = computed(() => (tax.value ? (tax.value.mode === 'add' ? `+ ${Number(tax.value.rate)}% ${tax.value.name}` : `includes ${Number(tax.value.rate)}% ${tax.value.name}`) : ''))
   const day = (d: string | Date | null | undefined) => (d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kuala_Lumpur' }) : '')
   const money = (n: number | string) => Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 })
 
@@ -69,5 +73,5 @@ export function useMembership() {
   /** The plan ends within a week and is paid (not a trial): time to renew. */
   const renewSoon = computed(() => !!endsAt.value && !onTrial.value && planNow.value !== 'free' && endsAt.value.getTime() - Date.now() < 7 * 86400000)
 
-  return { online, waiting, quote, startPayment, checkPayment, refresh, renewSoon, source, payments, whatsapp, loaded, load, endsAt, onTrial, daysLeft, day, money, planWith, whatsappLink, planNow, planLabel, planOf, plans, profile }
+  return { taxNote, tax, online, waiting, quote, startPayment, checkPayment, refresh, renewSoon, source, payments, whatsapp, loaded, load, endsAt, onTrial, daysLeft, day, money, planWith, whatsappLink, planNow, planLabel, planOf, plans, profile }
 }

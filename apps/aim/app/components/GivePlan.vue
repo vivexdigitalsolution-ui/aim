@@ -20,7 +20,7 @@
           <label>Paid by<select v-model="f.method"><option v-for="(label, k) in PAY_METHODS" :key="k" :value="k">{{ label }}</option></select></label>
           <label>{{ f.method === 'bank' ? 'Bank reference' : 'Reference (if any)' }}<input v-model="f.reference" placeholder="From the bank statement" maxlength="80" /></label>
         </div>
-        <div class="muted small">Check the money is in the company account before you save.<template v-if="preview?.expected != null"> The list price for this is {{ rm(preview.expected) }}; another amount needs a note.</template><template v-else> A chosen end date has no list price: write a note.</template></div>
+        <div class="muted small">Check the money is in the company account before you save.<template v-if="preview?.expected != null"> The list price for this is {{ rm(preview.expected) }}<template v-if="preview.tax_on && Number(preview.tax) > 0"> ({{ preview.tax_mode === 'add' ? 'price ' + rm(preview.base) + ' + ' : 'includes ' }}{{ preview.tax_name }} {{ Number(preview.tax_rate) }}% {{ rm(preview.tax) }})</template>; another amount needs a note.</template><template v-else> A chosen end date has no list price: write a note.</template></div>
       </template>
       <label v-else>Reason (needed)<input v-model="f.reason" placeholder="For example: tester account" maxlength="200" /></label>
       <label>Note (staff only)<textarea v-model="f.note" rows="2" maxlength="500" /></label>

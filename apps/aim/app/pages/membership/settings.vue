@@ -61,6 +61,18 @@
       </fieldset>
 
       <fieldset :disabled="!isAdmin" class="card mform">
+        <h2>Tax (off for now)</h2>
+        <label class="mcheck"><input v-model="form.settings.tax_on" type="checkbox" />Charge tax on memberships</label>
+        <div class="mtwo">
+          <label>Name<input v-model="form.settings.tax_name" maxlength="12" placeholder="SST" /></label>
+          <label>Rate (%)<input v-model="form.settings.tax_rate" inputmode="decimal" /></label>
+          <label>How it is charged<select v-model="form.settings.tax_mode"><option value="add">Added on top of the price</option><option value="included">Already included in the price</option></select></label>
+          <label>Registration number<input v-model="form.settings.tax_number" maxlength="40" placeholder="Your SST registration number" /></label>
+        </div>
+        <p class="muted small">Leave this off while the company is not registered for the tax: nothing changes anywhere. When you switch it on, the Plans page, the checkout and My membership show the tax, each payment keeps its tax part, and "added on top" raises what a dealer pays (RM199 + 8% = RM214.92). A tax needs its registration number. Ask your accountant before you switch it on.</p>
+      </fieldset>
+
+      <fieldset :disabled="!isAdmin" class="card mform">
         <h2>Online payment</h2>
         <label class="mcheck"><input v-model="form.settings.online_on" type="checkbox" />Dealers can pay online (Billplz)</label>
         <p class="muted small">Keep this off until the Billplz keys are in place and a test payment has worked. When it is on, a dealer sees "Pay online" next to the WhatsApp button. The prices above are what they pay; the launch offer applies by itself when it is open to them.</p>
@@ -111,7 +123,7 @@ async function load() {
   const settings: any = s.data
   form.value = {
     plans: (p.data as any[]).map((x) => ({ id: x.id, name: x.name, price_month: text(Number(x.price_month)), price_year: text(Number(x.price_year)), features: [...x.features], sourcing_limit: text(x.sourcing_limit), calc_limit: limit(x.id), recommended: x.recommended })),
-    settings: { trial_on: settings.trial_on, trial_days: text(settings.trial_days), trial_plan: settings.trial_plan, offer_on: settings.offer_on, offer_plan: settings.offer_plan, offer_month: text(Number(settings.offer_month)), offer_year: text(Number(settings.offer_year)), offer_places: text(settings.offer_places), upgrade_whatsapp: settings.upgrade_whatsapp ?? '', online_on: !!settings.online_on },
+    settings: { trial_on: settings.trial_on, trial_days: text(settings.trial_days), trial_plan: settings.trial_plan, offer_on: settings.offer_on, offer_plan: settings.offer_plan, offer_month: text(Number(settings.offer_month)), offer_year: text(Number(settings.offer_year)), offer_places: text(settings.offer_places), upgrade_whatsapp: settings.upgrade_whatsapp ?? '', online_on: !!settings.online_on, tax_on: !!settings.tax_on, tax_name: settings.tax_name ?? 'SST', tax_rate: text(Number(settings.tax_rate ?? 8)), tax_mode: settings.tax_mode ?? 'add', tax_number: settings.tax_number ?? '' },
   }
   saved.value = JSON.parse(JSON.stringify(form.value))
   history.value = h.data || []; used.value = u.count || 0
@@ -132,6 +144,8 @@ function review() {
   const s = b.settings
   if (!whole.test(s.trial_days) || !(+s.trial_days >= 1 && +s.trial_days <= 90)) { err.value = 'Trial days: a number from 1 to 90.'; return }
   if (!number.test(s.offer_month) || !number.test(s.offer_year) || !+s.offer_month || !+s.offer_year || !whole.test(s.offer_places)) { err.value = 'Launch offer: enter both prices and the number of dealers.'; return }
+  if (!/^\d+(\.\d{1,2})?$/.test(String(s.tax_rate)) || +s.tax_rate > 30) { err.value = 'Tax rate: a number from 0 to 30.'; return }
+  if (s.tax_on && !String(s.tax_number).trim()) { err.value = 'Tax: enter the registration number before switching it on.'; return }
   s.upgrade_whatsapp = String(s.upgrade_whatsapp || '').replace(/\D/g, '')
   if (s.upgrade_whatsapp && (s.upgrade_whatsapp.length < 9 || s.upgrade_whatsapp.length > 15)) { err.value = 'WhatsApp number: 9 to 15 digits with the country code, for example 60123456789.'; return }
   const limit = (v: string) => (v === '' ? 'no limit' : v)
@@ -145,7 +159,7 @@ function review() {
     for (const r of FEATURE_ROWS) say(`· ${r.label}`, o.features.includes(r.key) ? 'on' : 'off', p.features.includes(r.key) ? 'on' : 'off')
     if (p.recommended && !o.recommended) out.push(`${p.name} is now marked Recommended`)
   })
-  const names: Record<string, string> = { trial_on: 'Trial', trial_days: 'Trial days', trial_plan: 'Trial plan', offer_on: 'Launch offer', offer_plan: 'Offer plan', offer_month: 'Offer price a month (RM)', offer_year: 'Offer price, first year (RM)', offer_places: 'Offer places', upgrade_whatsapp: 'Upgrade WhatsApp number', online_on: 'Online payment' }
+  const names: Record<string, string> = { trial_on: 'Trial', trial_days: 'Trial days', trial_plan: 'Trial plan', offer_on: 'Launch offer', offer_plan: 'Offer plan', offer_month: 'Offer price a month (RM)', offer_year: 'Offer price, first year (RM)', offer_places: 'Offer places', upgrade_whatsapp: 'Upgrade WhatsApp number', online_on: 'Online payment', tax_on: 'Tax', tax_name: 'Tax name', tax_rate: 'Tax rate (%)', tax_mode: 'Tax charged', tax_number: 'Tax registration number' }
   const show = (v: any) => (v === true ? 'on' : v === false ? 'off' : v === '' ? 'not set' : b.plans.find((p: any) => p.id === v)?.name || String(v))
   for (const k of Object.keys(names)) if (String(a.settings[k]) !== String(s[k])) out.push(`${names[k]}: ${show(a.settings[k])} → ${show(s[k])}`)
   if (!out.length) { done.value = 'Nothing has changed.'; return }
@@ -156,7 +170,7 @@ async function save() {
   const b = form.value
   const p = {
     plans: b.plans.map((x: any) => ({ ...x, name: x.name.trim(), price_month: +x.price_month || 0, price_year: +x.price_year || 0, calc_limit: String(x.calc_limit), sourcing_limit: String(x.sourcing_limit) })),
-    settings: { ...b.settings, trial_days: +b.settings.trial_days, offer_month: +b.settings.offer_month, offer_year: +b.settings.offer_year, offer_places: +b.settings.offer_places },
+    settings: { ...b.settings, trial_days: +b.settings.trial_days, offer_month: +b.settings.offer_month, offer_year: +b.settings.offer_year, offer_places: +b.settings.offer_places, tax_rate: +b.settings.tax_rate, tax_name: b.settings.tax_name.trim(), tax_number: b.settings.tax_number.trim() },
   }
   const { error } = await db.rpc('membership_save_settings', { p })
   busy.value = false

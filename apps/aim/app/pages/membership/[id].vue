@@ -28,10 +28,10 @@
             <tbody>
               <tr v-for="m in payments" :key="m.id" :class="{ muted: m.cancelled_at }">
                 <td data-label="Received"><component :is="m.cancelled_at ? 's' : 'span'">{{ dayPlain(m.received_on) }}</component></td>
-                <td data-label="Amount"><component :is="m.cancelled_at ? 's' : 'b'">{{ rm(m.amount) }}</component></td>
+                <td data-label="Amount"><component :is="m.cancelled_at ? 's' : 'b'">{{ rm(m.amount) }}</component><div v-if="Number(m.tax_amount) > 0" class="small muted">includes {{ m.tax_name }} {{ rm(m.tax_amount) }}</div></td>
                 <td data-label="For">{{ planLabel(m.plan) }} · {{ dayOf(m.period_from) }} to {{ dayOf(m.period_to) }}<span v-if="m.launch_offer" class="chip ac" style="margin-left: 6px">offer</span><div v-if="m.note" class="small muted">{{ m.note }}</div></td>
-                <td data-label="Paid by">{{ PAY_METHODS[m.method] }}<template v-if="m.reference"> · {{ m.reference }}</template></td>
-                <td data-label="Recorded by">{{ m.recorded_name }} · {{ dayOf(m.recorded_at) }}<div v-if="m.cancelled_at" class="small">Cancelled by {{ m.cancelled_name }}: {{ m.cancel_reason }}</div></td>
+                <td data-label="Paid by">{{ PAY_METHODS[m.method] || (m.method === 'online' ? 'Online (Billplz)' : m.method) }}<template v-if="m.reference"> · {{ m.reference }}</template></td>
+                <td data-label="Recorded by">{{ m.recorded_name }} · {{ dayOf(m.recorded_at) }}<div v-if="m.cancelled_at" class="small">Cancelled by {{ m.cancelled_name }}: {{ m.cancel_reason }}<template v-if="m.refund_amount != null"> · refunded {{ rm(m.refund_amount) }}<template v-if="Number(m.refund_fee) > 0">, gateway fee kept {{ rm(m.refund_fee) }}</template></template></div></td>
                 <td class="act"><button v-if="isAdmin && !m.cancelled_at" class="btn ghost sm" @click="open('cancel', m)">Cancel record</button></td>
               </tr>
               <tr v-if="!payments.length"><td colspan="6" class="muted">No payment recorded.</td></tr>
@@ -62,6 +62,11 @@
             <label class="mcheck"><input v-model="box.action" type="radio" value="date" />Set a new end date</label>
             <label v-if="box.action === 'date'">New end date<input v-model="box.end" type="date" /></label>
             <label class="mcheck"><input v-model="box.action" type="radio" value="free" />Move to Free now</label>
+            <div class="mtwo">
+              <label>Money returned to the dealer (RM, if any)<input v-model="box.refund" inputmode="decimal" placeholder="0.00" /></label>
+              <label>Gateway fee kept (RM, if any)<input v-model="box.fee" inputmode="decimal" placeholder="0.00" /></label>
+            </div>
+            <div class="muted small">Refund rule: in full for a double or wrong charge or a service we could not give; within 7 days of a first purchase with the fee kept; otherwise none. Pay the dealer back by bank transfer first, then write it here.</div>
           </template>
           <div v-if="box.error" class="err" role="alert">{{ box.error }}</div>
           <div class="row" style="gap: 8px">
@@ -104,13 +109,15 @@ async function load() {
   row.value = memberRow(p.data, s.data, payments.value, planLabel, !!(set.data as any)?.trial_on)
 }
 async function saved() { giving.value = false; done.value = 'Saved.'; await load().catch((e) => { err.value = e.message }) }
-function open(kind: 'end' | 'cancel', payment?: any) { done.value = ''; box.value = { kind, payment, reason: '', action: '', end: '', error: '' } }
+function open(kind: 'end' | 'cancel', payment?: any) { done.value = ''; box.value = { kind, payment, reason: '', action: '', end: '', refund: '', fee: '', error: '' } }
 async function confirmBox() {
   const b = box.value
+  const money = (v: string) => (String(v ?? '').trim() === '' ? null : Number(v))
+  if (b.kind === 'cancel' && [b.refund, b.fee].some((v: string) => String(v ?? '').trim() !== '' && !/^\d+(\.\d{1,2})?$/.test(String(v).trim()))) { b.error = 'Write the refund and the fee as numbers, for example 197.50.'; return }
   busy.value = true; b.error = ''
   const { error } = b.kind === 'end'
     ? await db.rpc('membership_end', { p_ap: id, p_reason: b.reason })
-    : await db.rpc('membership_cancel_payment', { p_payment: b.payment.id, p_reason: b.reason, p_action: b.action, p_end: b.action === 'date' ? b.end : null })
+    : await db.rpc('membership_cancel_payment', { p_payment: b.payment.id, p_reason: b.reason, p_action: b.action, p_end: b.action === 'date' ? b.end : null, p_refund: money(b.refund), p_fee: money(b.fee) })
   busy.value = false
   if (error) { b.error = error.message; return }
   box.value = null; done.value = 'Saved.'

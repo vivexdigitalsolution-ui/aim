@@ -16,7 +16,7 @@
         <div class="row"><h2>{{ t.name }}</h2>
           <span v-if="planNow === t.id" class="chip ac">{{ onTrial ? 'your trial' : 'your plan' }}</span>
           <span v-else-if="t.recommended" class="chip ok">Recommended</span></div>
-        <div v-if="t.price_month > 0" class="price">RM{{ money(t.price_month) }} <small class="muted">a month · RM{{ money(t.price_year) }} a year</small></div>
+        <div v-if="t.price_month > 0" class="price">RM{{ money(t.price_month) }} <small class="muted">a month · RM{{ money(t.price_year) }} a year<template v-if="taxNote"> · {{ taxNote }}</template></small></div>
         <div v-else class="price">RM0</div>
         <ul>
           <li v-for="f in lines(t)" :key="f.text" :class="{ off: !f.on }">{{ f.text }}</li>
@@ -42,7 +42,7 @@ import type { Plan, Feature } from '../composables/useAuth'
 
 const route = useRoute()
 const db = useDb()
-const { load, onTrial, daysLeft, endsAt: ends, day, money, whatsapp, online, renewSoon, planNow, planLabel, plans } = useMembership()
+const { taxNote, load, onTrial, daysLeft, endsAt: ends, day, money, whatsapp, online, renewSoon, planNow, planLabel, plans } = useMembership()
 onMounted(load)
 
 const FEATURES: Feature[] = ['feature_search', 'price_history', 'margin_tools', 'buy_list', 'priority_requests']
