@@ -30,7 +30,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
 
   if (['/review', '/bids', '/aps', '/status', '/market', '/lists', '/kpi', '/segments', '/customers', '/costing', '/offer', '/targets', '/membership'].some((p) => to.path.startsWith(p)) && !isStaff.value) return navigateTo('/')
   // screens that belong to a plan feature (the database enforces the same ticks)
-  if (['/today', '/margin', '/explorer'].some((p) => to.path.startsWith(p)) && !hasFeature('margin_tools')) return navigateTo('/upgrade')
-  if (to.path.startsWith('/history') && !hasFeature('price_history')) return navigateTo('/upgrade')
-  if (to.path.startsWith('/buylist') && !hasFeature('buy_list')) return navigateTo('/upgrade')
+  if (['/today', '/margin', '/explorer'].some((p) => to.path.startsWith(p)) && !hasFeature('margin_tools')) return navigateTo('/upgrade?need=margin_tools')
+  if (to.path.startsWith('/history') && !hasFeature('price_history')) return navigateTo('/upgrade?need=price_history')
+  if (to.path.startsWith('/buylist') && !hasFeature('buy_list')) return navigateTo('/upgrade?need=buy_list')
 })
