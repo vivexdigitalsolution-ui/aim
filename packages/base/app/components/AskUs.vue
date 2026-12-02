@@ -5,9 +5,9 @@
 
 <script setup lang="ts">
 import type { Plan } from '../composables/useAuth'
-const props = defineProps<{ plan: Plan; keep?: boolean; ghost?: boolean; label?: string; showNone?: boolean }>()
+const props = defineProps<{ plan: Plan; keep?: boolean; ghost?: boolean; label?: string; showNone?: boolean; period?: 'month' | 'year' }>()
 const { whatsappLink } = useMembership()
-const link = computed(() => whatsappLink(props.plan, props.keep))
+const link = computed(() => whatsappLink(props.plan, props.keep, props.period))
 </script>
 
 <style scoped>

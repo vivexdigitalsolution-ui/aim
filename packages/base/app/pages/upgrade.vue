@@ -11,20 +11,30 @@
 
     <div v-if="renewSoon" class="trial">Your {{ planLabel(planNow) }} plan ends on {{ day(ends) }}. Renew now and the new time is added after it, so nothing is lost.</div>
 
+    <div v-if="bestPct > 0" class="seg" role="group" aria-label="Monthly or yearly">
+      <button type="button" :class="{ on: period === 'month' }" :aria-pressed="period === 'month'" @click="period = 'month'">Monthly</button>
+      <button type="button" :class="{ on: period === 'year' }" :aria-pressed="period === 'year'" @click="period = 'year'">Yearly<span class="save">Save up to {{ bestPct }}%</span></button>
+    </div>
+
     <div class="grid plans">
-      <div v-for="t in plans" :key="t.id" class="card plan" :class="{ cur: planNow === t.id, rec: t.recommended && planNow !== t.id }">
+      <div v-for="t in plans" :key="t.id" class="card plan" :class="{ cur: planNow === t.id, hot: t.recommended }">
+        <div v-if="t.recommended" class="ribbon">Recommended</div>
         <div class="row"><h2>{{ t.name }}</h2>
-          <span v-if="planNow === t.id" class="chip ac">{{ onTrial ? 'your trial' : 'your plan' }}</span>
-          <span v-else-if="t.recommended" class="chip ok">Recommended</span></div>
-        <div v-if="t.price_month > 0" class="price">RM{{ money(t.price_month) }} <small class="muted">a month · RM{{ money(t.price_year) }} a year<template v-if="taxNote"> · {{ taxNote }}</template></small></div>
+          <span v-if="planNow === t.id" class="chip ac">{{ onTrial ? 'your trial' : 'your plan' }}</span></div>
+        <template v-if="t.price_month > 0">
+          <div v-if="period === 'year'" class="price">RM{{ money(t.price_year) }} <small class="muted">a year<template v-if="taxNote"> · {{ taxNote }}</template></small></div>
+          <div v-else class="price">RM{{ money(t.price_month) }} <small class="muted">a month<template v-if="taxNote"> · {{ taxNote }}</template></small></div>
+          <div v-if="period === 'year' && saving(t) > 0" class="savebox"><b>Save RM{{ money(saving(t)) }}</b> a year<span class="muted"> · RM{{ twoDec(t.price_year / 12) }} a month<template v-if="freeMonths(t) >= 1"> · {{ freeMonths(t) }} months free</template></span></div>
+          <div v-else-if="saving(t) > 0" class="muted small">or RM{{ money(t.price_year) }} a year: save RM{{ money(saving(t)) }}</div>
+        </template>
         <div v-else class="price">RM0</div>
         <ul>
           <li v-for="f in lines(t)" :key="f.text" :class="{ off: !f.on }">{{ f.text }}</li>
         </ul>
         <div class="grow" />
         <template v-if="t.id !== 'free' && (rank(t.id) > rank(planNow) || (planNow === t.id && (onTrial || renewSoon)))">
-          <PayOnline :plan="t" :label="planNow === t.id ? `Renew ${t.name}` : undefined" />
-          <AskUs :plan="t" :keep="planNow === t.id" :ghost="online || !t.recommended" :label="planNow === t.id ? `Keep ${t.name} — ask us on WhatsApp` : undefined" />
+          <PayOnline :plan="t" :period="period" :ghost="!t.recommended" :label="planNow === t.id ? `Renew ${t.name}` : undefined" />
+          <AskUs :plan="t" :period="period" :keep="planNow === t.id" :ghost="online || !t.recommended" :label="planNow === t.id ? `Keep ${t.name} — ask us on WhatsApp` : undefined" />
         </template>
       </div>
     </div>
@@ -41,12 +51,18 @@
 import type { Plan, Feature } from '../composables/useAuth'
 
 const route = useRoute()
+const period = ref<'month' | 'year'>('year')
 const db = useDb()
 const { taxNote, load, onTrial, daysLeft, endsAt: ends, day, money, whatsapp, online, renewSoon, planNow, planLabel, plans } = useMembership()
 onMounted(load)
 
 const FEATURES: Feature[] = ['feature_search', 'price_history', 'margin_tools', 'buy_list', 'priority_requests']
 const need = computed(() => (FEATURES.includes(route.query.need as Feature) ? (route.query.need as Feature) : null))
+const twoDec = (n: number) => Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+/** What paying for the year saves against paying every month. */
+const saving = (t: Plan) => Math.max(0, Math.round((t.price_month * 12 - t.price_year) * 100) / 100)
+const freeMonths = (t: Plan) => (t.price_month > 0 ? Math.floor((saving(t) / t.price_month) * 10) / 10 : 0)
+const bestPct = computed(() => Math.max(0, ...plans.value.filter((t) => t.price_month > 0).map((t) => Math.round((saving(t) / (t.price_month * 12)) * 100))))
 const rank = (id: string) => plans.value.find((p) => p.id === id)?.sort ?? 0
 
 const limits = ref<Record<string, { period: string; uses: number }>>({})
@@ -70,12 +86,21 @@ function lines(t: Plan) {
 </script>
 
 <style scoped>
-.plans { grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); align-items: stretch; }
+.plans { grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); align-items: stretch; padding-top: 12px; }
 .plan { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .plan .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .plan h2 { margin: 0; }
-.cur { border-color: var(--ac); }
-.rec { border-color: var(--ok); }
+.cur:not(.hot) { border-color: var(--mu); }
+.hot { border: 2px solid var(--ac); box-shadow: 0 0 0 4px var(--acbg), 0 10px 30px rgba(0, 0, 0, .18); position: relative; }
+.ribbon { position: absolute; top: -12px; left: 50%; transform: translateX(-50%); background: var(--ac); color: #1a0b05; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; border-radius: 20px; padding: 3px 12px; white-space: nowrap; }
+.hot .price { font-size: 26px; }
+.seg { display: inline-grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 12px; margin-bottom: 18px; max-width: 100%; }
+.seg button { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; padding: 8px 16px; border-radius: 9px; border: 0; background: transparent; color: var(--tx); font-weight: 600; cursor: pointer; }
+.seg button.on { background: var(--ac); color: #1a0b05; }
+.save { font-size: 11px; font-weight: 700; background: var(--okbg); color: var(--ok); border-radius: 20px; padding: 1px 8px; }
+.seg button.on .save { background: rgba(0, 0, 0, .18); color: #1a0b05; }
+.savebox { font-size: 13px; }
+.savebox b { color: var(--ok); }
 .price { font-size: 22px; font-weight: 600; }
 .price small { font-size: 12px; font-weight: 400; }
 ul { margin: 4px 0 6px; padding: 0; list-style: none; display: grid; gap: 6px; font-size: 14px; }
@@ -83,5 +108,5 @@ li::before { content: '✓ '; color: var(--ac); font-weight: 700; }
 li.off { color: var(--mu); }
 li.off::before { content: '– '; color: var(--mu); font-weight: 400; }
 .trial { border-radius: 10px; padding: 10px 14px; margin-bottom: 14px; background: var(--acbg); color: var(--tx); border: 1px solid var(--ac); font-size: 14px; }
-@media (max-width: 760px) { .plans { grid-template-columns: 1fr; } }
+@media (max-width: 760px) { .plans { grid-template-columns: 1fr; } .hot { order: -1; } }
 </style>

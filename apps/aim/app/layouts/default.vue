@@ -20,7 +20,7 @@
     </nav>
     <div v-if="moreOpen" class="moreback" @click="moreOpen = false">
       <div class="moresheet" @click.stop>
-        <NuxtLink v-for="it in moreItems" :key="it.to" :to="it.to" class="moreitem" @click="moreOpen = false"><span class="mi" v-html="NAV_ICONS[it.icon]" /><span class="ml">{{ it.short || it.label }}</span><span v-if="it.badge" class="n">{{ it.badge }}</span></NuxtLink>
+        <NuxtLink v-for="it in moreItems" :key="it.to" :to="it.to" class="moreitem" @click="moreOpen = false"><span class="mi" v-html="NAV_ICONS[it.icon]" /><span v-if="it.locked" class="mlk" title="Part of a paid plan" aria-label="Paid plan" v-html="NAV_ICONS.lock" /><span class="ml">{{ it.short || it.label }}</span><span v-if="it.badge" class="n">{{ it.badge }}</span></NuxtLink>
         <NuxtLink to="/account" class="moreitem" @click="moreOpen = false"><span class="mi" v-html="NAV_ICONS.account" /><span class="ml">Account</span></NuxtLink>
         <button type="button" class="moreitem out" @click="moreOpen = false; logout()"><span class="mi" v-html="NAV_ICONS.signout" /><span class="ml">Sign out</span></button>
       </div>
@@ -43,13 +43,13 @@ const { level: sysLevel, label: sysLabel, load: loadStatus } = useSystemStatus()
 const items = computed<NavItem[]>(() => profile.value?.role === 'customer' ? [{ to: '/', label: 'Home', short: 'Home', icon: 'home' }, { to: '/for-you', label: 'Cars for you', short: 'Cars', icon: 'cars' }] : [
   { to: '/', label: 'Dashboard', short: 'Home', icon: 'home' },
   { to: '/cars', label: 'Cars', short: 'Cars', icon: 'cars' },
-  ...(hasFeature('margin_tools') ? [{ to: '/today', label: 'Today for you', short: 'Today', icon: 'today' }, { to: '/margin', label: 'Margin analysis', short: 'Margin', icon: 'margin' }, { to: '/explorer', label: 'Market explorer', short: 'Explorer', icon: 'explorer' }] : []),
-  ...(hasFeature('price_history') ? [{ to: '/history', label: 'History price', short: 'History', icon: 'history' }] : []),
+  ...[{ to: '/today', label: 'Today for you', short: 'Today', icon: 'today', locked: !hasFeature('margin_tools') }, { to: '/margin', label: 'Margin analysis', short: 'Margin', icon: 'margin', locked: !hasFeature('margin_tools') }, { to: '/explorer', label: 'Market explorer', short: 'Explorer', icon: 'explorer', locked: !hasFeature('margin_tools') }],
+  { to: '/history', label: 'History price', short: 'History', icon: 'history', locked: !hasFeature('price_history') },
   ...(isStaff.value ? [{ to: '/market', label: 'Market prices', short: 'Prices', icon: 'prices' }] : []),
   ...(!isStaff.value ? [{ to: '/upgrade', label: 'Plans', short: 'Plans', icon: 'upgrade' }, { to: '/my-plan', label: 'My membership', short: 'Member', icon: 'orders' }] : []),
   ...(isStaff.value ? [{ to: '/bids', label: 'Bid pipeline', short: 'Bids', icon: 'bids', badge: bidCount.value || null }, { to: '/lists', label: 'Dealer lists', short: 'Lists', icon: 'lists' }, { to: '/kpi', label: 'KPIs', short: 'KPIs', icon: 'chart' }, { to: '/segments', label: 'Segments', short: 'Segments', icon: 'segments' }, { to: '/customers', label: 'Walk-in customers', short: 'Customers', icon: 'customers' }, { to: '/costing', label: 'Order costing', short: 'Costing', icon: 'costing' }, { to: '/offer', label: 'Offer report', short: 'Offer', icon: 'offer' }, { to: '/targets', label: 'Scrape targets', short: 'Targets', icon: 'targets' }] : []),
   { to: '/calculator', label: 'Import calculator', short: 'Calc', icon: 'calc' },
-  ...(!isStaff.value && hasFeature('buy_list') ? [{ to: '/buylist', label: 'My buy list', short: 'Buy list', icon: 'buylist' }] : []),
+  ...(!isStaff.value ? [{ to: '/buylist', label: 'My buy list', short: 'Buy list', icon: 'buylist', locked: !hasFeature('buy_list') }] : []),
   ...(isStaff.value ? [{ to: '/review', label: 'Docket review', short: 'Review', icon: 'review', badge: reviewCount.value || null }] : []),
   { to: '/watchlist', label: 'Watchlist', short: 'Watch', icon: 'star' },
   { to: '/preferences', label: 'My preferences', short: 'Prefs', icon: 'prefs' },
@@ -100,6 +100,8 @@ async function logout() { await signOut(); await navigateTo('/login') }
   .moreitem:active { background: var(--s3); } .moreitem.out { color: var(--bad); }
   .moreitem .mi { width: 44px; height: 44px; border-radius: 14px; background: var(--s3); display: grid; place-items: center; color: var(--ac); } .moreitem.out .mi { color: var(--bad); }
   .moreitem .mi :deep(svg) { width: 22px; height: 22px; }
+  .moreitem .mlk { position: absolute; top: 4px; left: calc(50% + 6px); width: 20px; height: 20px; border-radius: 50%; background: var(--ac); color: #1a0b05; display: grid; place-items: center; border: 2px solid var(--s2); }
+  .moreitem .mlk :deep(svg) { width: 11px; height: 11px; stroke-width: 2.4; }
   .moreitem .ml { font-size: 11.5px; line-height: 1.2; color: var(--tx); overflow-wrap: anywhere; }
   .moreitem .n { position: absolute; top: 4px; right: 14px; font-size: 10px; background: var(--ac); color: #1a0b05; border-radius: 20px; padding: 1px 6px; font-weight: 700; }
 }

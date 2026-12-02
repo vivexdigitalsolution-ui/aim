@@ -11,9 +11,13 @@
     </div>
     <div v-else-if="plan && q" class="card box">
       <div class="head"><h2>{{ plan.name }}</h2><span v-if="q.offer" class="chip ok">Launch offer</span></div>
-      <div class="seg" role="group" aria-label="How long">
+      <div v-if="!picked" class="seg" role="group" aria-label="How long">
         <button type="button" :class="{ on: period === 'month' }" :aria-pressed="period === 'month'" @click="pick('month')">Monthly<small>RM{{ money(plan.price_month) }}<template v-if="tax">&nbsp;{{ taxNote }}</template></small></button>
-        <button type="button" :class="{ on: period === 'year' }" :aria-pressed="period === 'year'" @click="pick('year')">Yearly<small>RM{{ money(plan.price_year) }}<template v-if="tax">&nbsp;{{ taxNote }}</template></small></button>
+        <button type="button" :class="{ on: period === 'year' }" :aria-pressed="period === 'year'" @click="pick('year')">Yearly<small>RM{{ money(plan.price_year) }}<template v-if="tax">&nbsp;{{ taxNote }}</template></small><small v-if="saving > 0" class="sv">Save RM{{ money(saving) }}</small></button>
+      </div>
+      <div v-else class="switch">Paying {{ period === 'year' ? 'yearly' : 'monthly' }}.
+        <button v-if="period === 'month' && saving > 0" type="button" class="link" @click="pick('year')">Switch to yearly and save RM{{ money(saving) }}</button>
+        <button v-else-if="period === 'year'" type="button" class="link" @click="pick('month')">Switch to monthly</button>
       </div>
       <div v-if="q.offer" class="line"><span>List price</span><span>RM{{ money(period === 'year' ? plan.price_year : plan.price_month) }}</span></div>
       <template v-if="q.tax_on && q.tax_mode === 'add'">
@@ -40,7 +44,9 @@ import type { Quote } from '../composables/useMembership'
 const route = useRoute()
 const { quote, startPayment, load, plans, day, money, tax, taxNote } = useMembership()
 const plan = computed(() => plans.value.find((p) => p.id === route.query.plan && p.id !== 'free'))
-const period = ref<'month' | 'year'>('month')
+const picked = ref(route.query.period === 'month' || route.query.period === 'year')     // the Plans page already asked: show a small switch instead of two big boxes
+const period = ref<'month' | 'year'>(route.query.period === 'month' ? 'month' : 'year')
+const saving = computed(() => (plan.value ? Math.max(0, Math.round((plan.value.price_month * 12 - plan.value.price_year) * 100) / 100) : 0))
 const q = ref<Quote | null>(null)
 const loading = ref(true), busy = ref(false), err = ref(''), blocked = ref('')
 
@@ -56,7 +62,7 @@ async function pay() {
 onMounted(async () => {
   await load()
   if (!plan.value) { await navigateTo('/upgrade'); return }
-  await pick('month')
+  await pick(period.value)
   loading.value = false
 })
 </script>
@@ -72,6 +78,9 @@ onMounted(async () => {
 .line { display: flex; justify-content: space-between; gap: 14px; border-top: 1px solid var(--line); padding-top: 8px; font-size: 14px; }
 .line span:first-child { color: var(--mu); }
 .big { font-size: 22px; }
+.sv { color: var(--ok) !important; font-weight: 700 !important; }
+.switch { font-size: 14px; color: var(--mu); }
+.link { background: none; border: 0; padding: 0; color: var(--ac); font: inherit; text-decoration: underline; cursor: pointer; text-align: left; }
 .paybtn { height: auto; min-height: 44px; }
 .back { display: flex; align-items: center; justify-content: center; text-decoration: none; min-height: 40px; }
 .refund { font-size: 13px; color: var(--mu); }

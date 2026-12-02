@@ -1,10 +1,10 @@
 <template>
-  <NuxtLink v-if="online" :to="`/checkout?plan=${plan.id}`" class="btn payon">{{ label || 'Pay online' }}</NuxtLink>
+  <NuxtLink v-if="online" :to="`/checkout?plan=${plan.id}${period ? '&period=' + period : ''}`" class="btn payon" :class="{ ghost }">{{ label || 'Pay online' }}</NuxtLink>
 </template>
 
 <script setup lang="ts">
 import type { Plan } from '../composables/useAuth'
-defineProps<{ plan: Plan; label?: string }>()
+defineProps<{ plan: Plan; label?: string; ghost?: boolean; period?: 'month' | 'year' }>()
 const { online, load } = useMembership()
 onMounted(load)
 </script>

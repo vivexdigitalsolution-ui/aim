@@ -26,7 +26,7 @@
       <div class="cur" role="group" aria-label="Viewed cars"><button :class="{ on: !hide }" @click="setHide(0)">All</button><button :class="{ on: !!hide }" @click="setHide(1)">Hide viewed</button></div>
       <div class="cur" role="group" aria-label="Currency"><button :class="{ on: cur === 'RM' }" @click="setCur('RM')">RM</button><button :class="{ on: cur === 'JPY' }" @click="setCur('JPY')">¥</button></div>
       <button v-if="kind === 'bidding'" class="btn ghost featbtn" :class="{ on: nFeat || ftext }" :title="hasFeature('feature_search') ? 'Find cars by what is on them: sunroof, leather, TRD ...' : 'Find by feature is part of a paid plan'" @click="hasFeature('feature_search') ? openFeat() : navigateTo('/upgrade')">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4" /></svg>Features<span v-if="nFeat || ftext" class="fcount">{{ nFeat + (ftext ? 1 : 0) }}</span><span v-if="nFeat || ftext" class="fx" role="button" tabindex="0" title="Clear the features" aria-label="Clear the features" @click.stop.prevent="clearFeat" @keyup.enter.stop="clearFeat">✕</span><span v-if="!hasFeature('feature_search')" aria-label="Paid plan">🔒</span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4" /></svg>Features<span v-if="nFeat || ftext" class="fcount">{{ nFeat + (ftext ? 1 : 0) }}</span><span v-if="nFeat || ftext" class="fx" role="button" tabindex="0" title="Clear the features" aria-label="Clear the features" @click.stop.prevent="clearFeat" @keyup.enter.stop="clearFeat">✕</span><span v-if="!hasFeature('feature_search')" class="flock" title="Part of a paid plan" aria-label="Paid plan" v-html="NAV_ICONS.lock" />
       </button>
       <button class="btn" @click="reload">Search</button>
     </div>
@@ -379,7 +379,7 @@ onMounted(async () => {
 }
 .estchip { display: none; }
 @media (hover: none) { .estov { display: none; } .estchip { display: block; left: auto; right: 8px; bottom: 8px; max-width: 52%; color: var(--ac2); font-weight: 700; } .gl.tm { max-width: 44%; } }
-.featbtn { display: inline-flex; align-items: center; gap: 6px; } .featbtn svg { width: 15px; height: 15px; } .featbtn.on { border-color: var(--ac); color: var(--ac2); }
+.featbtn { display: inline-flex; align-items: center; gap: 6px; } .flock { display: inline-grid; place-items: center; color: var(--ac2); } .featbtn .flock :deep(svg) { width: 14px; height: 14px; } .featbtn svg { width: 15px; height: 15px; } .featbtn.on { border-color: var(--ac); color: var(--ac2); }
 .fx { display: none; background: var(--ac); color: #1a0b05; border-radius: 999px; width: 18px; height: 18px; font-size: 10px; font-weight: 800; place-items: center; line-height: 1; }
 .featbtn:hover .fx, .fx:focus { display: inline-grid; } .featbtn:hover .fcount, .featbtn:has(.fx:focus) .fcount { display: none; }
 @media (hover: none) { .fx { display: inline-grid; } .fcount { display: none; } }

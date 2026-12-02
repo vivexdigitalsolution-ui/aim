@@ -142,6 +142,7 @@
             <span v-for="f in features" :key="f.key" class="chip" :title="f.evidence || ''">{{ f.label }}</span>
           </div>
         </div>
+        <LockedCard v-else-if="!isStaff && !hasFeature('feature_search')" feature="feature_search" />
       </div>
     </div>
   </div>

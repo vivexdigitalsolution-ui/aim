@@ -1,6 +1,6 @@
 <template>
   <div class="card locked">
-    <span class="chip ac">{{ plan ? plan.name + ' plan' : 'A paid plan' }}</span>
+    <span class="chip ac"><svg class="lkic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>{{ plan ? plan.name + ' plan' : 'A paid plan' }}</span>
     <h2>{{ info.title }}</h2>
     <p class="muted" style="margin: 0">{{ info.text }}<template v-if="plan && plan.price_month > 0"> It is part of {{ plan.name }}, RM{{ money(plan.price_month) }} a month.</template></p>
     <div class="acts">
@@ -30,6 +30,7 @@ const info = computed(() => WORDS[props.feature])
 <style scoped>
 .locked { display: grid; gap: 10px; justify-items: start; }
 .locked h2 { margin: 0; }
+.lkic { width: 13px; height: 13px; flex: none; }
 .acts { display: grid; gap: 8px; width: 100%; max-width: 360px; }
 .seeall { display: flex; align-items: center; justify-content: center; text-decoration: none; min-height: 40px; }
 </style>

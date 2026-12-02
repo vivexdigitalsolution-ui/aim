@@ -38,9 +38,9 @@ export function useMembership() {
   const planWith = (f: Feature): Plan | undefined => [...plans.value].sort((a, b) => a.sort - b.sort).find((p) => p.id !== 'free' && p.features.includes(f))
 
   /** The WhatsApp link with the message already written. Null when staff have not set a number. */
-  function whatsappLink(plan: Plan, keep = false) {
+  function whatsappLink(plan: Plan, keep = false, period: 'month' | 'year' = 'month') {
     if (!whatsapp.value) return null
-    const price = plan.price_month > 0 ? ` (RM${money(plan.price_month)} a month)` : ''
+    const price = plan.price_month > 0 ? (period === 'year' ? ` (RM${money(plan.price_year)} a year)` : ` (RM${money(plan.price_month)} a month)`) : ''
     const lines = [`Hi, I would like to ${keep ? 'keep' : 'upgrade to'} ${plan.name}${price}.`, profile.value?.company_name ? `Company: ${profile.value.company_name}.` : '', user.value?.email ? `Email: ${user.value.email}` : '']
     return `https://wa.me/${whatsapp.value}?text=${encodeURIComponent(lines.filter(Boolean).join(' '))}`
   }
