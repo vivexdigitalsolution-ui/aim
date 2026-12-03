@@ -12,8 +12,8 @@
       <div v-for="o in d.orders" :key="o.id" class="card" :aria-label="'Order ' + o.no">
         <div class="omrow" style="justify-content: space-between"><h2 style="margin: 0">{{ o.no }} · {{ o.car }}</h2><span class="chip" :class="o.calc.late_days ? 'bad' : o.status === 'open' ? 'ac' : ''">{{ o.calc.late_days ? o.calc.late_days + ' days late' : o.calc.stage }}</span></div>
         <div class="muted small" style="margin: 6px 0">{{ [o.calc.stage, o.vessel, o.eta ? 'ETA ' + omDay(o.eta) : null, o.bl_no ? 'B/L ' + o.bl_no : null].filter(Boolean).join(' · ') }}</div>
-        <div v-for="(l, i) in o.charges" :key="i" class="omkv"><span>{{ l.label }}</span><b>{{ omFmt('JPY', l.amount) }}</b></div>
-        <div class="omkv total"><span>Invoice total</span><b>{{ omFmt('JPY', o.calc.total) }}</b></div>
+        <div class="omkv total"><span>Invoice {{ o.invoice_no }} total</span><b>{{ omFmt('JPY', o.calc.total) }}</b></div>
+        <button type="button" class="btn ghost omb" style="margin: 4px 0 8px" @click="invoice = o">View or print invoice</button>
         <div class="omkv omgood"><span>Paid, confirmed</span><b>{{ omFmt('JPY', o.calc.net) }}</b></div>
         <div v-if="o.calc.deposit_left > 0" class="omkv"><span>Deposit still to pay, due {{ omDay(o.deposit_due) }}</span><b>{{ omFmt('JPY', o.calc.deposit_left) }}</b></div>
         <div class="omkv" :class="{ ombad: o.calc.late_days }"><span>Outstanding<template v-if="o.balance_due">, balance due {{ omDay(o.balance_due) }}</template><template v-else-if="o.calc.outstanding"> · due date set when the ETA is known</template></span><b>{{ omFmt('JPY', o.calc.outstanding) }}</b></div>
@@ -27,8 +27,8 @@
           <button v-if="slip?.id !== o.id" type="button" class="btn omb" style="width: 100%" @click="startSlip(o)">Upload payment slip</button>
           <form v-else @submit.prevent="sendSlip">
             <div class="omgrid">
-              <label class="f">Yen you sent (¥)<input v-model="slip.amount" type="number" min="1" required /></label>
-              <label class="f">Ringgit you paid (optional)<input v-model="slip.myr" type="number" min="0" step="0.01" /></label>
+              <label class="f">Yen you sent<OmNum v-model="slip.amount" pre="¥" min="1" required /></label>
+              <label class="f">Ringgit you paid (optional)<OmNum v-model="slip.myr" pre="RM" min="0" step="0.01" /></label>
               <label class="f">Day of the transfer<input v-model="slip.day" type="date" :max="d.today" required /></label>
               <label class="f">Slip (PDF or photo)<input type="file" accept="application/pdf,image/*" required @change="slip.file = ($event.target as HTMLInputElement).files?.[0] || null" /></label>
             </div>
@@ -46,6 +46,7 @@
       </div>
       <button v-if="d.orders.length" type="button" class="btn ghost omb" @click="statement">Download my statement</button>
       <MoneyReceipt v-if="receipt" :order="receipt.order" :pay="receipt.pay" :outstanding="receipt.order.calc.outstanding" @close="receipt = null" />
+      <MoneyInvoice v-if="invoice" :order-id="invoice.id" @close="invoice = null" />
     </template>
   </div>
 </template>
@@ -54,9 +55,9 @@
 const db = useDb()
 const { profile } = useAuth()
 const d = ref<any>(null), loading = ref(true), err = ref(''), msg = ref(''), busy = ref(false)
-const slip = ref<any>(null), slipErr = ref(''), receipt = ref<any>(null)
+const slip = ref<any>(null), slipErr = ref(''), receipt = ref<any>(null), invoice = ref<any>(null)
 const outstanding = computed(() => (d.value?.orders || []).reduce((t: number, o: any) => t + Number(o.calc.outstanding), 0))
-const ref_ = (o: any) => o.no.replace('-', '')
+const ref_ = (o: any) => o.invoice_no || o.no.replace('-', '')
 async function copy(t: string) { try { await navigator.clipboard.writeText(t); msg.value = 'Copied ' + t } catch { msg.value = 'The reference is ' + t } }
 const startSlip = (o: any) => { slipErr.value = ''; slip.value = { id: o.id, amount: o.calc.next_amount || o.calc.outstanding, myr: '', day: d.value.today, file: null } }
 async function sendSlip() {
@@ -74,7 +75,7 @@ async function open(path: string) { try { await omOpenFile(db, path) } catch (e:
 function statement() {
   const rows: (string | number)[][] = [['Order', 'Car', 'Item', 'Date', 'Receipt', 'Status', 'Amount (JPY)']]
   for (const o of d.value.orders) {
-    for (const l of o.charges) rows.push([o.no, o.car, l.label, o.invoiced_on || '', '', 'invoiced', l.amount])
+    rows.push([o.no, o.car, 'Invoice ' + (o.invoice_no || o.no), o.invoiced_on || '', '', 'invoiced', o.calc.total])
     for (const p of o.payments) rows.push([o.no, o.car, omWhat[p.kind] || p.kind, p.paid_on, p.receipt_no || '', p.status, p.kind === 'refund' ? p.amount : -p.amount])
     rows.push([o.no, o.car, 'Outstanding', d.value.today, '', '', o.calc.outstanding])
   }

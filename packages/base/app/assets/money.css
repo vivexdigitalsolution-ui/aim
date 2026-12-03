@@ -10,6 +10,22 @@
 .omgrid .f { margin-top: 0; }
 .om .f input, .om .f select, .om .f textarea, .om input.omsearch, .om input.ompct { min-height: 44px; }
 .omwide { grid-column: 1 / -1; }
+/* no up / down arrows on any number box, in both apps */
+input[type='number'] { -moz-appearance: textfield; appearance: textfield; }
+input[type='number']::-webkit-outer-spin-button, input[type='number']::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.om .card p:not(.sub) { margin: 0 0 12px; line-height: 1.55; }
+.om .card p:last-child { margin-bottom: 0; }
+.omdet[open] > summary { margin-bottom: 12px; }
+.om .omdet > .omsearch { display: block; margin-bottom: 12px; }
+/* the currency or % sits inside the box (components/OmNum.vue) */
+.omin { position: relative; display: block; min-width: 0; }
+.omin i { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); font-style: normal; font-size: 14px; color: var(--mu); pointer-events: none; }
+.omin i.end { left: auto; right: 12px; }
+.om .omin input { width: 100%; min-width: 0; min-height: 44px; }
+.om .omin.pre input { padding-left: 30px; }
+.om .omin.pre.wide input { padding-left: 44px; }
+.om .omin.suf input { padding-right: 32px; }
+.om .omrow .omin { width: 120px; }
 .omtiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-bottom: 10px; }
 .omtile { text-align: left; background: var(--s1); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; color: inherit; font: inherit; cursor: pointer; display: grid; }
 .omtile b { font-size: 26px; } .omtile span { font-size: 12.5px; color: var(--mu); }
@@ -44,9 +60,17 @@
   .om input:not([type='checkbox']), .om select, .om textarea { font-size: 16px; }
   .om .omsearch { width: 100%; }
 }
+.warnline { color: var(--warn); font-size: 13px; }
+.omplain { border: 0; padding: 0; margin: 0; min-width: 0; }
+.ompic { background: repeating-conic-gradient(#ddd 0 25%, #fff 0 50%) 0 0 / 16px 16px; border-radius: 10px; min-height: 110px; display: flex; align-items: center; justify-content: center; padding: 10px; margin: 8px 0; color: #444; font-size: 13px; }
+.ompic img { max-width: 100%; max-height: 130px; }
+.omsavebar { margin-bottom: 20px; }
+/* only while a receipt or invoice is open (it sits directly in body) is the rest of the page left off the paper;
+   every other page of both apps prints as before */
 @media print {
-  body * { visibility: hidden; }
-  .omover, .omover * { visibility: visible; }
-  .omover { position: absolute; background: none; padding: 0; }
-  .omdialog .noprint { display: none; }
+  html body:has(> .omover) { background: #fff !important; }
+  body:has(> .omover) > :not(.omover) { display: none !important; }
+  body > .omover { position: static; display: block; background: none; padding: 0; overflow: visible; }
+  body > .omover .omdialog { max-width: none; margin: 0 auto; padding: 0; }
+  body > .omover .noprint { display: none !important; }
 }

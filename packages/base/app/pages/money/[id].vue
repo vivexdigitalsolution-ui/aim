@@ -22,7 +22,7 @@
               <template v-if="editLines">
                 <div v-for="(l, i) in lines" :key="i" class="omlines">
                   <input v-model="l.label" :aria-label="'Line ' + (i + 1) + ' description'" placeholder="Description" />
-                  <input v-model="l.amount" :aria-label="'Line ' + (i + 1) + ' amount in yen'" type="number" placeholder="¥" />
+                  <OmNum v-model="l.amount" :aria-label="'Line ' + (i + 1) + ' amount in yen'" pre="¥" negative />
                   <button type="button" class="btn ghost sm omb" @click="lines.splice(i, 1)">Remove</button>
                 </div>
                 <div class="omrow"><button type="button" class="btn ghost omb" @click="lines.push({ label: '', amount: '' })">+ Add a charge</button>
@@ -46,8 +46,13 @@
               <p class="muted small">{{ d.deposit_pct == null ? 'Set this dealer\'s deposit % first (on the right).' : `The invoice asks ${d.deposit_pct}% deposit, due ${d.settings.dealer_dep_days} days after today.` }}</p>
               <button type="button" class="btn omb" :disabled="busy || d.deposit_pct == null" @click="run('money_invoice', { p_id: o.id }, 'Invoice issued. The dealer is told.')">Issue the invoice</button>
             </template>
-            <div v-else-if="o.invoiced_on" class="muted small">Invoice issued {{ omDay(o.invoiced_on) }}.</div>
+            <div v-else-if="o.invoiced_on" class="omrow" style="margin-top: 8px"><span class="muted small">Invoice {{ o.invoice_no }} issued {{ omDay(o.invoiced_on) }}.</span>
+              <button v-if="isDealer" type="button" class="btn omb" @click="showInv = true">View or print invoice</button></div>
+            <p v-if="isDealer && d.charges.length > 1" class="muted small" style="margin-top: 8px">This breakdown is for staff. The dealer sees one total.</p>
           </div>
+
+          <MoneyInvDetails v-if="isDealer && d.invoice" :order="o" :info="d.invoice" :is-admin="isAdmin" :busy="busy" @save="saveInv" />
+          <p v-else-if="isDealer" class="card muted">To fill in the Japan invoice, run supabase/migrations/82_japan_invoice.sql in the Supabase SQL Editor.</p>
 
           <div class="card" aria-label="Payments">
             <h2>Payments{{ isDealer ? ' (Japan account)' : '' }}</h2>
@@ -68,7 +73,7 @@
               <b>{{ pf.payment_id ? 'Record the dealer\'s slip' : 'Record a payment' }}</b>
               <div class="omgrid" style="margin-top: 10px">
                 <label class="f">For<select v-model="pf.kind"><option v-for="k in kinds" :key="k" :value="k">{{ omWhat[k] }}</option></select></label>
-                <label class="f">{{ pf.kind === 'refund' ? 'Amount sent back' : 'Amount that arrived' }} ({{ o.currency === 'JPY' ? '¥' : 'RM' }})<input v-model="pf.amount" type="number" min="0" step="0.01" required /></label>
+                <label class="f">{{ pf.kind === 'refund' ? 'Amount sent back' : 'Amount that arrived' }}<OmNum v-model="pf.amount" :pre="o.currency === 'JPY' ? '¥' : 'RM'" min="0" step="0.01" required /></label>
                 <label class="f">Date on the bank statement<input v-model="pf.paid_on" type="date" :max="d.today" required /></label>
                 <label class="f">Bank reference<input v-model="pf.bank_ref" required /></label>
                 <label class="f">Note (optional)<input v-model="pf.note" /></label>
@@ -85,7 +90,8 @@
             <div class="omgrid">
               <label v-for="f in fields" :key="f.k" class="f">{{ f.label }}
                 <select v-if="f.options" v-model="ef[f.k]" :disabled="closed(f.k)"><option v-for="op in f.options" :key="op[0]" :value="op[0]">{{ op[1] }}</option></select>
-                <input v-else v-model="ef[f.k]" :type="f.type || 'text'" :step="f.type === 'number' ? '0.01' : undefined" :disabled="closed(f.k)" />
+                <OmNum v-else-if="f.type === 'number'" v-model="ef[f.k]" :pre="unit(f.k).pre" :suf="unit(f.k).suf" step="0.01" min="0" :disabled="closed(f.k)" />
+                <input v-else v-model="ef[f.k]" :type="f.type || 'text'" :disabled="closed(f.k)" />
               </label>
               <label class="f omwide">Note (staff only)<textarea v-model="ef.note" rows="3" /></label>
             </div>
@@ -117,7 +123,7 @@
             <h2>Dealer deposit and rating</h2>
             <template v-if="d.rating"><span class="chip" :class="omRating[d.rating.rating]?.cls">{{ omRating[d.rating.rating]?.label }}</span>
               <p class="small">{{ d.rating.lates }} late in 12 months · longest {{ d.rating.longest }} days<template v-if="d.rating.late_now"> · {{ d.rating.late_now }} days late now</template></p></template>
-            <label class="f">Deposit % for all this dealer's orders (20 to 50)<input v-model="pct" type="number" min="20" max="50" /></label>
+            <label class="f">Deposit for all this dealer's orders (20 to 50)<OmNum v-model="pct" suf="%" min="20" max="50" /></label>
             <button type="button" class="btn ghost omb" style="margin-top: 8px" :disabled="busy || !pct" @click="run('dealer_deposit_set', { p_ap: o.ap_id, p_pct: Number(pct) }, 'Saved. It applies to invoices issued from now on.')">Save %</button>
             <p v-if="o.invoiced_on" class="muted small">This invoice keeps the {{ o.dep_value }}% it was issued with.</p>
             <p class="small" style="margin-bottom: 0"><NuxtLink to="/aps" class="ac">AP holders</NuxtLink>: suspend or end a dealer there.<template v-if="d.dealer_status && d.dealer_status !== 'active'"> This dealer is {{ d.dealer_status }}.</template></p>
@@ -132,7 +138,7 @@
               <button type="button" class="btn omb" :disabled="busy || c.outstanding > 0" @click="finish">Mark completed</button>
               <label class="f" style="margin: 0">Reason<input v-model="close.reason" /></label>
               <template v-if="isDealer">
-                <label class="f" style="margin: 0">Our loss (¥)<input v-model="close.loss" type="number" min="0" /></label>
+                <label class="f" style="margin: 0">Our loss<OmNum v-model="close.loss" pre="¥" min="0" /></label>
                 <button type="button" class="btn ghost omb" :disabled="busy || !close.reason.trim() || close.loss === ''" @click="closeAs('resold')">Dealer refused: resold</button>
               </template>
               <label class="f" style="margin: 0">If cancelled, the money is<select v-model="close.refund"><option value="">choose</option><option value="yes">refunded (our mistake or we failed to buy)</option><option value="no">not refunded</option></select></label>
@@ -142,6 +148,7 @@
         </div>
       </div>
       <MoneyReceipt v-if="receipt" :order="o" :pay="receipt" :outstanding="c.outstanding" :account="isDealer ? null : d.settings.my_account" :phone="o.party_phone" @close="receipt = null" />
+      <MoneyInvoice v-if="showInv" :order-id="o.id" @close="showInv = false" />
     </template>
   </div>
 </template>
@@ -168,23 +175,26 @@ const fields = computed<Field[]>(() => {
   const ship: Field[] = [{ k: 'vessel', label: 'Vessel' }, { k: 'eta', label: 'ETA', type: 'date' }, { k: 'bl_no', label: 'B/L number' }, { k: 'arrived_on', label: 'Arrived on', type: 'date' }, { k: 'delivered_on', label: 'Delivered on', type: 'date' }]
   if (isDealer.value) return [{ k: 'car', label: 'Car' }, ...ship, { k: 'deposit_due', label: 'Deposit due', type: 'date' }, { k: 'balance_due', label: 'Balance due (set by ETA)', type: 'date' }]
   const loan: Field[] = o.value.pay_type === 'loan' ? [
-    { k: 'booking_amount', label: 'Booking (RM)', type: 'number' },
+    { k: 'booking_amount', label: 'Booking', type: 'number' },
     { k: 'loan_status', label: 'Loan', options: [['none', 'Not submitted'], ['submitted', 'Submitted'], ['approved', 'Approved (LOU received)'], ['rejected', 'Rejected']] },
-    { k: 'loan_bank', label: 'Bank' }, { k: 'loan_amount', label: 'Loan amount (RM)', type: 'number' }, { k: 'lou_date', label: 'LOU date', type: 'date' }, { k: 'unit_agreed_on', label: 'Customer agreed the unit on', type: 'date' }] : []
+    { k: 'loan_bank', label: 'Bank' }, { k: 'loan_amount', label: 'Loan amount', type: 'number' }, { k: 'lou_date', label: 'LOU date', type: 'date' }, { k: 'unit_agreed_on', label: 'Customer agreed the unit on', type: 'date' }] : []
   return [{ k: 'party_name', label: 'Customer name' }, { k: 'party_phone', label: 'Phone (WhatsApp)' }, { k: 'car', label: 'Car (change it when you source another unit)' },
     { k: 'pay_type', label: 'Payment', options: [['cash', 'Cash'], ['loan', 'Bank loan']] },
-    { k: 'body_price', label: 'Car body price (RM)', type: 'number' }, { k: 'total_price', label: 'On-the-road price (RM)', type: 'number' },
+    { k: 'body_price', label: 'Car body price', type: 'number' }, { k: 'total_price', label: 'On-the-road price', type: 'number' },
     { k: 'dep_mode', label: 'Deposit by, for this order', options: [['amount', 'Amount (RM)'], ['percent', '% of body price']] }, { k: 'dep_value', label: 'Deposit amount or %', type: 'number' },
     ...loan, { k: 'deposit_due', label: 'Booking / deposit due', type: 'date' }, { k: 'balance_due', label: 'Balance due', type: 'date' }, { k: 'bought_on', label: 'Car bought on', type: 'date' }, ...ship]
 })
 const ef = reactive<Record<string, any>>({})
+// what shows inside a number box: ringgit, or % for a deposit set by percentage
+const unit = (k: string) => (k === 'dep_value' && ef.dep_mode === 'percent' ? { pre: undefined, suf: '%' } : { pre: 'RM', suf: undefined })
 const norm = (v: unknown) => (v === null || v === undefined ? '' : String(v))
 const patch = computed(() => Object.fromEntries([...fields.value.map((f) => f.k), 'note'].filter((k) => norm(ef[k]) !== norm(o.value?.[k])).map((k) => [k, norm(ef[k])])))
 const changed = computed(() => Object.keys(patch.value).length > 0)
 const closed = (k: string) => o.value.status !== 'open' && !['note', 'delivered_on'].includes(k)
 async function saveDetails() { await run('money_order_save', { p_id: id, p: patch.value }, 'Saved') }
+async function saveInv(x: { p: Record<string, string>; latest: boolean }) { if (await run('money_inv_save', { p_id: id, p: x.p, p_latest_seller: x.latest }, 'Invoice details saved')) window.scrollTo?.(0, 0) }
 
-const pf = ref<any>(null), pfErr = ref(''), pfFile = ref<File | null>(null), receipt = ref<any>(null)
+const pf = ref<any>(null), pfErr = ref(''), pfFile = ref<File | null>(null), receipt = ref<any>(null), showInv = ref(false)
 const kinds = computed(() => o.value.status !== 'open' ? ['refund'] : isDealer.value ? ['deposit', 'balance', 'other', 'refund'] : o.value.pay_type === 'loan' ? ['booking', 'deposit', 'balance', 'other', 'refund'] : ['deposit', 'balance', 'other', 'refund'])
 function startPay(p?: any) {
   pfErr.value = ''; pfFile.value = null

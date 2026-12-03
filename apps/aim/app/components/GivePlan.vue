@@ -15,7 +15,7 @@
         <label v-if="preview?.offer_ok" class="mcheck"><input v-model="f.offer" type="checkbox" />Use the launch offer ({{ preview.offer_used }} of {{ preview.offer_places }} places used)</label>
         <div v-else-if="preview?.offer_note" class="muted small">Launch offer: {{ preview.offer_note }}.</div>
         <div class="mtwo">
-          <label>Amount received (RM)<input v-model="f.amount" inputmode="decimal" @input="typedAmount = true" /></label>
+          <label>Amount received (RM)<NumInput :model-value="asNum(f.amount)" decimal @update:model-value="f.amount = $event == null ? '' : String($event)" @input="typedAmount = true" /></label>
           <label>Date received<input v-model="f.received_on" type="date" :max="todayMyt()" /></label>
           <label>Paid by<select v-model="f.method"><option v-for="(label, k) in PAY_METHODS" :key="k" :value="k">{{ label }}</option></select></label>
           <label>{{ f.method === 'bank' ? 'Bank reference' : 'Reference (if any)' }}<input v-model="f.reference" placeholder="From the bank statement" maxlength="80" /></label>

@@ -2,7 +2,7 @@
   <div class="om">
     <div class="omhead">
       <div><h1>Orders &amp; money</h1><p class="sub">Dealer orders in yen, customer orders in ringgit. Only money an admin has confirmed counts.</p></div>
-      <button type="button" class="btn omb" @click="openNew">+ New customer order</button>
+      <div class="omrow"><NuxtLink to="/money/company" class="btn ghost omb">Japan company</NuxtLink><button type="button" class="btn omb" @click="openNew">+ New customer order</button></div>
     </div>
     <div v-if="err" class="err" style="margin-bottom: 12px">{{ err }}</div>
     <div v-if="loading" class="muted">Loading ...</div>
@@ -14,11 +14,11 @@
           <label class="f">Phone (WhatsApp)<input v-model="nf.party_phone" inputmode="tel" /></label>
           <label class="f">Car, or what they want<input v-model="nf.car" required /></label>
           <label class="f">Payment<select v-model="nf.pay_type"><option value="cash">Cash</option><option value="loan">Bank loan</option></select></label>
-          <label class="f">Car body price (RM)<input v-model="nf.body_price" type="number" min="0" step="0.01" /></label>
-          <label class="f">On-the-road price (RM)<input v-model="nf.total_price" type="number" min="0" step="0.01" required /></label>
+          <label class="f">Car body price<OmNum v-model="nf.body_price" pre="RM" min="0" step="0.01" /></label>
+          <label class="f">On-the-road price<OmNum v-model="nf.total_price" pre="RM" min="0" step="0.01" required /></label>
           <label class="f">Deposit by<select v-model="nf.dep_mode"><option value="amount">Amount (RM)</option><option value="percent">% of body price</option></select></label>
-          <label class="f">Deposit {{ nf.dep_mode === 'amount' ? '(RM)' : '(%)' }}<input v-model="nf.dep_value" type="number" min="0" step="0.01" required /></label>
-          <label v-if="nf.pay_type === 'loan'" class="f">Booking (RM)<input v-model="nf.booking_amount" type="number" min="0" step="0.01" /></label>
+          <label class="f">Deposit<OmNum v-model="nf.dep_value" :pre="nf.dep_mode === 'amount' ? 'RM' : undefined" :suf="nf.dep_mode === 'percent' ? '%' : undefined" min="0" step="0.01" required /></label>
+          <label v-if="nf.pay_type === 'loan'" class="f">Booking<OmNum v-model="nf.booking_amount" pre="RM" min="0" step="0.01" /></label>
           <label class="f">Ask for the first payment by (optional)<input v-model="nf.deposit_due" type="date" /></label>
         </div>
         <div v-if="nfErr" class="err">{{ nfErr }}</div>
@@ -59,8 +59,8 @@
         <p class="muted small">The deposit % applies to every order of that dealer invoiced from now on (20 to 50). Rating, last 12 months: Good = nothing late; Watch = 1 or 2 late; Poor = 3 or more, or late now by over 7 days.</p>
         <input v-model="dsearch" aria-label="Search dealers" placeholder="Search dealer" class="omsearch" />
         <div v-for="d in dealersShown" :key="d.id" class="omline">
-          <span><b>{{ d.name }}</b><template v-if="data.ratings[d.id]"> <span class="chip" :class="omRating[data.ratings[d.id].rating]?.cls">{{ omRating[data.ratings[d.id].rating]?.label }}</span> <span class="muted small">{{ data.ratings[d.id].lates }} late · longest {{ data.ratings[d.id].longest }} days</span></template><span v-else class="muted small"> no orders yet</span></span>
-          <span class="omrow"><input v-model="pct[d.id]" :aria-label="'Deposit % for ' + d.name" type="number" min="20" max="50" placeholder="not set" class="ompct" /><button type="button" class="btn ghost sm omb" :disabled="busy || !pct[d.id]" @click="savePct(d.id)">Save %</button></span>
+          <span><b>{{ d.name }}</b> <span class="muted small">{{ d.email }}</span><template v-if="data.ratings[d.id]"> <span class="chip" :class="omRating[data.ratings[d.id].rating]?.cls">{{ omRating[data.ratings[d.id].rating]?.label }}</span> <span class="muted small">{{ data.ratings[d.id].lates }} late · longest {{ data.ratings[d.id].longest }} days</span></template><span v-else class="muted small"> no orders yet</span></span>
+          <span class="omrow"><OmNum v-model="pct[d.id]" :aria-label="'Deposit % for ' + d.name" suf="%" min="20" max="50" placeholder="not set" /><button type="button" class="btn ghost sm omb" :disabled="busy || !pct[d.id]" @click="savePct(d.id)">Save %</button></span>
           <span v-if="pctMsg[d.id]" class="small" role="status">{{ pctMsg[d.id] }}</span>
         </div>
       </details>
@@ -68,14 +68,14 @@
       <details v-if="isAdmin" class="card omdet">
         <summary>Money settings (admin)</summary>
         <form class="omgrid" @submit.prevent="saveSettings">
-          <label class="f">Customer deposit by default<select v-model="sf.cust_dep_mode"><option value="amount">Amount (RM)</option><option value="percent">% of body price</option></select></label>
-          <label class="f">{{ sf.cust_dep_mode === 'amount' ? 'Deposit (RM)' : 'Deposit (%)' }}<input v-model="sf.cust_dep_value" type="number" min="0" step="0.01" /></label>
-          <label class="f">Usual booking for a loan (RM)<input v-model="sf.booking_default" type="number" min="0" step="0.01" /></label>
+          <label class="f">Customer deposit by default<select v-model="sf.cust_dep_mode" @change="sf.cust_dep_value = data.settings.cust_dep_mode === sf.cust_dep_mode ? data.settings.cust_dep_value : ''"><option value="amount">Amount (RM)</option><option value="percent">% of body price</option></select></label>
+          <label class="f">Deposit<OmNum v-model="sf.cust_dep_value" :pre="sf.cust_dep_mode === 'amount' ? 'RM' : undefined" :suf="sf.cust_dep_mode === 'percent' ? '%' : undefined" min="0" step="0.01" /></label>
+          <label class="f">Usual booking for a loan<OmNum v-model="sf.booking_default" pre="RM" min="0" step="0.01" /></label>
           <label class="f">Dealer deposit due, days after invoice<input v-model="sf.dealer_dep_days" type="number" min="0" max="90" /></label>
           <label class="f">Dealer balance due, days before ETA<input v-model="sf.balance_before_eta" type="number" min="0" max="90" /></label>
           <label class="f">"Due soon" means within, days<input v-model="sf.near_days" type="number" min="1" max="30" /></label>
-          <label class="f">Free dealer pays on top of the CIF table (¥)<input v-model="sf.normal_extra_jpy" type="number" min="0" /></label>
-          <label class="f omwide">Japan account (dealers see this)<textarea v-model="sf.jp_account" rows="4" placeholder="Account name, bank, branch, account number, SWIFT" /></label>
+          <label class="f">Free dealer pays on top of the CIF table<OmNum v-model="sf.normal_extra_jpy" pre="¥" min="0" /></label>
+          <p class="omwide small">Japan company, logo, signature, Japan bank account, invoice number, ports and terms: <NuxtLink to="/money/company" class="ac">Japan company</NuxtLink>.</p>
           <label class="f omwide">Ringgit account (printed on customer receipts)<textarea v-model="sf.my_account" rows="3" /></label>
           <div class="omwide omrow"><button class="btn omb" :disabled="busy">Save settings</button><span v-if="sMsg" role="status" class="small">{{ sMsg }}</span></div>
         </form>
@@ -91,7 +91,7 @@ const { profile } = useAuth()
 const isAdmin = computed(() => profile.value?.role === 'admin')
 const data = ref<any>(null), loading = ref(true), err = ref(''), busy = ref(false)
 const search = ref(''), dsearch = ref(''), show = ref(String(route.query.show || 'open'))
-const dealers = ref<{ id: string; name: string }[]>([]), pct = reactive<Record<string, any>>({}), pctMsg = reactive<Record<string, string>>({})
+const dealers = ref<{ id: string; name: string; email: string }[]>([]), pct = reactive<Record<string, any>>({}), pctMsg = reactive<Record<string, string>>({})
 const sf = reactive<Record<string, any>>({}), sMsg = ref('')
 const making = ref(false), nfErr = ref('')
 const nf = reactive<Record<string, any>>({})
@@ -110,11 +110,11 @@ const tiles = computed(() => [
 const views = [{ key: 'open', label: 'All open' }, { key: 'dealer', label: 'Dealers' }, { key: 'customer', label: 'Customers' }, { key: 'closed', label: 'Closed' }]
 const shown = computed(() => {
   const s = search.value.trim().toLowerCase()
-  return all.value.filter(FITS[show.value] || FITS.open!).filter((o: any) => !s || `${o.no} ${o.party} ${o.car}`.toLowerCase().includes(s))
+  return all.value.filter(FITS[show.value] || FITS.open!).filter((o: any) => !s || `${o.no} ${o.invoice_no || ''} ${o.party} ${o.car}`.toLowerCase().includes(s))
     .sort((a: any, b: any) => a.action.rank - b.action.rank || b.late_days - a.late_days || String(a.next_due || '9').localeCompare(String(b.next_due || '9')))
 })
 const sum = (cur: string) => all.value.filter((o: any) => o.status === 'open' && o.currency === cur).reduce((t: number, o: any) => t + Number(o.outstanding), 0)
-const dealersShown = computed(() => dealers.value.filter((d) => d.name.toLowerCase().includes(dsearch.value.trim().toLowerCase())))
+const dealersShown = computed(() => dealers.value.filter((d) => (d.name + ' ' + d.email).toLowerCase().includes(dsearch.value.trim().toLowerCase())))
 const remind = (o: any) => omRemindLink(o)
 
 async function load() {
@@ -128,7 +128,7 @@ async function loadDealers() {
     db.from('profiles').select('id,company_name,contact_name,email').eq('role', 'ap_holder').eq('status', 'active').order('company_name').limit(1000),
     db.from('dealer_money').select('ap_id,deposit_pct').limit(1000),
   ])
-  dealers.value = (p.data || []).map((x: any) => ({ id: x.id, name: x.company_name || x.contact_name || x.email }))
+  dealers.value = (p.data || []).map((x: any) => ({ id: x.id, name: x.company_name || x.contact_name || x.email, email: x.email || '' }))
   for (const r of (m.data || []) as any[]) pct[r.ap_id] = Number(r.deposit_pct)
 }
 function openNew() {
@@ -160,7 +160,7 @@ async function savePct(ap: string) {
 }
 async function saveSettings() {
   busy.value = true; sMsg.value = ''
-  const p = Object.fromEntries(['cust_dep_mode', 'cust_dep_value', 'booking_default', 'dealer_dep_days', 'balance_before_eta', 'near_days', 'normal_extra_jpy', 'jp_account', 'my_account'].map((k) => [k, sf[k] === null || sf[k] === undefined ? '' : String(sf[k])]))
+  const p = Object.fromEntries(['cust_dep_mode', 'cust_dep_value', 'booking_default', 'dealer_dep_days', 'balance_before_eta', 'near_days', 'normal_extra_jpy', 'my_account'].map((k) => [k, sf[k] === null || sf[k] === undefined ? '' : String(sf[k])]))
   for (const k of ['cust_dep_value', 'booking_default', 'dealer_dep_days', 'balance_before_eta', 'near_days', 'normal_extra_jpy']) if (p[k] === '') delete p[k]
   const { error } = await db.rpc('money_settings_save', { p })
   busy.value = false

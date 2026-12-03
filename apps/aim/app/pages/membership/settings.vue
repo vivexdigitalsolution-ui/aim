@@ -18,8 +18,8 @@
           <thead><tr><th /><th v-for="(p, i) in form.plans" :key="p.id" :class="'c' + i">{{ p.name || '—' }}</th></tr></thead>
           <tbody>
             <tr><td>Plan name</td><td v-for="(p, i) in form.plans" :key="p.id" :class="'c' + i"><input v-model="p.name" :aria-label="`Name of plan ${i + 1}`" maxlength="30" /></td></tr>
-            <tr><td>Price a month (RM)</td><td v-for="(p, i) in form.plans" :key="p.id" :class="'c' + i"><input v-if="p.id !== 'free'" v-model="p.price_month" inputmode="decimal" :aria-label="`${p.name} price a month`" /><span v-else>0</span></td></tr>
-            <tr><td>Price a year (RM)</td><td v-for="(p, i) in form.plans" :key="p.id" :class="'c' + i"><input v-if="p.id !== 'free'" v-model="p.price_year" inputmode="decimal" :aria-label="`${p.name} price a year`" /><span v-else>0</span></td></tr>
+            <tr><td>Price a month (RM)</td><td v-for="(p, i) in form.plans" :key="p.id" :class="'c' + i"><NumInput v-if="p.id !== 'free'" :model-value="asNum(p.price_month)" decimal :aria-label="`${p.name} price a month`" @update:model-value="p.price_month = $event == null ? '' : String($event)" /><span v-else>0</span></td></tr>
+            <tr><td>Price a year (RM)</td><td v-for="(p, i) in form.plans" :key="p.id" :class="'c' + i"><NumInput v-if="p.id !== 'free'" :model-value="asNum(p.price_year)" decimal :aria-label="`${p.name} price a year`" @update:model-value="p.price_year = $event == null ? '' : String($event)" /><span v-else>0</span></td></tr>
             <tr><td>Marked Recommended</td><td v-for="(p, i) in form.plans" :key="p.id" :class="'c' + i"><input v-if="p.id !== 'free'" type="radio" name="rec" :checked="p.recommended" :aria-label="`Recommend ${p.name}`" @change="recommend(p.id)" /></td></tr>
             <tr class="group"><td :colspan="4"><b>Limits</b> <span class="muted">· leave empty for no limit</span></td></tr>
             <tr><td>Calculations a month</td><td v-for="(p, i) in form.plans" :key="p.id" :class="'c' + i"><input v-model="p.calc_limit" inputmode="numeric" placeholder="No limit" :aria-label="`${p.name} calculations a month`" /></td></tr>
@@ -46,8 +46,8 @@
           <label class="mcheck"><input v-model="form.settings.offer_on" type="checkbox" />Offer is on</label>
           <label>For the plan<select v-model="form.settings.offer_plan"><option v-for="p in form.plans.filter((x: any) => x.id !== 'free')" :key="p.id" :value="p.id">{{ p.name }}</option></select></label>
           <div class="mtwo">
-            <label>A month, for 12 monthly payments (RM)<input v-model="form.settings.offer_month" inputmode="decimal" /></label>
-            <label>Or the first year at once (RM)<input v-model="form.settings.offer_year" inputmode="decimal" /></label>
+            <label>A month, for 12 monthly payments (RM)<NumInput :model-value="asNum(form.settings.offer_month)" decimal @update:model-value="form.settings.offer_month = $event == null ? '' : String($event)" /></label>
+            <label>Or the first year at once (RM)<NumInput :model-value="asNum(form.settings.offer_year)" decimal @update:model-value="form.settings.offer_year = $event == null ? '' : String($event)" /></label>
             <label>Number of dealers<input v-model="form.settings.offer_places" inputmode="numeric" /></label>
           </div>
           <p class="muted small">{{ used }} of {{ form.settings.offer_places }} places used. A dealer takes a place with their first offer payment.</p>
@@ -138,7 +138,7 @@ function review() {
   const number = /^\d+(\.\d{1,2})?$/, whole = /^\d+$/
   for (const p of b.plans) {
     if (!p.name.trim()) { err.value = 'Each plan needs a name.'; return }
-    if (p.id !== 'free' && (!number.test(p.price_month) || !number.test(p.price_year) || !Number(p.price_month) || !Number(p.price_year))) { err.value = `${p.name}: enter the monthly and yearly price as numbers, without commas.`; return }
+    if (p.id !== 'free' && (!number.test(p.price_month) || !number.test(p.price_year) || !Number(p.price_month) || !Number(p.price_year))) { err.value = `${p.name}: enter the monthly and yearly price.`; return }
     if ([p.calc_limit, p.sourcing_limit].some((v) => v !== '' && !whole.test(String(v)))) { err.value = `${p.name}: a limit is a whole number, or empty for no limit.`; return }
   }
   const s = b.settings

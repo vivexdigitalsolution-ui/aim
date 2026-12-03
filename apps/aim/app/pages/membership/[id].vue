@@ -63,8 +63,8 @@
             <label v-if="box.action === 'date'">New end date<input v-model="box.end" type="date" /></label>
             <label class="mcheck"><input v-model="box.action" type="radio" value="free" />Move to Free now</label>
             <div class="mtwo">
-              <label>Money returned to the dealer (RM, if any)<input v-model="box.refund" inputmode="decimal" placeholder="0.00" /></label>
-              <label>Gateway fee kept (RM, if any)<input v-model="box.fee" inputmode="decimal" placeholder="0.00" /></label>
+              <label>Money returned to the dealer (RM, if any)<NumInput :model-value="asNum(box.refund)" decimal placeholder="0.00" @update:model-value="box.refund = $event == null ? '' : String($event)" /></label>
+              <label>Gateway fee kept (RM, if any)<NumInput :model-value="asNum(box.fee)" decimal placeholder="0.00" @update:model-value="box.fee = $event == null ? '' : String($event)" /></label>
             </div>
             <div class="muted small">Refund rule: in full for a double or wrong charge or a service we could not give; within 7 days of a first purchase with the fee kept; otherwise none. Pay the dealer back by bank transfer first, then write it here.</div>
           </template>

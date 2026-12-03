@@ -172,6 +172,8 @@
         <div v-if="msg" class="okmsg">{{ msg }}</div>
         <div><button class="btn" :disabled="busy" @click="save">Save</button></div>
 
+        <ApInvoiceDetails :ap="sel" />
+
         <ApDevices :ap-id="sel.id" :status="sel.status" />
 
         <div class="contacts">
@@ -197,7 +199,7 @@
         <label class="f">What is included<textarea v-model="lvForm.description" rows="2" placeholder="e.g. pre-bid check, sheet translation, priority bidding" /></label>
         <div class="grid2">
           <label class="f">Fee type<select v-model="lvForm.fee_type"><option value="flat_jpy">Flat amount (¥)</option><option value="percent">Percent of winning price</option></select></label>
-          <label class="f">{{ lvForm.fee_type === 'percent' ? 'Percent (%)' : 'Amount (¥)' }}<input v-model.number="lvForm.fee_value" type="number" step="any" /></label>
+          <label class="f">{{ lvForm.fee_type === 'percent' ? 'Percent (%)' : 'Amount (¥)' }}<NumInput v-model="lvForm.fee_value" decimal /></label>
         </div>
         <label class="row small" style="justify-content: flex-start"><input v-model="lvForm.active" type="checkbox" style="width: auto; height: auto" /> Active</label>
         <div v-if="lvErr" class="err">{{ lvErr }}</div>
@@ -212,7 +214,7 @@
         <label class="f">Name<input v-model="form.name" /></label>
         <div class="grid2">
           <label class="f">Type<select v-model="form.fee_type"><option value="flat_jpy">Flat amount (¥)</option><option value="percent">Percent of winning price</option></select></label>
-          <label class="f">{{ form.fee_type === 'percent' ? 'Percent (%)' : 'Amount (¥)' }}<input v-model.number="form.fee_value" type="number" step="any" /></label>
+          <label class="f">{{ form.fee_type === 'percent' ? 'Percent (%)' : 'Amount (¥)' }}<NumInput v-model="form.fee_value" decimal /></label>
           <label class="f">Winning price from (¥)<NumInput v-model="form.min_price_jpy" /></label>
           <label class="f">Winning price below (¥, empty = no limit)<NumInput v-model="form.max_price_jpy" /></label>
         </div>
