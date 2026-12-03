@@ -55,6 +55,7 @@ const items = computed<NavItem[]>(() => profile.value?.role === 'customer' ? [{ 
   { to: '/preferences', label: 'My preferences', short: 'Prefs', icon: 'prefs' },
   { to: '/requests', label: isStaff.value ? 'Sourcing requests' : 'Find me a car', short: isStaff.value ? 'Requests' : 'Request', icon: 'request', badge: isStaff.value ? openRequests.value || null : null },
   ...(!isStaff.value && hasTier('member') ? [{ to: '/orders', label: 'My bid orders', short: 'Orders', icon: 'orders' }] : []),
+  ...(!isStaff.value ? [{ to: '/payments', label: 'My payments', short: 'Payments', icon: 'costing' }] : [{ to: '/money', label: 'Orders & money', short: 'Money', icon: 'costing' }]),
   { to: '/alerts', label: 'Alerts', short: 'Alerts', icon: 'bell', badge: alertCount.value || null },
   ...(isStaff.value ? [{ to: '/aps', label: 'AP holders', short: 'APs', icon: 'users', badge: pendingAps.value || null }, { to: '/membership', label: 'Membership', short: 'Members', icon: 'upgrade' }] : []),
 ])

@@ -55,9 +55,10 @@
               <p class="muted small" style="margin: 6px 0">The bid above (<b>¥{{ Number(bid || 0).toLocaleString('en-US') }}</b>) is the most we will bid for you; the car is bought for the lowest price that wins.
                 <span v-if="m.marginPct < targetPct" class="down"> At this bid your margin is {{ m.marginPct }}%, below your {{ targetPct }}% target.</span></p>
               <textarea v-model="bidNote" rows="2" placeholder="Note for our team (optional)" style="width: 100%" />
+              <MoneyWarning v-model:ok="mwOk" order />
               <div v-if="bidMsg" :class="bidOk ? 'okmsg' : 'err'" style="margin-top: 8px">{{ bidMsg }}</div>
               <div class="row wrap" style="gap: 8px; margin-top: 10px; justify-content: flex-start">
-                <button class="btn" :disabled="bidBusy || !bid || isClosed" @click="placeBid">{{ open ? 'Update order' : 'Place bid order' }}</button>
+                <button class="btn" :disabled="bidBusy || !bid || isClosed || !mwOk" @click="placeBid">{{ open ? 'Update order' : 'Place bid order' }}</button>
                 <button v-if="open" class="btn ghost down" :disabled="bidBusy" @click="cancelBid">Cancel order</button>
               </div>
             </template>
@@ -143,7 +144,7 @@ const span = computed(() => { const r = ev.value.market?.row; if (!r) return { l
 const pos = (v: number) => Math.max(0, Math.min(100, ((v - span.value.lo) / (span.value.hi - span.value.lo)) * 100))
 
 // the dealer's bid order on this car (staff do not bid)
-const open = ref<any>(null), bidNote = ref(''), bidMsg = ref(''), bidOk = ref(false), bidBusy = ref(false)
+const open = ref<any>(null), bidNote = ref(''), bidMsg = ref(''), bidOk = ref(false), bidBusy = ref(false), mwOk = ref(false)
 const isClosed = computed(() => !car.value || new Date(car.value.bid_deadline).getTime() <= now.value)
 async function loadOpen() {
   if (isStaff.value || !car.value) return

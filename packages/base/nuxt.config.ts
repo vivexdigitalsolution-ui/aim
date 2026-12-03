@@ -1,7 +1,10 @@
 // Shared by apps/aim (full) and apps/lite: single-page app, the Supabase connection, sign-in state (useAuth) and one clock (useNow).
 // Each app has its own .env with NUXT_PUBLIC_SUPABASE_URL / NUXT_PUBLIC_SUPABASE_KEY.
+import { fileURLToPath } from 'node:url'
+
 export default defineNuxtConfig({
   ssr: false,
+  css: [fileURLToPath(new URL('./app/assets/money.css', import.meta.url))],
   runtimeConfig: {
     public: {
       appKind: 'full',

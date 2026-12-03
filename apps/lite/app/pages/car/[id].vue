@@ -116,9 +116,10 @@
               <template v-else>Type the most you want to pay, in {{ unit }}.</template>
             </div>
             <textarea v-model="note" rows="2" placeholder="Note for our team (optional)" style="width: 100%"></textarea>
+            <MoneyWarning v-model:ok="mwOk" order />
             <div v-if="msg" :class="msgOk ? 'okmsg' : 'err'" style="margin-top: 10px">{{ msg }}</div>
             <div class="row wrap" style="gap: 8px; margin-top: 12px">
-              <button class="btn" :disabled="busy || bidJpy <= 0 || closed" @click="submit">{{ open ? 'Update order' : 'Place bid order' }}</button>
+              <button class="btn" :disabled="busy || bidJpy <= 0 || closed || !mwOk" @click="submit">{{ open ? 'Update order' : 'Place bid order' }}</button>
               <button v-if="open" class="btn danger" :disabled="busy" @click="cancel">Cancel order</button>
             </div>
           </template>
@@ -158,6 +159,7 @@ const now = useNow()
 const router = useRouter()
 const { rate, loadRate, rm, yen, rmToBidJpy, left, cur, loadCur, setCur, money } = useLite()
 const { isStaff, hasFeature } = useAuth()
+const mwOk = ref(false)                       // the dealer's tick(s) above the order button
 /** Back to the list as it was (filters and all); a car opened from a link goes to the plain list. */
 function back() { if (import.meta.client && (window.history.state as any)?.back) router.back(); else navigateTo('/cars') }
 const watch = useWatch()

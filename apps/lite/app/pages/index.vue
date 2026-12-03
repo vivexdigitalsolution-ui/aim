@@ -17,6 +17,8 @@
 
     <div class="home">
       <div class="main">
+        <MoneyDue v-if="isStaff" />
+        <MoneyWarning v-else />
         <!-- banner -->
         <div class="banner" :style="{ background: slides[si]!.bg }">
           <div class="bt">

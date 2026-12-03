@@ -1,0 +1,256 @@
+<template>
+  <div class="om">
+    <NuxtLink to="/money" class="ac">‹ Orders &amp; money</NuxtLink>
+    <div v-if="err" class="err" style="margin: 10px 0">{{ err }}</div>
+    <div v-if="loading" class="muted">Loading ...</div>
+    <template v-else-if="o">
+      <h1 style="margin-top: 8px">{{ o.no }} · {{ o.party_name }}</h1>
+      <p class="sub">{{ o.car }} · {{ isDealer ? 'Dealer order (JPY)' : 'Customer order (RM), ' + (o.pay_type === 'loan' ? 'bank loan' : 'cash') }}</p>
+      <div class="omsteps">
+        <span class="chip" :class="c.late_days ? 'bad' : o.status === 'open' ? 'ac' : ''">{{ c.stage }}</span>
+        <span v-if="c.late_days" class="chip bad">{{ c.late_days }} days late</span>
+        <span v-if="c.refund_due > 0" class="chip bad">Refund due {{ money(c.refund_due) }}</span>
+        <span v-if="o.closed_reason" class="chip">{{ o.closed_reason }}</span>
+      </div>
+      <div v-if="msg" class="okmsg" role="status" style="margin-bottom: 12px">{{ msg }}</div>
+
+      <div class="omcols">
+        <div style="min-width: 0">
+          <div class="card" aria-label="Money">
+            <h2>{{ isDealer ? 'Invoice (JPY)' : 'Money (RM)' }}</h2>
+            <template v-if="isDealer">
+              <template v-if="editLines">
+                <div v-for="(l, i) in lines" :key="i" class="omlines">
+                  <input v-model="l.label" :aria-label="'Line ' + (i + 1) + ' description'" placeholder="Description" />
+                  <input v-model="l.amount" :aria-label="'Line ' + (i + 1) + ' amount in yen'" type="number" placeholder="¥" />
+                  <button type="button" class="btn ghost sm omb" @click="lines.splice(i, 1)">Remove</button>
+                </div>
+                <div class="omrow"><button type="button" class="btn ghost omb" @click="lines.push({ label: '', amount: '' })">+ Add a charge</button>
+                  <button type="button" class="btn omb" :disabled="busy" @click="saveLines">Save the invoice</button>
+                  <button type="button" class="btn ghost omb" @click="editLines = false">Cancel</button></div>
+              </template>
+              <template v-else>
+                <div v-for="(l, i) in d.charges" :key="i" class="omkv"><span>{{ l.label }}</span><b>{{ money(l.amount) }}</b></div>
+                <button v-if="o.status === 'open' && (!o.invoiced_on || isAdmin)" type="button" class="btn ghost sm omb" @click="startLines">Change the lines</button>
+              </template>
+            </template>
+            <div class="omkv total"><span>{{ isDealer ? 'Total' : 'On-the-road price' }}</span><b>{{ money(c.total) }}</b></div>
+            <div class="omkv omgood"><span>Confirmed received<template v-if="c.refunded > 0"> (after refunds)</template></span><b>{{ money(c.net) }}</b></div>
+            <div v-if="c.deposit > 0" class="omkv"><span>Deposit<template v-if="o.dep_mode === 'percent'"> ({{ o.dep_value }}% of {{ isDealer ? 'the total' : 'the body price' }})</template><template v-if="o.deposit_due">, due {{ omDay(o.deposit_due) }}</template></span><b>{{ money(c.deposit) }}<template v-if="c.deposit_left > 0"> · {{ money(c.deposit_left) }} to go</template></b></div>
+            <div class="omkv total" :class="{ ombad: c.late_days }"><span>Outstanding<template v-if="o.balance_due">, balance due {{ omDay(o.balance_due) }}</template></span><b>{{ money(c.outstanding) }}</b></div>
+            <div v-if="c.next_what" class="omrow">
+              <span>Next: <b>{{ omWhat[c.next_what] }} {{ money(c.next_amount) }}</b></span>
+              <a v-if="remind" :href="remind" target="_blank" rel="noopener" class="btn ghost sm omb">Remind on WhatsApp</a>
+            </div>
+            <template v-if="isDealer && !o.invoiced_on && o.status === 'open'">
+              <p class="muted small">{{ d.deposit_pct == null ? 'Set this dealer\'s deposit % first (on the right).' : `The invoice asks ${d.deposit_pct}% deposit, due ${d.settings.dealer_dep_days} days after today.` }}</p>
+              <button type="button" class="btn omb" :disabled="busy || d.deposit_pct == null" @click="run('money_invoice', { p_id: o.id }, 'Invoice issued. The dealer is told.')">Issue the invoice</button>
+            </template>
+            <div v-else-if="o.invoiced_on" class="muted small">Invoice issued {{ omDay(o.invoiced_on) }}.</div>
+          </div>
+
+          <div class="card" aria-label="Payments">
+            <h2>Payments{{ isDealer ? ' (Japan account)' : '' }}</h2>
+            <p v-if="isDealer" class="muted small">Record the yen that arrived. Anything short, such as bank charges, stays outstanding.</p>
+            <p v-if="!d.payments.length" class="muted small">No payment yet.</p>
+            <div v-for="p in d.payments" :key="p.id" class="omline">
+              <span><b>{{ omWhat[p.kind] }} {{ money(p.amount) }}</b> <span class="chip" :class="omPayState[p.status]?.cls">{{ omPayState[p.status]?.label }}</span><br />
+                <span class="muted small">{{ omDay(p.paid_on) }}<template v-if="p.receipt_no"> · {{ p.receipt_no }}</template><template v-if="p.bank_ref"> · ref {{ p.bank_ref }}</template><template v-if="p.sent_myr"> · dealer sent RM{{ p.sent_myr }}</template><template v-if="p.source === 'dealer'"> · slip from the dealer</template><template v-if="p.void_reason"> · {{ p.void_reason }}</template></span></span>
+              <span class="omrow">
+                <button v-if="p.slip_path" type="button" class="btn ghost sm omb" @click="open(p.slip_path)">View slip</button>
+                <button v-if="p.status === 'waiting'" type="button" class="btn sm omb" @click="startPay(p)">Record</button>
+                <button v-if="p.status === 'recorded' && isAdmin" type="button" class="btn sm omb" :disabled="busy" @click="confirmPay(p)">Confirm</button>
+                <button v-if="p.status === 'confirmed'" type="button" class="btn ghost sm omb" @click="receipt = p">Receipt</button>
+                <button v-if="p.status !== 'void' && (p.status !== 'confirmed' || isAdmin)" type="button" class="btn ghost sm omb" @click="voidPay(p)">Void</button>
+              </span>
+            </div>
+            <form v-if="pf" class="omline" style="display: block" @submit.prevent="savePay">
+              <b>{{ pf.payment_id ? 'Record the dealer\'s slip' : 'Record a payment' }}</b>
+              <div class="omgrid" style="margin-top: 10px">
+                <label class="f">For<select v-model="pf.kind"><option v-for="k in kinds" :key="k" :value="k">{{ omWhat[k] }}</option></select></label>
+                <label class="f">{{ pf.kind === 'refund' ? 'Amount sent back' : 'Amount that arrived' }} ({{ o.currency === 'JPY' ? '¥' : 'RM' }})<input v-model="pf.amount" type="number" min="0" step="0.01" required /></label>
+                <label class="f">Date on the bank statement<input v-model="pf.paid_on" type="date" :max="d.today" required /></label>
+                <label class="f">Bank reference<input v-model="pf.bank_ref" required /></label>
+                <label class="f">Note (optional)<input v-model="pf.note" /></label>
+                <label v-if="!pf.payment_id" class="f">Slip (optional)<input type="file" accept="application/pdf,image/*" @change="pfFile = ($event.target as HTMLInputElement).files?.[0] || null" /></label>
+              </div>
+              <div v-if="pfErr" class="err" style="margin-bottom: 8px">{{ pfErr }}</div>
+              <div class="omrow"><button class="btn omb" :disabled="busy">Save (waits for admin)</button><button type="button" class="btn ghost omb" @click="pf = null">Cancel</button></div>
+            </form>
+            <button v-else-if="o.status === 'open' || c.net > 0" type="button" class="btn omb" style="margin-top: 8px" @click="startPay()">{{ o.status === 'open' ? 'Record a payment' : 'Record a refund' }}</button>
+          </div>
+
+          <form class="card" aria-label="Details" @submit.prevent="saveDetails">
+            <h2>{{ isDealer ? 'Shipment' : 'Order, loan and delivery' }}</h2>
+            <div class="omgrid">
+              <label v-for="f in fields" :key="f.k" class="f">{{ f.label }}
+                <select v-if="f.options" v-model="ef[f.k]" :disabled="closed(f.k)"><option v-for="op in f.options" :key="op[0]" :value="op[0]">{{ op[1] }}</option></select>
+                <input v-else v-model="ef[f.k]" :type="f.type || 'text'" :step="f.type === 'number' ? '0.01' : undefined" :disabled="closed(f.k)" />
+              </label>
+              <label class="f omwide">Note (staff only)<textarea v-model="ef.note" rows="3" /></label>
+            </div>
+            <button class="btn omb" :disabled="busy || !changed">Save changes</button>
+          </form>
+
+          <div class="card" aria-label="Documents">
+            <h2>Documents</h2>
+            <p v-if="!d.docs.length" class="muted small">None yet.</p>
+            <div v-for="f in d.docs" :key="f.id" class="omline">
+              <span>{{ f.name }} <span class="chip" :class="f.dealer_visible ? 'ac' : ''">{{ f.dealer_visible ? 'Dealer can see' : 'Staff only' }}</span></span>
+              <span class="omrow"><button type="button" class="btn ghost sm omb" @click="open(f.path)">Open</button>
+                <button v-if="isDealer" type="button" class="btn ghost sm omb" @click="run('money_doc_set', { p_doc: f.id, p_visible: !f.dealer_visible })">{{ f.dealer_visible ? 'Hide from dealer' : 'Show to dealer' }}</button>
+                <button type="button" class="btn ghost sm omb" @click="removeDoc(f)">Remove</button></span>
+            </div>
+            <div class="omrow" style="margin-top: 10px">
+              <label class="f" style="margin: 0">Upload a document (PDF or photo)<input type="file" accept="application/pdf,image/*" :disabled="busy" @change="addDoc" /></label>
+              <label v-if="isDealer" class="omrow small"><input v-model="docVisible" type="checkbox" /> the dealer may see it</label>
+            </div>
+          </div>
+
+          <details class="card omdet"><summary>History</summary>
+            <div v-for="(e, i) in d.events" :key="i" class="omline"><span>{{ e.detail }}</span><span class="muted small">{{ e.by }} · {{ omDay(e.at) }}</span></div>
+          </details>
+        </div>
+
+        <div style="min-width: 0">
+          <div v-if="isDealer" class="card" aria-label="Dealer deposit and rating">
+            <h2>Dealer deposit and rating</h2>
+            <template v-if="d.rating"><span class="chip" :class="omRating[d.rating.rating]?.cls">{{ omRating[d.rating.rating]?.label }}</span>
+              <p class="small">{{ d.rating.lates }} late in 12 months · longest {{ d.rating.longest }} days<template v-if="d.rating.late_now"> · {{ d.rating.late_now }} days late now</template></p></template>
+            <label class="f">Deposit % for all this dealer's orders (20 to 50)<input v-model="pct" type="number" min="20" max="50" /></label>
+            <button type="button" class="btn ghost omb" style="margin-top: 8px" :disabled="busy || !pct" @click="run('dealer_deposit_set', { p_ap: o.ap_id, p_pct: Number(pct) }, 'Saved. It applies to invoices issued from now on.')">Save %</button>
+            <p v-if="o.invoiced_on" class="muted small">This invoice keeps the {{ o.dep_value }}% it was issued with.</p>
+            <p class="small" style="margin-bottom: 0"><NuxtLink to="/aps" class="ac">AP holders</NuxtLink>: suspend or end a dealer there.<template v-if="d.dealer_status && d.dealer_status !== 'active'"> This dealer is {{ d.dealer_status }}.</template></p>
+          </div>
+          <div class="card" aria-label="Close the order">
+            <h2>{{ isDealer ? 'Finish, or the dealer refuses' : 'Finish, cancel and refund' }}</h2>
+            <p v-if="isDealer" class="muted small">A dealer cannot cancel after we buy. If they refuse the car, record the resale and the loss.</p>
+            <p v-else class="muted small">Our mistake, or we fail to buy: refund. The customer cancels without a strong reason caused by us: no refund. Loan rejected: the booking is refunded in full.</p>
+            <template v-if="o.status !== 'open'"><p>This order is closed ({{ o.status }}<template v-if="o.loss_amount != null">, loss {{ money(o.loss_amount) }}</template>).</p></template>
+            <p v-else-if="!isAdmin" class="muted small">Only an admin can close an order.</p>
+            <div v-else style="display: grid; gap: 8px">
+              <button type="button" class="btn omb" :disabled="busy || c.outstanding > 0" @click="finish">Mark completed</button>
+              <label class="f" style="margin: 0">Reason<input v-model="close.reason" /></label>
+              <template v-if="isDealer">
+                <label class="f" style="margin: 0">Our loss (¥)<input v-model="close.loss" type="number" min="0" /></label>
+                <button type="button" class="btn ghost omb" :disabled="busy || !close.reason.trim() || close.loss === ''" @click="closeAs('resold')">Dealer refused: resold</button>
+              </template>
+              <label class="f" style="margin: 0">If cancelled, the money is<select v-model="close.refund"><option value="">choose</option><option value="yes">refunded (our mistake or we failed to buy)</option><option value="no">not refunded</option></select></label>
+              <button type="button" class="btn ghost omb ombad" :disabled="busy || !close.reason.trim() || !close.refund" @click="closeAs('cancelled')">Cancel the order</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <MoneyReceipt v-if="receipt" :order="o" :pay="receipt" :outstanding="c.outstanding" :account="isDealer ? null : d.settings.my_account" :phone="o.party_phone" @close="receipt = null" />
+    </template>
+  </div>
+</template>
+
+<script setup lang="ts">
+const db = useDb()
+const route = useRoute()
+const { profile } = useAuth()
+const isAdmin = computed(() => profile.value?.role === 'admin')
+const id = String(route.params.id)
+const d = ref<any>(null), loading = ref(true), err = ref(''), msg = ref(''), busy = ref(false)
+const o = computed(() => d.value?.order), c = computed(() => d.value?.calc)
+const isDealer = computed(() => o.value?.kind === 'dealer')
+const money = (n: unknown) => omFmt(o.value.currency, n)
+const remind = computed(() => omRemindLink({ ...o.value, ...c.value, phone: o.value.party_phone, party: o.value.party_name }))
+
+const editLines = ref(false), lines = ref<{ label: string; amount: any }[]>([])
+const startLines = () => { lines.value = d.value.charges.map((l: any) => ({ label: l.label, amount: Number(l.amount) })); if (!lines.value.length) lines.value.push({ label: '', amount: '' }); editLines.value = true }
+async function saveLines() { if (await run('money_charges_save', { p_id: id, p_lines: lines.value.map((l) => ({ label: l.label, amount: Number(l.amount) })) }, 'Invoice saved')) editLines.value = false }
+
+// details form: only what was changed is sent
+type Field = { k: string; label: string; type?: string; options?: [string, string][] }
+const fields = computed<Field[]>(() => {
+  const ship: Field[] = [{ k: 'vessel', label: 'Vessel' }, { k: 'eta', label: 'ETA', type: 'date' }, { k: 'bl_no', label: 'B/L number' }, { k: 'arrived_on', label: 'Arrived on', type: 'date' }, { k: 'delivered_on', label: 'Delivered on', type: 'date' }]
+  if (isDealer.value) return [{ k: 'car', label: 'Car' }, ...ship, { k: 'deposit_due', label: 'Deposit due', type: 'date' }, { k: 'balance_due', label: 'Balance due (set by ETA)', type: 'date' }]
+  const loan: Field[] = o.value.pay_type === 'loan' ? [
+    { k: 'booking_amount', label: 'Booking (RM)', type: 'number' },
+    { k: 'loan_status', label: 'Loan', options: [['none', 'Not submitted'], ['submitted', 'Submitted'], ['approved', 'Approved (LOU received)'], ['rejected', 'Rejected']] },
+    { k: 'loan_bank', label: 'Bank' }, { k: 'loan_amount', label: 'Loan amount (RM)', type: 'number' }, { k: 'lou_date', label: 'LOU date', type: 'date' }, { k: 'unit_agreed_on', label: 'Customer agreed the unit on', type: 'date' }] : []
+  return [{ k: 'party_name', label: 'Customer name' }, { k: 'party_phone', label: 'Phone (WhatsApp)' }, { k: 'car', label: 'Car (change it when you source another unit)' },
+    { k: 'pay_type', label: 'Payment', options: [['cash', 'Cash'], ['loan', 'Bank loan']] },
+    { k: 'body_price', label: 'Car body price (RM)', type: 'number' }, { k: 'total_price', label: 'On-the-road price (RM)', type: 'number' },
+    { k: 'dep_mode', label: 'Deposit by, for this order', options: [['amount', 'Amount (RM)'], ['percent', '% of body price']] }, { k: 'dep_value', label: 'Deposit amount or %', type: 'number' },
+    ...loan, { k: 'deposit_due', label: 'Booking / deposit due', type: 'date' }, { k: 'balance_due', label: 'Balance due', type: 'date' }, { k: 'bought_on', label: 'Car bought on', type: 'date' }, ...ship]
+})
+const ef = reactive<Record<string, any>>({})
+const norm = (v: unknown) => (v === null || v === undefined ? '' : String(v))
+const patch = computed(() => Object.fromEntries([...fields.value.map((f) => f.k), 'note'].filter((k) => norm(ef[k]) !== norm(o.value?.[k])).map((k) => [k, norm(ef[k])])))
+const changed = computed(() => Object.keys(patch.value).length > 0)
+const closed = (k: string) => o.value.status !== 'open' && !['note', 'delivered_on'].includes(k)
+async function saveDetails() { await run('money_order_save', { p_id: id, p: patch.value }, 'Saved') }
+
+const pf = ref<any>(null), pfErr = ref(''), pfFile = ref<File | null>(null), receipt = ref<any>(null)
+const kinds = computed(() => o.value.status !== 'open' ? ['refund'] : isDealer.value ? ['deposit', 'balance', 'other', 'refund'] : o.value.pay_type === 'loan' ? ['booking', 'deposit', 'balance', 'other', 'refund'] : ['deposit', 'balance', 'other', 'refund'])
+function startPay(p?: any) {
+  pfErr.value = ''; pfFile.value = null
+  const refund = o.value.status !== 'open' || (!p && c.value.refund_due > 0)
+  pf.value = p ? { payment_id: p.id, kind: p.kind, amount: Number(p.amount), paid_on: p.paid_on, bank_ref: '', note: '' }
+    : { kind: refund ? 'refund' : c.value.next_what || kinds.value[0], amount: refund ? c.value.refund_due || '' : c.value.next_amount || '', paid_on: d.value.today, bank_ref: '', note: '' }
+}
+async function savePay() {
+  busy.value = true; pfErr.value = ''
+  try {
+    const p: Record<string, string> = Object.fromEntries(Object.entries(pf.value).map(([k, v]) => [k, norm(v)]))
+    if (pfFile.value) p.slip_path = await omUpload(db, o.value.ap_id || 'customer', id, pfFile.value)
+    const { error } = await db.rpc('money_payment_save', { p_order: id, p })
+    if (error) throw error
+    pf.value = null; msg.value = 'Recorded. It counts after an admin confirms it.'; await load()
+  } catch (e: any) { pfErr.value = e.message } finally { busy.value = false }
+}
+async function confirmPay(p: any) {
+  if (!confirm(`Confirm ${omWhat[p.kind]} ${money(p.amount)}, bank reference ${p.bank_ref}? Check it against the bank statement first.`)) return
+  await run('money_payment_confirm', { p_payment: p.id }, 'Confirmed. A receipt number is given.')
+}
+async function voidPay(p: any) {
+  const why = prompt('Why is this payment voided?')
+  if (why && why.trim()) await run('money_payment_void', { p_payment: p.id, p_reason: why.trim() }, 'Voided')
+}
+const docVisible = ref(false)
+async function addDoc(ev: Event) {
+  const input = ev.target as HTMLInputElement, file = input.files?.[0]
+  if (!file) return
+  busy.value = true; err.value = ''
+  try {
+    const path = await omUpload(db, o.value.ap_id || 'customer', id, file)
+    const { error } = await db.rpc('money_doc_add', { p_order: id, p_name: file.name, p_path: path, p_visible: isDealer.value && docVisible.value })
+    if (error) throw error
+    await load()
+  } catch (e: any) { err.value = e.message } finally { busy.value = false; input.value = '' }
+}
+async function removeDoc(f: any) {
+  if (!confirm(`Remove ${f.name}?`)) return
+  if (await run('money_doc_set', { p_doc: f.id, p_visible: false, p_remove: true }, 'Removed')) await db.storage.from('order-files').remove([f.path])
+}
+async function open(path: string) { try { await omOpenFile(db, path) } catch (e: any) { err.value = e.message } }
+
+const close = reactive({ reason: '', loss: '' as any, refund: '' })
+async function finish() { if (confirm('Mark this order completed?')) await run('money_order_close', { p_id: id, p_status: 'completed' }, 'Completed') }
+async function closeAs(status: 'cancelled' | 'resold') {
+  if (!confirm(status === 'resold' ? 'Close this order as refused and resold?' : 'Cancel this order?')) return
+  await run('money_order_close', { p_id: id, p_status: status, p_reason: close.reason.trim(), p_loss: status === 'resold' ? Number(close.loss) : null, p_refund: status === 'cancelled' ? close.refund === 'yes' : null }, 'Order closed')
+}
+
+const pct = ref<any>('')
+async function load() {
+  const { data, error } = await db.rpc('money_get', { p_id: id })
+  if (error) throw error
+  d.value = data
+  pct.value = d.value.deposit_pct ?? ''
+  for (const k of [...fields.value.map((f) => f.k), 'note']) ef[k] = norm(d.value.order[k])
+}
+async function run(fn: string, args: Record<string, unknown>, done = '') {
+  busy.value = true; err.value = ''; msg.value = ''
+  const { error } = await db.rpc(fn, args)
+  busy.value = false
+  if (error) { err.value = error.message; window.scrollTo?.(0, 0); return false }
+  msg.value = done
+  await load().catch((e) => { err.value = e.message })
+  return true
+}
+onMounted(async () => { try { await load() } catch (e: any) { err.value = omMissing(e) ? OM_NOT_READY : e.message } finally { loading.value = false } })
+</script>

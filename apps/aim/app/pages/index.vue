@@ -1,7 +1,7 @@
 <template>
   <DashStaff v-if="isStaff" />
   <DashCustomer v-else-if="profile?.role === 'customer'" />
-  <DashAp v-else />
+  <div v-else><MoneyWarning /><DashAp /></div>
 </template>
 
 <script setup lang="ts">

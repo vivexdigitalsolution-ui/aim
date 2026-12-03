@@ -52,6 +52,7 @@ const STEPS = [
   { name: 'features', script: ['extract-features.js', '--free'], timeout: H },
   { name: 'link', script: ['link-lots.js', '--write'], timeout: H },
   { name: 'snapshot', script: ['market-snapshot.js', '--write'], timeout: H },
+  { name: 'money', rpc: 'money_reminders', timeout: H },                // payment due soon / late: alerts to dealers and staff (migration 80)
   { name: 'alerts', script: ['alerts.js', '--only', 'match,prefs,top5,send'], timeout: H },
   { name: 'kpi', rpc: 'record_kpi_daily', timeout: H },                 // today's numbers for the dashboard line graphs (migration 50)
   { name: 'housekeeping', rpc: 'housekeeping', timeout: H },

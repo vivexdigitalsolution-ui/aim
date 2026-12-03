@@ -5,6 +5,7 @@
       <NuxtLink to="/status" class="syschip"><span class="sdot" :class="sysLevel" />{{ sysLabel || 'System status' }}</NuxtLink>
     </header>
     <div v-if="err" class="err">{{ err }}</div>
+    <MoneyDue />
 
     <section class="kpis">
       <div v-for="k in kpis" :key="k.label" class="card kpi"><small>{{ k.label }}</small><div class="kv"><b>{{ k.value }}</b><Spark :values="k.series" /></div><span class="muted small">{{ k.sub }}</span></div>
