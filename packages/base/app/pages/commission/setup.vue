@@ -8,6 +8,7 @@
     <template v-else-if="d">
       <div class="card" aria-label="Roles">
         <h2>Roles</h2>
+        <p v-if="d.roles.length && !listed(d.roles[0])" class="warnline">To give a role several people, run supabase/migrations/85_commission_role_people.sql in the Supabase SQL Editor.</p>
         <p class="muted small">An empty amount means the role earns nothing on that kind of car. Sales is a percentage of the car body price after discount. On company stock, sales and referral count when the car is sold to an end user.</p>
         <details v-for="(r, i) in roles" :key="r.id || 'new' + i" class="cmrole" :open="!r.id" :aria-label="'Role ' + r.name">
           <summary><b>{{ r.name || 'New role' }}</b> <span class="muted small">{{ summary(r) }}<template v-if="!r.active"> · off</template></span></summary>
@@ -19,7 +20,13 @@
               <label class="f">Higher amount<OmNum v-model="r.tick_amount" pre="RM" /></label>
               <label class="omrow small"><input v-model="r.tick_on_stock" type="checkbox" /> already ticked on company stock</label>
             </template>
-            <label v-if="r.kind !== 'referral'" class="f">Usual person<select v-model="r.usual_person"><option :value="null">choose on each car</option><option v-for="p in d.people.filter((x: any) => x.active)" :key="p.id" :value="p.id">{{ p.name }}</option></select></label>
+            <fieldset v-if="r.kind !== 'referral' && listed(r)" class="omwide cmpeople">
+              <legend>People who can do this role (one of them is chosen on each car)</legend>
+              <label v-for="p in peopleFor(r)" :key="p.id" class="cmperson"><input type="checkbox" :checked="r.people.includes(p.id)" @change="toggle(r, p.id)" /> {{ p.name }}</label>
+              <div class="cmrow"><input v-model="r.newName" :aria-label="'New person for ' + (r.name || 'the new role')" placeholder="New name" @keydown.enter.prevent="addTo(r)" /><button type="button" class="btn ghost sm omb" :disabled="busy || !String(r.newName || '').trim()" @click="addTo(r)">+ Add person</button></div>
+              <span v-if="!r.people.length" class="muted small">Nobody ticked: every name is offered.</span>
+            </fieldset>
+            <label v-if="r.kind !== 'referral'" class="f">Usual person<select v-model="r.usual_person"><option :value="null">choose on each car</option><option v-for="p in usualFor(r)" :key="p.id" :value="p.id">{{ p.name }}</option></select></label>
             <label class="omrow small"><input v-model="r.active" type="checkbox" /> role is on</label>
           </div>
         </details>
@@ -64,21 +71,46 @@ const KINDS: [string, string][] = [['amt_dealer', 'Dealer car'], ['amt_customer'
 const POINTS: [string, string][] = [['point_dealer', 'Dealer car'], ['point_customer', 'Walk-in / pre-order'], ['point_stock', 'Company stock']]
 const NUMS = ['amt_dealer', 'amt_customer', 'amt_stock', 'tick_amount']
 const show = (r: any, k: string) => (r[k] === null || r[k] === undefined || r[k] === '' ? 'nothing' : r.calc === 'percent' ? r[k] + '%' : commRM(r[k]))
-const summary = (r: any) => KINDS.map((k) => `${k[1].split(' /')[0]} ${show(r, k[0])}`).join(' · ') + (r.tick_label ? ` · ${r.tick_label} ${commRM(r.tick_amount)}` : '')
-const add = () => roles.value.push({ id: null, name: '', kind: 'company', calc: 'fixed', amt_dealer: '', amt_customer: '', amt_stock: '', tick_label: '', tick_amount: '', tick_on_stock: false, usual_person: null, active: true, sort: 100 + roles.value.length })
+const summary = (r: any) => KINDS.map((k) => `${k[1].split(' /')[0]} ${show(r, k[0])}`).join(' · ') + (r.tick_label ? ` · ${r.tick_label} ${commRM(r.tick_amount)}` : '') + (r.kind !== 'referral' && r.people?.length ? ' · ' + r.people.map(nameOf).filter(Boolean).join(', ') : '')
+const nameOf = (id: string) => d.value?.people.find((p: any) => p.id === id)?.name
+const listed = (r: any) => Array.isArray(r.people)
+const peopleFor = (r: any) => d.value.people.filter((p: any) => p.active || r.people.includes(p.id))
+const usualFor = (r: any) => (listed(r) && r.people.length ? d.value.people.filter((p: any) => r.people.includes(p.id)) : d.value.people.filter((p: any) => p.active))
+function toggle(r: any, id: string) {
+  r.people = r.people.includes(id) ? r.people.filter((x: string) => x !== id) : [...r.people, id]
+  if (r.people.length && !r.people.includes(r.usual_person)) r.usual_person = null
+}
+/** A new name typed on a role: it joins the people list and is ticked here. The role itself is saved with Save setup. */
+async function addTo(r: any) {
+  const name = String(r.newName || '').trim()
+  if (!name) return
+  const found = d.value.people.find((p: any) => p.name.toLowerCase() === name.toLowerCase())
+  let id = found?.id
+  if (!id) {
+    busy.value = true
+    const { data, error } = await db.rpc('comm_person_save', { p: { id: '', name, profile_id: '' } })
+    busy.value = false
+    if (error) { bad.value = true; sMsg.value = error.message; return }
+    id = data as string
+    d.value.people.push({ id, name, profile_id: null, active: true })
+  }
+  if (!r.people.includes(id)) r.people = [...r.people, id]
+  r.newName = ''; bad.value = false; sMsg.value = 'Press Save setup to keep the role’s list'
+}
+const add = () => roles.value.push({ people: listed(d.value.roles[0] || { people: [] }) ? [] : undefined, id: null, name: '', kind: 'company', calc: 'fixed', amt_dealer: '', amt_customer: '', amt_stock: '', tick_label: '', tick_amount: '', tick_on_stock: false, usual_person: null, active: true, sort: 100 + roles.value.length })
 const accountsFor = (p: any) => d.value.accounts.filter((a: any) => a.id === p.profile_id || !d.value.people.some((x: any) => x.profile_id === a.id && x.id !== p.id))
 
 async function load() {
   const { data, error } = await db.rpc('comm_setup_get')
   if (error) throw error
   d.value = data
-  roles.value = (data as any).roles.map((r: any) => ({ ...r, tick_label: r.tick_label || '', ...Object.fromEntries(NUMS.map((k) => [k, r[k] === null ? '' : Number(r[k])])) }))
+  roles.value = (data as any).roles.map((r: any) => ({ ...r, newName: '', tick_label: r.tick_label || '', ...Object.fromEntries(NUMS.map((k) => [k, r[k] === null ? '' : Number(r[k])])) }))
   Object.assign(s, (data as any).settings)
 }
 async function save() {
   busy.value = true; sMsg.value = ''; bad.value = false
   const p = {
-    roles: roles.value.map((r) => ({ ...r, id: r.id || null, ...Object.fromEntries(NUMS.map((k) => [k, r[k] === '' || r[k] === null ? null : Number(r[k])])) })),
+    roles: roles.value.map(({ newName: _, ...r }) => ({ ...r, id: r.id || null, ...Object.fromEntries(NUMS.map((k) => [k, r[k] === '' || r[k] === null ? null : Number(r[k])])) })),
     settings: { point_dealer: s.point_dealer, point_customer: s.point_customer, point_stock: s.point_stock, referral_months: String(s.referral_months).replace(/\D/g, '') },
   }
   const { error } = await db.rpc('comm_setup_save', { p })

@@ -73,6 +73,11 @@ input[type='number']::-webkit-outer-spin-button, input[type='number']::-webkit-i
 .cmrole { border-top: 1px solid var(--line); padding: 8px 0; }
 .cmrole summary { min-height: 40px; cursor: pointer; display: list-item; }
 .cmrole[open] summary { margin-bottom: 10px; }
+.cmpeople { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin: 0; min-width: 0; display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.cmpeople legend { font-size: 13px; color: var(--mu); padding: 0 4px; }
+.cmperson { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; font-size: 14px; }
+.om .cmperson input { width: 20px; height: 20px; }
+.cmpeople .cmrow, .cmpeople > span { flex: 1 1 100%; }
 /* introducers */
 .omterms { white-space: pre-line; line-height: 1.6; max-height: 320px; overflow-y: auto; border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; font-size: 14px; }
 .om .omtick { min-height: 44px; align-items: center; flex-wrap: nowrap; }

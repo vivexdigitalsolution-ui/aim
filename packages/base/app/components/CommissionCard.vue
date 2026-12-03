@@ -72,7 +72,11 @@ async function setReferral() {
   if (error) { err.value = error.message; return }
   ref_.value = null; msg.value = 'Introducer saved'; await load()
 }
-const people = (l: any) => (l.person_id && !d.value.people.some((p: any) => p.id === l.person_id) ? [{ id: l.person_id, name: l.person }, ...d.value.people] : d.value.people)
+// the people listed for the role in Commission setup (everybody when none are listed), plus whoever is on the line now
+const people = (l: any) => {
+  const list = l.choices?.length ? d.value.people.filter((p: any) => l.choices.includes(p.id)) : d.value.people
+  return l.person_id && !list.some((p: any) => p.id === l.person_id) ? [{ id: l.person_id, name: l.person }, ...list] : list
+}
 const total = computed(() => (d.value?.lines || []).reduce((t: number, l: any) => t + (['none', 'cancelled'].includes(l.state) ? 0 : Number(l.amount)), 0))
 const str = (v: unknown) => (v === null || v === undefined ? '' : String(v))
 const changes = computed(() => (d.value?.lines || []).flatMap((l: any) => {
