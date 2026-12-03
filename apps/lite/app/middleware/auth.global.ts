@@ -1,6 +1,7 @@
 export default defineNuxtRouteMiddleware(async (to) => {
   const { init, user, profile, isStaff, checkDevice } = useAuth()
   if (to.path === '/reset') return       // the e-mail link to choose a new password
+  if (to.path.startsWith('/r/') || to.path.startsWith('/confirm-intro/')) return       // a walk-in buyer's introducer pages: no sign-in
   await init()
   if (to.path === '/about') return       // the PAW-J introduction: open to everyone, signed in or not
   if (!user.value) return to.path === '/login' ? undefined : navigateTo('/login')
@@ -19,6 +20,6 @@ export default defineNuxtRouteMiddleware(async (to) => {
   // dealers' own pages: staff place the dealers' bids in the Bid queue, they have no favourites or orders of their own
   if (['/orders', '/watchlist'].some((p) => to.path.startsWith(p)) && isStaff.value) return navigateTo('/')
   // dealer-office pages: staff only (the server enforces it too)
-  if (['/bids', '/aps', '/offer', '/targets', '/cif', '/money'].some((p) => to.path.startsWith(p)) && !isStaff.value) return navigateTo('/')
+  if (['/bids', '/aps', '/offer', '/targets', '/cif', '/money', '/commission', '/my-commission', '/introducers'].some((p) => to.path.startsWith(p)) && !isStaff.value) return navigateTo('/')
   if (to.path.startsWith('/payments') && isStaff.value) return navigateTo('/money')     // a dealer's own page
 })

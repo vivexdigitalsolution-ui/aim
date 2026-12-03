@@ -37,7 +37,7 @@
 
 <script setup lang="ts">
 const db = useDb()
-const { user, profile, signOut, isStaff } = useAuth()
+const { user, profile, signOut, isStaff, isAdmin } = useAuth()
 const route = useRoute()
 const showShell = computed(() => !!user.value && profile.value?.status === 'active' && route.path !== '/login' && route.path !== '/pending' && route.path !== '/verify')
 async function logout() { await signOut(); await navigateTo('/login') }
@@ -59,6 +59,10 @@ const items = computed<Item[]>(() => isStaff.value ? [
   { to: '/bids', label: 'Bid queue', icon: 'queue', primary: true, badge: toPlace.value || null },
   { to: '/aps', label: 'AP holders', icon: 'users', primary: true, match: (p: string) => p === '/aps' && !route.query.tab },
   { to: '/money', label: 'Orders & money', icon: 'table' },
+  ...(isAdmin.value ? [{ to: '/commission', label: 'Commission', icon: 'table' }] : []),
+  { to: '/my-commission', label: 'My commission', icon: 'table' },
+  { to: '/introducers', label: 'Introducers', icon: 'users' },
+  { to: '/referrals', label: 'My referrals', icon: 'users' },
   { to: '/cars', label: 'Marketplace', icon: 'cars', match: (p) => p.startsWith('/cars') || p.startsWith('/car/') },
   { to: '/offer', label: 'Offer report', icon: 'offer' },
   { to: '/cif', label: 'CIF rates', icon: 'table' },
@@ -74,6 +78,7 @@ const items = computed<Item[]>(() => isStaff.value ? [
   { to: '/watchlist', label: 'Favourites', icon: 'heart' },
   { to: '/upgrade', label: 'Plans', icon: 'table' },
   { to: '/my-plan', label: 'My membership', icon: 'user' },
+  { to: '/referrals', label: 'My referrals', icon: 'users' },
   { to: '/about', label: 'About PAW-J', icon: 'info' },
 ])
 const hasMore = computed(() => items.value.some((i) => !i.primary))     // phone: 4 icons + More (staff and dealers alike); the rest sits in the drawer

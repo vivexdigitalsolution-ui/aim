@@ -5,7 +5,7 @@
     <div v-if="loading" class="muted">Loading ...</div>
     <template v-else-if="o">
       <h1 style="margin-top: 8px">{{ o.no }} · {{ o.party_name }}</h1>
-      <p class="sub">{{ o.car }} · {{ isDealer ? 'Dealer order (JPY)' : 'Customer order (RM), ' + (o.pay_type === 'loan' ? 'bank loan' : 'cash') }}</p>
+      <p class="sub">{{ o.car }} · {{ isStock ? 'Company stock, not sold yet' : isDealer ? 'Dealer order (JPY)' : (o.is_stock ? 'Company stock sold to an end user (RM), ' : 'Customer order (RM), ') + (o.pay_type === 'loan' ? 'bank loan' : 'cash') }}</p>
       <div class="omsteps">
         <span class="chip" :class="c.late_days ? 'bad' : o.status === 'open' ? 'ac' : ''">{{ c.stage }}</span>
         <span v-if="c.late_days" class="chip bad">{{ c.late_days }} days late</span>
@@ -16,7 +16,22 @@
 
       <div class="omcols">
         <div style="min-width: 0">
-          <div class="card" aria-label="Money">
+          <form v-if="isStock && o.status === 'open'" class="card" aria-label="Sell to an end user" @submit.prevent="sell">
+            <h2>Sell to an end user</h2>
+            <p class="muted small">The order then collects money like any customer order. The company roles on it stay as they are; sales and referral are added.</p>
+            <div class="omgrid">
+              <label class="f">Buyer's name<input v-model="sf.party_name" required /></label>
+              <label class="f">Phone (WhatsApp)<input v-model="sf.party_phone" inputmode="tel" /></label>
+              <label class="f">Payment<select v-model="sf.pay_type"><option value="cash">Cash</option><option value="loan">Bank loan</option></select></label>
+              <label class="f">Car body price<OmNum v-model="sf.body_price" pre="RM" min="0" step="0.01" required /></label>
+              <label class="f">Discount given<OmNum v-model="sf.discount" pre="RM" min="0" step="0.01" /></label>
+              <label class="f">On-the-road price<OmNum v-model="sf.total_price" pre="RM" min="0" step="0.01" required /></label>
+              <label class="f">Deposit (RM, empty = the usual)<OmNum v-model="sf.dep_value" pre="RM" min="0" step="0.01" /></label>
+            </div>
+            <button class="btn omb" :disabled="busy">Sell to this buyer</button>
+          </form>
+
+          <div v-if="!isStock" class="card" aria-label="Money">
             <h2>{{ isDealer ? 'Invoice (JPY)' : 'Money (RM)' }}</h2>
             <template v-if="isDealer">
               <template v-if="editLines">
@@ -54,7 +69,7 @@
           <MoneyInvDetails v-if="isDealer && d.invoice" :order="o" :info="d.invoice" :is-admin="isAdmin" :busy="busy" @save="saveInv" />
           <p v-else-if="isDealer" class="card muted">To fill in the Japan invoice, run supabase/migrations/82_japan_invoice.sql in the Supabase SQL Editor.</p>
 
-          <div class="card" aria-label="Payments">
+          <div v-if="!isStock" class="card" aria-label="Payments">
             <h2>Payments{{ isDealer ? ' (Japan account)' : '' }}</h2>
             <p v-if="isDealer" class="muted small">Record the yen that arrived. Anything short, such as bank charges, stays outstanding.</p>
             <p v-if="!d.payments.length" class="muted small">No payment yet.</p>
@@ -86,7 +101,7 @@
           </div>
 
           <form class="card" aria-label="Details" @submit.prevent="saveDetails">
-            <h2>{{ isDealer ? 'Shipment' : 'Order, loan and delivery' }}</h2>
+            <h2>{{ isDealer || isStock ? 'Shipment' : 'Order, loan and delivery' }}</h2>
             <div class="omgrid">
               <label v-for="f in fields" :key="f.k" class="f">{{ f.label }}
                 <select v-if="f.options" v-model="ef[f.k]" :disabled="closed(f.k)"><option v-for="op in f.options" :key="op[0]" :value="op[0]">{{ op[1] }}</option></select>
@@ -97,6 +112,8 @@
             </div>
             <button class="btn omb" :disabled="busy || !changed">Save changes</button>
           </form>
+
+          <CommissionCard v-if="isAdmin" :order-id="o.id" :stamp="stamp" />
 
           <div class="card" aria-label="Documents">
             <h2>Documents</h2>
@@ -129,20 +146,21 @@
             <p class="small" style="margin-bottom: 0"><NuxtLink to="/aps" class="ac">AP holders</NuxtLink>: suspend or end a dealer there.<template v-if="d.dealer_status && d.dealer_status !== 'active'"> This dealer is {{ d.dealer_status }}.</template></p>
           </div>
           <div class="card" aria-label="Close the order">
-            <h2>{{ isDealer ? 'Finish, or the dealer refuses' : 'Finish, cancel and refund' }}</h2>
-            <p v-if="isDealer" class="muted small">A dealer cannot cancel after we buy. If they refuse the car, record the resale and the loss.</p>
+            <h2>{{ isStock ? 'Finish or cancel' : isDealer ? 'Finish, or the dealer refuses' : 'Finish, cancel and refund' }}</h2>
+            <p v-if="isStock" class="muted small">A cancelled order earns no commission.</p>
+            <p v-else-if="isDealer" class="muted small">A dealer cannot cancel after we buy. If they refuse the car, record the resale and the loss.</p>
             <p v-else class="muted small">Our mistake, or we fail to buy: refund. The customer cancels without a strong reason caused by us: no refund. Loan rejected: the booking is refunded in full.</p>
             <template v-if="o.status !== 'open'"><p>This order is closed ({{ o.status }}<template v-if="o.loss_amount != null">, loss {{ money(o.loss_amount) }}</template>).</p></template>
             <p v-else-if="!isAdmin" class="muted small">Only an admin can close an order.</p>
             <div v-else style="display: grid; gap: 8px">
-              <button type="button" class="btn omb" :disabled="busy || c.outstanding > 0" @click="finish">Mark completed</button>
+              <button v-if="!isStock" type="button" class="btn omb" :disabled="busy || c.outstanding > 0" @click="finish">Mark completed</button>
               <label class="f" style="margin: 0">Reason<input v-model="close.reason" /></label>
               <template v-if="isDealer">
                 <label class="f" style="margin: 0">Our loss<OmNum v-model="close.loss" pre="¥" min="0" /></label>
                 <button type="button" class="btn ghost omb" :disabled="busy || !close.reason.trim() || close.loss === ''" @click="closeAs('resold')">Dealer refused: resold</button>
               </template>
-              <label class="f" style="margin: 0">If cancelled, the money is<select v-model="close.refund"><option value="">choose</option><option value="yes">refunded (our mistake or we failed to buy)</option><option value="no">not refunded</option></select></label>
-              <button type="button" class="btn ghost omb ombad" :disabled="busy || !close.reason.trim() || !close.refund" @click="closeAs('cancelled')">Cancel the order</button>
+              <label v-if="!isStock" class="f" style="margin: 0">If cancelled, the money is<select v-model="close.refund"><option value="">choose</option><option value="yes">refunded (our mistake or we failed to buy)</option><option value="no">not refunded</option></select></label>
+              <button type="button" class="btn ghost omb ombad" :disabled="busy || !close.reason.trim() || (!isStock && !close.refund)" @click="closeAs('cancelled')">Cancel the order</button>
             </div>
           </div>
         </div>
@@ -162,6 +180,15 @@ const id = String(route.params.id)
 const d = ref<any>(null), loading = ref(true), err = ref(''), msg = ref(''), busy = ref(false)
 const o = computed(() => d.value?.order), c = computed(() => d.value?.calc)
 const isDealer = computed(() => o.value?.kind === 'dealer')
+const isStock = computed(() => o.value?.kind === 'stock')
+// the commission card reads again whenever something that changes commission does
+const stamp = computed(() => o.value ? [o.value.kind, o.value.status, o.value.yard_on, o.value.arrived_on, o.value.delivered_on, o.value.body_price, o.value.discount, c.value.net, c.value.total].join('|') : '')
+const sf = reactive<Record<string, any>>({ party_name: '', party_phone: '', pay_type: 'cash', body_price: '', discount: '', total_price: '', dep_value: '' })
+async function sell() {
+  const p = Object.fromEntries(Object.entries(sf).map(([k, v]) => [k, v === null || v === undefined ? '' : String(v)]))
+  if (p.dep_value) p.dep_mode = 'amount'
+  if (await run('money_stock_sell', { p_id: id, p }, 'Sold. Collect the money below.')) window.scrollTo?.(0, 0)
+}
 const money = (n: unknown) => omFmt(o.value.currency, n)
 const remind = computed(() => omRemindLink({ ...o.value, ...c.value, phone: o.value.party_phone, party: o.value.party_name }))
 
@@ -172,7 +199,8 @@ async function saveLines() { if (await run('money_charges_save', { p_id: id, p_l
 // details form: only what was changed is sent
 type Field = { k: string; label: string; type?: string; options?: [string, string][] }
 const fields = computed<Field[]>(() => {
-  const ship: Field[] = [{ k: 'vessel', label: 'Vessel' }, { k: 'eta', label: 'ETA', type: 'date' }, { k: 'bl_no', label: 'B/L number' }, { k: 'arrived_on', label: 'Arrived on', type: 'date' }, { k: 'delivered_on', label: 'Delivered on', type: 'date' }]
+  const ship: Field[] = [{ k: 'yard_on', label: 'Reached the yard or Japan office', type: 'date' }, { k: 'vessel', label: 'Vessel' }, { k: 'eta', label: 'ETA', type: 'date' }, { k: 'bl_no', label: 'B/L number' }, { k: 'arrived_on', label: 'Arrived at the port in Malaysia', type: 'date' }, { k: 'delivered_on', label: 'Delivered on', type: 'date' }]
+  if (o.value.kind === 'stock') return [{ k: 'car', label: 'Car' }, { k: 'bought_on', label: 'Car bought on', type: 'date' }, ...ship.slice(0, 5)]
   if (isDealer.value) return [{ k: 'car', label: 'Car' }, ...ship, { k: 'deposit_due', label: 'Deposit due', type: 'date' }, { k: 'balance_due', label: 'Balance due (set by ETA)', type: 'date' }]
   const loan: Field[] = o.value.pay_type === 'loan' ? [
     { k: 'booking_amount', label: 'Booking', type: 'number' },
@@ -180,7 +208,7 @@ const fields = computed<Field[]>(() => {
     { k: 'loan_bank', label: 'Bank' }, { k: 'loan_amount', label: 'Loan amount', type: 'number' }, { k: 'lou_date', label: 'LOU date', type: 'date' }, { k: 'unit_agreed_on', label: 'Customer agreed the unit on', type: 'date' }] : []
   return [{ k: 'party_name', label: 'Customer name' }, { k: 'party_phone', label: 'Phone (WhatsApp)' }, { k: 'car', label: 'Car (change it when you source another unit)' },
     { k: 'pay_type', label: 'Payment', options: [['cash', 'Cash'], ['loan', 'Bank loan']] },
-    { k: 'body_price', label: 'Car body price', type: 'number' }, { k: 'total_price', label: 'On-the-road price', type: 'number' },
+    { k: 'body_price', label: 'Car body price', type: 'number' }, { k: 'discount', label: 'Discount given', type: 'number' }, { k: 'total_price', label: 'On-the-road price', type: 'number' },
     { k: 'dep_mode', label: 'Deposit by, for this order', options: [['amount', 'Amount (RM)'], ['percent', '% of body price']] }, { k: 'dep_value', label: 'Deposit amount or %', type: 'number' },
     ...loan, { k: 'deposit_due', label: 'Booking / deposit due', type: 'date' }, { k: 'balance_due', label: 'Balance due', type: 'date' }, { k: 'bought_on', label: 'Car bought on', type: 'date' }, ...ship]
 })
@@ -242,7 +270,7 @@ const close = reactive({ reason: '', loss: '' as any, refund: '' })
 async function finish() { if (confirm('Mark this order completed?')) await run('money_order_close', { p_id: id, p_status: 'completed' }, 'Completed') }
 async function closeAs(status: 'cancelled' | 'resold') {
   if (!confirm(status === 'resold' ? 'Close this order as refused and resold?' : 'Cancel this order?')) return
-  await run('money_order_close', { p_id: id, p_status: status, p_reason: close.reason.trim(), p_loss: status === 'resold' ? Number(close.loss) : null, p_refund: status === 'cancelled' ? close.refund === 'yes' : null }, 'Order closed')
+  await run('money_order_close', { p_id: id, p_status: status, p_reason: close.reason.trim(), p_loss: status === 'resold' ? Number(close.loss) : null, p_refund: status === 'cancelled' ? !isStock.value && close.refund === 'yes' : null }, 'Order closed')
 }
 
 const pct = ref<any>('')

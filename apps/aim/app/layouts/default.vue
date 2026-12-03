@@ -30,7 +30,7 @@
 
 <script setup lang="ts">
 import type { NavItem } from '~/components/NavPill.vue'
-const { user, profile, isStaff, hasTier, hasFeature, planNow, planLabel, signOut } = useAuth()
+const { user, profile, isStaff, isAdmin, hasTier, hasFeature, planNow, planLabel, signOut } = useAuth()
 const route = useRoute()
 const showShell = computed(() => !!user.value && profile.value?.status === 'active' && route.path !== '/login' && route.path !== '/pending' && route.path !== '/verify')
 const reviewCount = useState<number | null>('review-count', () => null)
@@ -40,7 +40,7 @@ const pendingAps = useState<number | null>('pending-aps', () => null)
 const openRequests = useState<number | null>('open-requests', () => null)
 const db = useDb()
 const { level: sysLevel, label: sysLabel, load: loadStatus } = useSystemStatus()
-const items = computed<NavItem[]>(() => profile.value?.role === 'customer' ? [{ to: '/', label: 'Home', short: 'Home', icon: 'home' }, { to: '/for-you', label: 'Cars for you', short: 'Cars', icon: 'cars' }] : [
+const items = computed<NavItem[]>(() => profile.value?.role === 'customer' ? [{ to: '/', label: 'Home', short: 'Home', icon: 'home' }, { to: '/for-you', label: 'Cars for you', short: 'Cars', icon: 'cars' }, { to: '/referrals', label: 'My referrals', short: 'Referrals', icon: 'users' }] : [
   { to: '/', label: 'Dashboard', short: 'Home', icon: 'home' },
   { to: '/cars', label: 'Cars', short: 'Cars', icon: 'cars' },
   ...[{ to: '/today', label: 'Today for you', short: 'Today', icon: 'today', locked: !hasFeature('margin_tools') }, { to: '/margin', label: 'Margin analysis', short: 'Margin', icon: 'margin', locked: !hasFeature('margin_tools') }, { to: '/explorer', label: 'Market explorer', short: 'Explorer', icon: 'explorer', locked: !hasFeature('margin_tools') }],
@@ -56,6 +56,9 @@ const items = computed<NavItem[]>(() => profile.value?.role === 'customer' ? [{ 
   { to: '/requests', label: isStaff.value ? 'Sourcing requests' : 'Find me a car', short: isStaff.value ? 'Requests' : 'Request', icon: 'request', badge: isStaff.value ? openRequests.value || null : null },
   ...(!isStaff.value && hasTier('member') ? [{ to: '/orders', label: 'My bid orders', short: 'Orders', icon: 'orders' }] : []),
   ...(!isStaff.value ? [{ to: '/payments', label: 'My payments', short: 'Payments', icon: 'costing' }] : [{ to: '/money', label: 'Orders & money', short: 'Money', icon: 'costing' }]),
+  ...(isAdmin.value ? [{ to: '/commission', label: 'Commission', short: 'Comm.', icon: 'costing' }] : []),
+  ...(isStaff.value ? [{ to: '/my-commission', label: 'My commission', short: 'Mine', icon: 'costing' }, { to: '/introducers', label: 'Introducers', short: 'Introducers', icon: 'users' }] : []),
+  { to: '/referrals', label: 'My referrals', short: 'Referrals', icon: 'users' },
   { to: '/alerts', label: 'Alerts', short: 'Alerts', icon: 'bell', badge: alertCount.value || null },
   ...(isStaff.value ? [{ to: '/aps', label: 'AP holders', short: 'APs', icon: 'users', badge: pendingAps.value || null }, { to: '/membership', label: 'Membership', short: 'Members', icon: 'upgrade' }] : []),
 ])

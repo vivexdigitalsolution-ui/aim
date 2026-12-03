@@ -2,6 +2,8 @@ export default defineNuxtRouteMiddleware(async (to) => {
   const { init, user, profile, isStaff, customerExpired, startCustomerAccess, checkDevice, hasFeature, signOut } = useAuth()
   // a personal list link opens without a login (the long random token is the key)
   if (to.path.startsWith('/t/') || to.path === '/reset') return
+  // a walk-in buyer's introducer pages: no sign-in
+  if (to.path.startsWith('/r/') || to.path.startsWith('/confirm-intro/')) return
   await init()
   // the Terms and the Privacy Policy: open to everyone, signed in or not
   if (to.path === '/terms' || to.path === '/privacy') return
@@ -12,7 +14,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
     // the first visit after the invitation starts the clock; the password page of the invitation link is /reset, which opens above
     if (!profile.value.expires_at) { try { await startCustomerAccess() } catch { /* shown as ended below if it did not start */ } }
     if (customerExpired() || profile.value.status !== 'active') { await signOut(); return navigateTo({ path: '/login', query: { ended: '1' } }) }
-    return to.path === '/' || to.path.startsWith('/for-you') || to.path === '/account' ? undefined : navigateTo('/')
+    return to.path === '/' || to.path.startsWith('/for-you') || to.path === '/account' || to.path === '/referrals' ? undefined : navigateTo('/')
   }
   if (to.path === '/login' || to.path === '/register') return navigateTo('/')
 
@@ -28,7 +30,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
   if (to.path === '/verify') return navigateTo('/')
   if (to.path === '/pending') return navigateTo('/')
 
-  if (['/review', '/bids', '/aps', '/status', '/market', '/lists', '/kpi', '/segments', '/customers', '/costing', '/offer', '/targets', '/membership', '/money'].some((p) => to.path.startsWith(p)) && !isStaff.value) return navigateTo('/')
+  if (['/review', '/bids', '/aps', '/status', '/market', '/lists', '/kpi', '/segments', '/customers', '/costing', '/offer', '/targets', '/membership', '/money', '/commission', '/my-commission', '/introducers'].some((p) => to.path.startsWith(p)) && !isStaff.value) return navigateTo('/')
   if (to.path.startsWith('/payments') && isStaff.value) return navigateTo('/money')     // a dealer's own page
   // screens that belong to a plan feature (the database enforces the same ticks)
   if (['/today', '/margin', '/explorer'].some((p) => to.path.startsWith(p)) && !hasFeature('margin_tools')) return navigateTo('/upgrade?need=margin_tools')

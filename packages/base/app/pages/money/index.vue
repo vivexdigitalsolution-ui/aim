@@ -2,11 +2,19 @@
   <div class="om">
     <div class="omhead">
       <div><h1>Orders &amp; money</h1><p class="sub">Dealer orders in yen, customer orders in ringgit. Only money an admin has confirmed counts.</p></div>
-      <div class="omrow"><NuxtLink to="/money/company" class="btn ghost omb">Japan company</NuxtLink><button type="button" class="btn omb" @click="openNew">+ New customer order</button></div>
+      <div class="omrow"><NuxtLink v-if="isAdmin" to="/commission" class="btn ghost omb">Commission</NuxtLink><NuxtLink to="/money/company" class="btn ghost omb">Japan company</NuxtLink><button type="button" class="btn ghost omb" @click="stockCar = stockCar === null ? '' : null">+ Company stock car</button><button type="button" class="btn omb" @click="openNew">+ New customer order</button></div>
     </div>
     <div v-if="err" class="err" style="margin-bottom: 12px">{{ err }}</div>
     <div v-if="loading" class="muted">Loading ...</div>
     <template v-else-if="data">
+      <form v-if="stockCar !== null" class="card" aria-label="New company stock car" @submit.prevent="createStock">
+        <h2>New company stock car</h2>
+        <p class="muted small">A car Public Auto World buys as its own stock. Sell it to an end user later, on the same order.</p>
+        <label class="f">Car<input v-model="stockCar" required placeholder="e.g. Toyota Alphard 2022 (USS Tokyo lot 12)" /></label>
+        <div v-if="stockErr" class="err" style="margin-top: 8px">{{ stockErr }}</div>
+        <div class="omrow" style="margin-top: 10px"><button class="btn omb" :disabled="busy || !stockCar.trim()">Make the stock order</button><button type="button" class="btn ghost omb" @click="stockCar = null">Close</button></div>
+      </form>
+
       <form v-if="making" class="card omform" @submit.prevent="create">
         <h2>New customer order</h2>
         <div class="omgrid">
@@ -47,7 +55,7 @@
         <div v-for="o in shown" :key="o.id" class="omo">
           <NuxtLink :to="`/money/${o.id}`" class="omc1"><b class="ac">{{ o.no }}</b> <b>{{ o.party }}</b><span class="muted small">{{ o.car }}</span>
             <span v-if="o.kind === 'dealer' && data.ratings[o.ap_id]" class="chip" :class="omRating[data.ratings[o.ap_id].rating]?.cls">Payer: {{ omRating[data.ratings[o.ap_id].rating]?.label }}</span></NuxtLink>
-          <div class="omc2"><span>{{ o.stage }}</span><span class="muted small">{{ o.kind === 'dealer' ? 'Dealer' : 'Customer · ' + o.pay_type }}</span></div>
+          <div class="omc2"><span>{{ o.stage }}</span><span class="muted small">{{ o.kind === 'dealer' ? 'Dealer' : o.kind === 'stock' ? 'Company stock' : 'Customer · ' + o.pay_type }}</span></div>
           <div class="omc3"><template v-if="o.next_what"><span>{{ omWhat[o.next_what] }} <b>{{ omFmt(o.currency, o.next_amount) }}</b></span><span class="small" :class="o.late_days ? 'omlate' : 'muted'">{{ o.late_days ? o.late_days + ' days late' : o.next_due ? 'due ' + omDay(o.next_due) : 'no due date' }}</span></template><span v-else class="muted">—</span></div>
           <div class="omc4"><span class="chip" :class="o.action.cls">{{ o.action.text }}</span>
             <a v-if="(o.late_days || o.near) && remind(o)" :href="remind(o)" target="_blank" rel="noopener" class="btn ghost sm omb">Remind on WhatsApp</a></div>
@@ -93,13 +101,20 @@ const data = ref<any>(null), loading = ref(true), err = ref(''), busy = ref(fals
 const search = ref(''), dsearch = ref(''), show = ref(String(route.query.show || 'open'))
 const dealers = ref<{ id: string; name: string; email: string }[]>([]), pct = reactive<Record<string, any>>({}), pctMsg = reactive<Record<string, string>>({})
 const sf = reactive<Record<string, any>>({}), sMsg = ref('')
-const making = ref(false), nfErr = ref('')
+const making = ref(false), nfErr = ref(''), stockCar = ref<string | null>(null), stockErr = ref('')
+async function createStock() {
+  busy.value = true; stockErr.value = ''
+  const { data: id, error } = await db.rpc('money_order_new_stock', { p: { car: stockCar.value } })
+  busy.value = false
+  if (error) { stockErr.value = commMissing(error) ? 'Run supabase/migrations/83_commission.sql first.' : error.message; return }
+  await navigateTo(`/money/${id}`)
+}
 const nf = reactive<Record<string, any>>({})
 const all = computed(() => (data.value?.orders || []).map((o: any) => ({ ...o, action: omAction(o) })))
 const FITS: Record<string, (o: any) => boolean> = {
   open: (o) => o.status === 'open' || o.refund_due > 0, late: (o) => o.late_days > 0, near: (o) => o.status === 'open' && o.near && !o.late_days,
   confirm: (o) => o.waiting_n > 0, refund: (o) => o.refund_due > 0, invoice: (o) => o.stage === 'Invoice to issue',
-  dealer: (o) => o.kind === 'dealer' && o.status === 'open', customer: (o) => o.kind === 'customer' && o.status === 'open', closed: (o) => o.status !== 'open',
+  dealer: (o) => o.kind === 'dealer' && o.status === 'open', customer: (o) => o.kind === 'customer' && o.status === 'open', stock: (o) => o.kind === 'stock' && o.status === 'open', closed: (o) => o.status !== 'open',
 }
 const count = (k: string) => all.value.filter(FITS[k]!).length
 const tiles = computed(() => [
@@ -107,7 +122,7 @@ const tiles = computed(() => [
   { key: 'confirm', label: 'Money to check', tone: 'warn', n: count('confirm') }, { key: 'refund', label: 'Refunds due', tone: 'bad', n: count('refund') },
   { key: 'invoice', label: 'Invoices to issue', tone: '', n: count('invoice') },
 ])
-const views = [{ key: 'open', label: 'All open' }, { key: 'dealer', label: 'Dealers' }, { key: 'customer', label: 'Customers' }, { key: 'closed', label: 'Closed' }]
+const views = [{ key: 'open', label: 'All open' }, { key: 'dealer', label: 'Dealers' }, { key: 'customer', label: 'Customers' }, { key: 'stock', label: 'Company stock' }, { key: 'closed', label: 'Closed' }]
 const shown = computed(() => {
   const s = search.value.trim().toLowerCase()
   return all.value.filter(FITS[show.value] || FITS.open!).filter((o: any) => !s || `${o.no} ${o.invoice_no || ''} ${o.party} ${o.car}`.toLowerCase().includes(s))

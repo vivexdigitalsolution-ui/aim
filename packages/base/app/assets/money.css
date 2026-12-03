@@ -61,6 +61,24 @@ input[type='number']::-webkit-outer-spin-button, input[type='number']::-webkit-i
   .om .omsearch { width: 100%; }
 }
 .warnline { color: var(--warn); font-size: 13px; }
+/* commission */
+.cml { border-top: 1px solid var(--line); padding: 10px 0; display: grid; gap: 6px; }
+.cmtop { display: flex; justify-content: space-between; gap: 10px; align-items: center; }
+.cmrow { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; justify-content: flex-start; }
+.om .cmrow select, .om .cmrow input:not([type='checkbox']) { min-height: 44px; flex: 1 1 170px; min-width: 0; max-width: 340px; }
+.om .cmrow .omin { flex: 0 1 150px; }
+.om .cmrow label input[type='checkbox'] { width: 20px; height: 20px; }
+.omline.cmrow { justify-content: flex-start; }
+.om .omdisc { max-width: 360px; margin-bottom: 10px; }
+.cmrole { border-top: 1px solid var(--line); padding: 8px 0; }
+.cmrole summary { min-height: 40px; cursor: pointer; display: list-item; }
+.cmrole[open] summary { margin-bottom: 10px; }
+/* introducers */
+.omterms { white-space: pre-line; line-height: 1.6; max-height: 320px; overflow-y: auto; border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; font-size: 14px; }
+.om .omtick { min-height: 44px; align-items: center; flex-wrap: nowrap; }
+.om .omtick input { width: 20px; height: 20px; flex: none; }
+.om.ompublic { max-width: 640px; margin: 0 auto; padding: 18px 16px 40px; box-sizing: border-box; }
+.ombrand { font-weight: 800; letter-spacing: .5px; color: var(--ac); margin-bottom: 14px; }
 .omplain { border: 0; padding: 0; margin: 0; min-width: 0; }
 .ompic { background: repeating-conic-gradient(#ddd 0 25%, #fff 0 50%) 0 0 / 16px 16px; border-radius: 10px; min-height: 110px; display: flex; align-items: center; justify-content: center; padding: 10px; margin: 8px 0; color: #444; font-size: 13px; }
 .ompic img { max-width: 100%; max-height: 130px; }

@@ -13,6 +13,7 @@
       <label>Company name<input v-model="company" autocomplete="organization" /></label>
       <label>Your name<input v-model="contact" autocomplete="name" /></label>
       <label>Phone / WhatsApp<input v-model="phone" autocomplete="tel" /></label>
+      <ReferralCode v-model="refCode" />
     </template>
     <label>Email<input v-model="email" type="email" autocomplete="email" /></label>
     <label>Password<input v-model="password" type="password" :autocomplete="register ? 'new-password' : 'current-password'" @keyup.enter="submit" /></label>
@@ -29,7 +30,8 @@
 <script setup lang="ts">
 const { signIn, signUp, resetPassword } = useAuth()
 const email = ref(''), password = ref(''), company = ref(''), contact = ref(''), phone = ref('')
-const register = ref(false), busy = ref(false), error = ref(''), done = ref('')
+const refCode = ref('')
+const register = ref(useRoute().query.register === '1'), busy = ref(false), error = ref(''), done = ref('')
 
 async function forgot() {
   error.value = ''; done.value = ''
@@ -44,7 +46,7 @@ async function submit() {
   busy.value = true
   try {
     if (register.value) {
-      await signUp(email.value.trim(), password.value, { company_name: company.value.trim(), contact_name: contact.value.trim(), phone: phone.value.trim(), whatsapp: phone.value.trim() })
+      await signUp(email.value.trim(), password.value, { company_name: company.value.trim(), contact_name: contact.value.trim(), phone: phone.value.trim(), whatsapp: phone.value.trim(), ...(refCode.value ? { referral_code: refCode.value } : {}) })
       done.value = 'Account created. We will activate it soon; you can sign in once it is approved.'
       register.value = false
     } else {

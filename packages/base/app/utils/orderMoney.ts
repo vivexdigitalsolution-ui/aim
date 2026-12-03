@@ -17,6 +17,7 @@ export function omAction(o: any): { rank: number; text: string; cls: string } {
   if (Number(o.waiting_n) > 0) return { rank: 1, text: 'Check and confirm money', cls: 'warn' }
   if (Number(o.refund_due) > 0) return { rank: 2, text: 'Refund ' + omFmt(o.currency, o.refund_due), cls: 'bad' }
   if (o.near) return { rank: 3, text: 'Remind: due ' + omDay(o.next_due), cls: 'warn' }
+  if (o.kind === 'stock') return { rank: 8, text: 'In company stock', cls: '' }
   if (o.stage === 'Invoice to issue') return { rank: 4, text: 'Issue the invoice', cls: 'ac' }
   if (['Deposit paid, buy the car', 'Booking received, submit the loan', 'Agree the unit', 'Arrived, to deliver'].includes(o.stage)) return { rank: 5, text: o.stage, cls: 'ac' }
   if (o.stage === 'Fully paid' || (o.stage === 'Delivered' && !Number(o.outstanding))) return { rank: 6, text: 'Finish the order', cls: 'ac' }
