@@ -1,7 +1,11 @@
 {
   // The staff hub: plain static files served by Cloudflare. Every unknown address opens the app (single-page app).
-  // Put Cloudflare Access in front of BOTH its own address and its *.workers.dev / *.pages.dev address before real use.
+  // Create the Cloudflare Access application for hub.paw-j.com BEFORE the first deploy.
   "name": "paw-j-hub",
   "compatibility_date": "2026-01-01",
-  "assets": { "directory": ".output/public", "not_found_handling": "single-page-application" }
+  "assets": { "directory": ".output/public", "not_found_handling": "single-page-application" },
+  // one door only: hub.paw-j.com. No spare workers.dev or preview address that would get around Access.
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "hub.paw-j.com", "custom_domain": true }]
 }
