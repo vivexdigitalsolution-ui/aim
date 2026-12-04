@@ -172,7 +172,7 @@ async function addRate() {
   if (error) { err.value = error.message; return }
   Object.assign(nr, { amount_jpy: null, note: '' }); await loadRates()
 }
-async function delRate(r: any) { if (!confirm('Delete this rate line? (To change a rate, add a new line instead: the old one stays as history.)')) return; const { error } = await db.from('rate_card').delete().eq('id', r.id); if (error) err.value = error.message; else await loadRates() }
+async function delRate(r: any) { if (!await askYes('Delete this rate line? (To change a rate, add a new line instead: the old one stays as history.)', { title: 'Delete rate line', ok: 'Delete', danger: true })) return; const { error } = await db.from('rate_card').delete().eq('id', r.id); if (error) err.value = error.message; else await loadRates() }
 async function loadRates() {
   const { data, error } = await db.from('rate_card').select('*').order('item_key').order('valid_from', { ascending: false }).limit(2000)
   if (error) throw error

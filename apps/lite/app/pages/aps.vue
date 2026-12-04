@@ -342,7 +342,7 @@ async function saveRule() {
   form.value = null; await load()
 }
 async function removeRule(r: any) {
-  if (!confirm(`Delete “${r.name}”? Dealers using it fall back to the default rules.`)) return
+  if (!await askYes(`Delete “${r.name}”? Dealers using it fall back to the default rules.`, { title: 'Delete fee rule', ok: 'Delete', danger: true })) return
   const { error } = await db.from('fee_rules').delete().eq('id', r.id)
   if (error) { err.value = error.message; return }
   await load()
@@ -356,7 +356,7 @@ async function saveLevel() {
   lvForm.value = null; await load()
 }
 async function removeLevel(l: any) {
-  if (!confirm('Delete "' + l.name + '"? Dealers on it go back to the default fee rules.')) return
+  if (!await askYes('Delete "' + l.name + '"? Dealers on it go back to the default fee rules.', { title: 'Delete service level', ok: 'Delete', danger: true })) return
   const { error } = await db.from('service_levels').delete().eq('id', l.id)
   if (error) { err.value = error.message; return }
   await load()

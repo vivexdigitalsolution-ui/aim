@@ -136,6 +136,12 @@ begin
       elsif st.source = 'paid' then
         q := public.membership_renewal(r.id);
         if (q ->> 'needs_car')::boolean and not (q ->> 'can_renew')::boolean and q ->> 'no_car_action' = 'suspend' then
+          -- a bid for an auction inside the period still has no result: wait up to 2 days for staff to mark it. Only a won bid counts.
+          continue when now() < d.expires_at + interval '2 days' and exists (
+            select 1 from public.bids b join public.lots l on l.id = b.lot_id
+             where b.ap_id = r.id and b.status in ('pending', 'placed')
+               and l.auction_date between ((q ->> 'period_from')::timestamptz at time zone 'Asia/Kuala_Lumpur')::date
+                                      and ((q ->> 'period_to')::timestamptz at time zone 'Asia/Kuala_Lumpur')::date);
           v_why := 'No car bought in the period ' || public.membership_day((q ->> 'period_from')::timestamptz) || ' to ' || public.membership_day((q ->> 'period_to')::timestamptz);
         end if;
       end if;
@@ -173,6 +179,7 @@ begin
   select * into s from public.membership_settings;
   select * into p from public.profiles where id = new.user_id;
   select * into v from public.version_settings where version = p.app_version;
+  if not s.trial_plan = any (v.plans_for_sale) then s.trial_plan := v.plans_for_sale[1]; end if;      -- a version never trials a plan it does not sell
   if not coalesce(v.trial_on, s.trial_on, false) then return null; end if;
   -- only a Free dealer who never had a plan (a plan set earlier, even an ended one, leaves tier above Free)
   if p.id is null or p.role <> 'ap_holder' or p.status <> 'active' or coalesce(p.tier, 'member') <> 'free' then return null; end if;

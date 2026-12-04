@@ -162,7 +162,7 @@ async function create() {
   } catch (e: any) { err.value = e.message } finally { busy.value = false }
 }
 async function copy(text: string, which = 'text') { try { await navigator.clipboard.writeText(text); copied.value = which; setTimeout(() => (copied.value = ''), 2000) } catch { err.value = 'Could not copy: select the text and copy it by hand' } }
-async function revoke(p: any) { if (!confirm('Revoke this link? The dealer will no longer be able to open it.')) return; await db.from('dealer_lists').update({ revoked: true }).eq('id', p.id); await loadPast() }
+async function revoke(p: any) { if (!await askYes('Revoke this link? The dealer will no longer be able to open it.', { title: 'Revoke link', ok: 'Revoke', danger: true })) return; await db.from('dealer_lists').update({ revoked: true }).eq('id', p.id); await loadPast() }
 
 async function loadDrafts() {
   const { data, error } = await db.from('dealer_lists').select('id,ap_id,items,message,created_at,token').eq('draft', true).order('created_at', { ascending: false }).limit(100)
@@ -182,7 +182,7 @@ async function sendDraft(d: any) {
   } catch (e: any) { err.value = e.message } finally { busy.value = false }
 }
 async function discardDraft(d: any) {
-  if (!confirm('Discard this draft? The dealer never saw it.')) return
+  if (!await askYes('Discard this draft? The dealer never saw it.', { title: 'Discard draft', ok: 'Discard', danger: true })) return
   busy.value = true
   const { error } = await db.from('dealer_lists').delete().eq('id', d.id).eq('draft', true)
   busy.value = false

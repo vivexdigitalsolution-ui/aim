@@ -75,7 +75,7 @@ async function save() {
   } catch (e: any) { err.value = e.message } finally { busy.value = false }
 }
 async function remove(p: any) {
-  if (!confirm(`Delete "${p.name}"?`)) return
+  if (!await askYes(`Delete "${p.name}"?`, { title: 'Delete preference', ok: 'Delete', danger: true })) return
   busy.value = true
   try { const { error } = await db.from('saved_preferences').delete().eq('id', p.id); if (error) throw error; await load() } catch (e: any) { err.value = e.message } finally { busy.value = false }
 }

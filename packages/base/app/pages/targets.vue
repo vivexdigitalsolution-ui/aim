@@ -388,7 +388,7 @@ async function historyOn(g: G) {
   rows.value = [...rows.value, data]
 }
 async function removeGroup(g: G) {
-  if (!confirm(`Delete ${g.brand_name} ${g.model_name} (${Object.keys(g.types).length} scrape type${Object.keys(g.types).length === 1 ? '' : 's'})?`)) return
+  if (!await askYes(`Delete ${g.brand_name} ${g.model_name} (${Object.keys(g.types).length} scrape type${Object.keys(g.types).length === 1 ? '' : 's'})?`, { title: 'Delete scrape target', ok: 'Delete', danger: true })) return
   busy.value = true
   try {
     const { error } = await db.from('scrape_targets').delete().eq('source', g.source).eq('maker_code', g.maker_code).eq('car_code', g.car_code)

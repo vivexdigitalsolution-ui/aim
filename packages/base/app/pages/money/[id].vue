@@ -241,12 +241,12 @@ async function savePay() {
   } catch (e: any) { pfErr.value = e.message } finally { busy.value = false }
 }
 async function confirmPay(p: any) {
-  if (!confirm(`Confirm ${omWhat[p.kind]} ${money(p.amount)}, bank reference ${p.bank_ref}? Check it against the bank statement first.`)) return
+  if (!await askYes(`Confirm ${omWhat[p.kind]} ${money(p.amount)}, bank reference ${p.bank_ref}? Check it against the bank statement first.`, { title: 'Confirm payment', ok: 'Confirm' })) return
   await run('money_payment_confirm', { p_payment: p.id }, 'Confirmed. A receipt number is given.')
 }
 async function voidPay(p: any) {
-  const why = prompt('Why is this payment voided?')
-  if (why && why.trim()) await run('money_payment_void', { p_payment: p.id, p_reason: why.trim() }, 'Voided')
+  const why = await askText('Why is this payment voided?', { title: 'Void payment', ok: 'Void the payment', danger: true })
+  if (why) await run('money_payment_void', { p_payment: p.id, p_reason: why }, 'Voided')
 }
 const docVisible = ref(false)
 async function addDoc(ev: Event) {
@@ -261,15 +261,15 @@ async function addDoc(ev: Event) {
   } catch (e: any) { err.value = e.message } finally { busy.value = false; input.value = '' }
 }
 async function removeDoc(f: any) {
-  if (!confirm(`Remove ${f.name}?`)) return
+  if (!await askYes(`Remove ${f.name}?`, { title: 'Remove document', ok: 'Remove', danger: true })) return
   if (await run('money_doc_set', { p_doc: f.id, p_visible: false, p_remove: true }, 'Removed')) await db.storage.from('order-files').remove([f.path])
 }
 async function open(path: string) { try { await omOpenFile(db, path) } catch (e: any) { err.value = e.message } }
 
 const close = reactive({ reason: '', loss: '' as any, refund: '' })
-async function finish() { if (confirm('Mark this order completed?')) await run('money_order_close', { p_id: id, p_status: 'completed' }, 'Completed') }
+async function finish() { if (await askYes('Mark this order completed?', { title: 'Complete order', ok: 'Mark completed' })) await run('money_order_close', { p_id: id, p_status: 'completed' }, 'Completed') }
 async function closeAs(status: 'cancelled' | 'resold') {
-  if (!confirm(status === 'resold' ? 'Close this order as refused and resold?' : 'Cancel this order?')) return
+  if (!await askYes(status === 'resold' ? 'Close this order as refused and resold?' : 'Cancel this order?', { title: status === 'resold' ? 'Close as resold' : 'Cancel order', ok: status === 'resold' ? 'Close as resold' : 'Cancel the order', cancel: 'Keep it', danger: true })) return
   await run('money_order_close', { p_id: id, p_status: status, p_reason: close.reason.trim(), p_loss: status === 'resold' ? Number(close.loss) : null, p_refund: status === 'cancelled' ? !isStock.value && close.refund === 'yes' : null }, 'Order closed')
 }
 

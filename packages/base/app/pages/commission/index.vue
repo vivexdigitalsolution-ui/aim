@@ -83,7 +83,7 @@ async function run(fn: string, args: Record<string, unknown>, done: string) {
   if (error) { err.value = error.message; return false }
   msg.value = done; await load().catch((e) => { err.value = e.message }); return true
 }
-const approve = (p: any) => { if (confirm(`Approve ${commRM(total(p.earned))} for ${p.name}?`)) run('comm_approve', { p_lines: p.earned.map((l: any) => l.id) }, 'Approved') }
+const approve = async (p: any) => { if (await askYes(`Approve ${commRM(total(p.earned))} for ${p.name}?`, { title: 'Approve commission', ok: 'Approve' })) await run('comm_approve', { p_lines: p.earned.map((l: any) => l.id) }, 'Approved') }
 const unapprove = (l: any) => run('comm_unapprove', { p_line: l.id }, 'Approval taken back')
 const startPay = (p: any) => { pfErr.value = ''; pf.value = { id: p.id, paid_on: data.value.today, ref: '' } }
 async function pay(p: any) {

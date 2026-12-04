@@ -56,7 +56,7 @@ async function addSegment() {
   if (await guard(() => db.from('segments').insert({ key, label, sort: segments.value.length + 1 }))) newLabel.value = ''
 }
 async function removeSegment(s: any) {
-  if (!confirm(`Delete the segment "${s.label}"? Dealers who picked it keep a pick that no longer matches anything.`)) return
+  if (!await askYes(`Delete the segment "${s.label}"? Dealers who picked it keep a pick that no longer matches anything.`, { title: 'Delete segment', ok: 'Delete', danger: true })) return
   await guard(() => db.from('segments').delete().eq('key', s.key))
 }
 onMounted(async () => { try { await load() } catch (e: any) { err.value = e.message } finally { loading.value = false } })

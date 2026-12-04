@@ -110,7 +110,7 @@ async function submit() {
   tab.value = 'open'; await load()
 }
 async function closeMine(r: any) {
-  if (!confirm('Close this request?')) return
+  if (!await askYes('Close this request?', { title: 'Close request', ok: 'Close it' })) return
   busy.value = true
   const { error } = await db.from('sourcing_requests').update({ status: 'closed' }).eq('id', r.id)
   busy.value = false

@@ -141,7 +141,7 @@ async function extend(p: any, hours: number) {
   await load()
 }
 async function endNow(p: any) {
-  if (!confirm(`End ${p.label}'s access now?`)) return
+  if (!await askYes(`End ${p.label}'s access now?`, { title: 'End access', ok: 'End access', danger: true })) return
   const { error } = await db.from('profiles').update({ expires_at: new Date().toISOString() }).eq('id', p.redeemed_by)
   if (error) { err.value = error.message; return }
   await load()

@@ -107,7 +107,7 @@ async function send(p: Record<string, unknown>, done: string) {
   msg.value = done; await load()
 }
 const save = () => send({ lines: changes.value, ...(discountChanged.value ? { discount: str(discount.value) } : {}) }, 'Commission saved')
-const refresh = () => { if (confirm('Replace the lines that are not approved yet with today\'s roles and amounts?')) send({ refresh: true }, 'Updated') }
+const refresh = async () => { if (await askYes('Replace the lines that are not approved yet with today\'s roles and amounts?', { title: 'Update commission lines', ok: 'Replace' })) await send({ refresh: true }, 'Updated') }
 watch(() => props.stamp, load)
 onMounted(load)
 </script>

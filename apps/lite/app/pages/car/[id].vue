@@ -302,7 +302,7 @@ async function submit() {
   } catch (e: any) { msgOk.value = false; msg.value = e.message } finally { busy.value = false }
 }
 async function cancel() {
-  if (!open.value || !confirm('Cancel this bid order?')) return
+  if (!open.value || !(await askYes('Cancel this bid order?', { title: 'Cancel bid order', ok: 'Cancel the order', cancel: 'Keep it', danger: true }))) return
   busy.value = true; msg.value = ''
   try { const { error } = await db.rpc('cancel_bid', { p_bid: open.value.id }); if (error) throw error; open.value = null; bidInput.value = null; msgOk.value = true; msg.value = 'Order cancelled.' }
   catch (e: any) { msgOk.value = false; msg.value = e.message } finally { busy.value = false }

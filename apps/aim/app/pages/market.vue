@@ -138,7 +138,7 @@ async function save() {
   } catch (e: any) { err.value = e.message } finally { busy.value = false }
 }
 async function remove(r: any) {
-  if (!confirm(`Delete this price for ${r.brand} ${r.model_key} ${r.year_from + 1}? CarzNexus will be used again if it has one.`)) return
+  if (!await askYes(`Delete this price for ${r.brand} ${r.model_key} ${r.year_from + 1}? CarzNexus will be used again if it has one.`, { title: 'Delete price', ok: 'Delete', danger: true })) return
   const { error } = await db.from('market_stats').delete().eq('source', 'manual').eq('level', r.level).eq('ref_id', r.ref_id).eq('year_from', r.year_from).eq('as_of', r.as_of)
   if (error) { err.value = error.message; return }
   await refresh(); await load(true)

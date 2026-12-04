@@ -36,7 +36,7 @@ async function load() {
   ready.value = true
 }
 async function reset() {
-  if (!confirm('Forget this dealer\'s devices? They are signed out, and the next device they use is the first again.')) return
+  if (!await askYes('Forget this dealer\'s devices? They are signed out, and the next device they use is the first again.', { title: 'Forget devices', ok: 'Forget devices', danger: true })) return
   busy.value = true; err.value = ''
   const { error } = await db.rpc('reset_ap_devices', { p_ap: props.apId })
   busy.value = false

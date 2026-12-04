@@ -43,7 +43,7 @@ async function load() {
   orders.value = data || []
 }
 async function cancel(o: any) {
-  if (!confirm('Cancel this bid order?')) return
+  if (!await askYes('Cancel this bid order?', { title: 'Cancel bid order', ok: 'Cancel the order', cancel: 'Keep it', danger: true })) return
   busy.value = o.id
   try { const { error } = await db.rpc('cancel_bid', { p_bid: o.id }); if (error) throw error; await load() } catch (e: any) { err.value = e.message } finally { busy.value = '' }
 }

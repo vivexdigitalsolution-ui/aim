@@ -160,7 +160,7 @@ async function placeBid() {
   } catch (e: any) { bidOk.value = false; bidMsg.value = e.message } finally { bidBusy.value = false }
 }
 async function cancelBid() {
-  if (!open.value || !confirm('Cancel this bid order?')) return
+  if (!open.value || !(await askYes('Cancel this bid order?', { title: 'Cancel bid order', ok: 'Cancel the order', cancel: 'Keep it', danger: true }))) return
   bidBusy.value = true; bidMsg.value = ''
   try { const { error } = await db.rpc('cancel_bid', { p_bid: open.value.id }); if (error) throw error; open.value = null; bidOk.value = true; bidMsg.value = 'Order cancelled.' }
   catch (e: any) { bidOk.value = false; bidMsg.value = e.message } finally { bidBusy.value = false }

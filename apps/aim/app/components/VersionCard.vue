@@ -61,9 +61,9 @@ async function run(fn: string, args: Record<string, unknown>, message: string) {
   reason.value = ''; await load(); emit('changed', message)
 }
 const act = (fn: string, message: string) => run(fn, { p_ap: props.apId, p_reason: reason.value.trim() }, message)
-function setVersion(v: string) {
-  if (v === d.value.app_version || !confirm(`Change this dealer to ${NAMES[v]}? Its rules apply from now on.`)) return
-  run('membership_set_version', { p_ap: props.apId, p_version: v, p_reason: null }, `Version changed to ${NAMES[v]}.`)
+async function setVersion(v: string) {
+  if (v === d.value.app_version || !(await askYes(`Change this dealer to ${NAMES[v]}? Its rules apply from now on.`, { title: 'Change version', ok: `Change to ${NAMES[v]}` }))) return
+  await run('membership_set_version', { p_ap: props.apId, p_version: v, p_reason: null }, `Version changed to ${NAMES[v]}.`)
 }
 onMounted(load)
 </script>

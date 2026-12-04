@@ -156,7 +156,7 @@ async function addStep(b: any) {
 }
 
 async function set(b: any, status: string, final?: number | null) {
-  if (status === 'rejected' && !confirm('Reject this order? The dealer will see it as rejected.')) return
+  if (status === 'rejected' && !await askYes('Reject this order? The dealer will see it as rejected.', { title: 'Reject order', ok: 'Reject', danger: true })) return
   busy.value = b.id; err.value = ''
   try {
     const { error } = await db.rpc('staff_set_bid', { p_bid: b.id, p_status: status, p_final: final ?? null, p_note: (notes[b.id] || '').trim() || null })

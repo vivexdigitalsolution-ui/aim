@@ -99,10 +99,11 @@ async function run(fn: string, args: Record<string, unknown>, done: string) {
   if (error) { err.value = error.message; window.scrollTo?.(0, 0); return false }
   msg.value = done; await load().catch((e) => { err.value = e.message }); return true
 }
-function decide(p: any, action: string) {
+async function decide(p: any, action: string) {
   let note: string | null = null
-  if (action !== 'approve') { note = prompt(`Why ${action} ${p.name}?`); if (!note || !note.trim()) return }
-  else if (!confirm(`Approve ${p.name} as an introducer?`)) return
+  const verb = action.charAt(0).toUpperCase() + action.slice(1)
+  if (action !== 'approve') { note = await askText(`Why ${action} ${p.name}?`, { title: `${verb} introducer`, ok: verb, danger: true }); if (!note) return }
+  else if (!(await askYes(`Approve ${p.name} as an introducer?`, { title: 'Approve introducer', ok: 'Approve' }))) return
   run('intro_decide', { p_profile: p.id, p_action: action, p_note: note }, action === 'approve' ? 'Approved' : 'Saved')
 }
 async function add() {

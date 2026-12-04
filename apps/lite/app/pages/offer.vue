@@ -70,7 +70,7 @@ async function build() {
 
 async function remove(id: string) { try { await recs.toggle(id); rows.value = rows.value.filter((r) => r.lot.id !== id) } catch (e: any) { err.value = e.message } }
 async function clearAll() {
-  if (!confirm('Take every car off the list?')) return
+  if (!await askYes('Take every car off the list?', { title: 'Clear the list', ok: 'Take all off', danger: true })) return
   busy.value = true
   try { const { error } = await db.from('recommend_picks').delete().in('lot_id', recs.ids.value); if (error) throw error; recs.ids.value = []; rows.value = [] } catch (e: any) { err.value = e.message } finally { busy.value = false }
 }
