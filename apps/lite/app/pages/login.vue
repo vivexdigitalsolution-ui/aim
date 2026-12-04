@@ -17,6 +17,7 @@
     </template>
     <label>Email<input v-model="email" type="email" autocomplete="email" /></label>
     <label>Password<input v-model="password" type="password" :autocomplete="register ? 'new-password' : 'current-password'" @keyup.enter="submit" /></label>
+    <p v-if="register" class="muted small" style="margin: 0">The first subscription is 2 months. Renewal needs a car bought with us in the period, or the account is suspended.</p>
     <div v-if="error" class="err">{{ error }}</div>
     <div v-if="done" class="okmsg">{{ done }}</div>
     <button class="btn" :disabled="busy" @click="submit">{{ register ? 'Create account' : 'Sign in' }}</button>
@@ -46,7 +47,7 @@ async function submit() {
   busy.value = true
   try {
     if (register.value) {
-      await signUp(email.value.trim(), password.value, { company_name: company.value.trim(), contact_name: contact.value.trim(), phone: phone.value.trim(), whatsapp: phone.value.trim(), ...(refCode.value ? { referral_code: refCode.value } : {}) })
+      await signUp(email.value.trim(), password.value, { company_name: company.value.trim(), contact_name: contact.value.trim(), phone: phone.value.trim(), whatsapp: phone.value.trim(), app_version: 'partner', ...(refCode.value ? { referral_code: refCode.value } : {}) })
       done.value = 'Account created. We will activate it soon; you can sign in once it is approved.'
       register.value = false
     } else {

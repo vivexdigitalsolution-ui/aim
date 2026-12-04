@@ -2,7 +2,7 @@
   <div style="max-width: 980px">
     <h1>Membership</h1>
     <p class="sub">Plan settings. A new price applies to new purchases and renewals; time already paid keeps its price.</p>
-    <nav class="mtabs"><NuxtLink to="/membership">Members</NuxtLink><NuxtLink to="/membership/settings" class="on" aria-current="page">Plan settings</NuxtLink></nav>
+    <nav class="mtabs"><NuxtLink to="/membership">Members</NuxtLink><NuxtLink to="/membership/settings" class="on" aria-current="page">Plan settings</NuxtLink><NuxtLink to="/membership/versions">Versions</NuxtLink></nav>
     <div v-if="err" class="err" style="margin-bottom: 12px">{{ err }}</div>
     <div v-if="loading" class="muted">Loading ...</div>
     <form v-else-if="form" class="mform" novalidate @submit.prevent="review">
@@ -39,7 +39,7 @@
             <label>Days<input v-model="form.settings.trial_days" inputmode="numeric" /></label>
             <label>Of the plan<select v-model="form.settings.trial_plan"><option v-for="p in form.plans.filter((x: any) => x.id !== 'free')" :key="p.id" :value="p.id">{{ p.name }}</option></select></label>
           </div>
-          <p class="muted small">Starts by itself at the dealer's <b>first sign-in after approval</b>. Once per dealer. No card. When it ends, the dealer moves to Free. No trial if staff already gave a plan.</p>
+          <p class="muted small">This trial is for AIM dealers; Partner has its own in the Versions tab. Starts by itself at the dealer's <b>first sign-in after approval</b>. Once per dealer. No card. When it ends, the dealer moves to Free. No trial if staff already gave a plan.</p>
         </fieldset>
         <fieldset :disabled="!isAdmin" class="card mform">
           <h2>Launch offer</h2>

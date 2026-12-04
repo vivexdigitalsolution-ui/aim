@@ -253,7 +253,7 @@ function openAdd() { nu.value = { email: '', role: 'ap_holder', company_name: ''
 async function addUser() {
   busy.value = true; nuErr.value = ''; nuOk.value = ''
   try {
-    const { data, error } = await db.functions.invoke('create-user', { body: { ...nu.value, redirect_to: location.origin + '/reset' } })
+    const { data, error } = await db.functions.invoke('create-user', { body: { ...nu.value, app_version: 'partner', redirect_to: location.origin + '/reset' } })
     if (error) { let m = error.message; try { const b = await (error as any).context?.json?.(); if (b?.error) m = b.error } catch { /* keep */ } throw new Error(m) }
     if (data?.error) throw new Error(data.error)
     nuOk.value = `Invitation sent to ${data.email}.`

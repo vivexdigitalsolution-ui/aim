@@ -2,7 +2,7 @@
   <div>
     <h1>Membership</h1>
     <p class="sub">Dealers from both apps. A plan ends on its end date.</p>
-    <nav class="mtabs"><NuxtLink to="/membership" class="on" aria-current="page">Members</NuxtLink><NuxtLink to="/membership/settings">Plan settings</NuxtLink></nav>
+    <nav class="mtabs"><NuxtLink to="/membership" class="on" aria-current="page">Members</NuxtLink><NuxtLink to="/membership/settings">Plan settings</NuxtLink><NuxtLink to="/membership/versions">Versions</NuxtLink></nav>
     <div v-if="err" class="err" style="margin-bottom: 12px">{{ err }}</div>
     <div v-if="loading" class="muted">Loading ...</div>
     <template v-else-if="!err">

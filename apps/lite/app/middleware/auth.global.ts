@@ -6,6 +6,8 @@ export default defineNuxtRouteMiddleware(async (to) => {
   if (to.path === '/about') return       // the PAW-J introduction: open to everyone, signed in or not
   if (!user.value) return to.path === '/login' ? undefined : navigateTo('/login')
   if (to.path === '/login') return navigateTo('/')
+  // a suspended Partner dealer still has their payments and invoices
+  if (heldDealer(profile.value) && to.path === '/payments') return
   // signed in, but waiting for approval or suspended
   if (!profile.value || profile.value.status !== 'active') return to.path === '/pending' ? undefined : navigateTo('/pending')
   // a dealer on a second device: nothing but the code page until it is confirmed (the database refuses the data anyway)

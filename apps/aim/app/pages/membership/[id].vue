@@ -20,6 +20,8 @@
         </div>
       </div>
 
+      <VersionCard :key="stamp" :ap-id="row.id" @changed="overridden" />
+
       <div class="card" style="margin-top: 14px">
         <h2 style="margin-bottom: 8px">Payments</h2>
         <div style="overflow-x: auto">
@@ -86,7 +88,7 @@ const { isAdmin, planLabel, plans, loadPlans } = useAuth()
 const id = route.params.id as string
 const loading = ref(true), busy = ref(false), err = ref(''), done = ref('')
 const row = ref<MemberRow | null>(null), payments = ref<any[]>([]), events = ref<any[]>([])
-const giving = ref(false), box = ref<any>(null)
+const giving = ref(false), box = ref<any>(null), stamp = ref(0)
 const recommended = computed(() => plans.value.find((p) => p.recommended)?.id || 'member')
 const nowText = computed(() => {
   const r = row.value
@@ -108,7 +110,8 @@ async function load() {
   payments.value = m.data || []; events.value = e.data || []
   row.value = memberRow(p.data, s.data, payments.value, planLabel, !!(set.data as any)?.trial_on)
 }
-async function saved() { giving.value = false; done.value = 'Saved.'; await load().catch((e) => { err.value = e.message }) }
+async function saved() { giving.value = false; done.value = 'Saved.'; await load().catch((e) => { err.value = e.message }); stamp.value++ }
+async function overridden(message: string) { done.value = message; await load().catch((e) => { err.value = e.message }) }
 function open(kind: 'end' | 'cancel', payment?: any) { done.value = ''; box.value = { kind, payment, reason: '', action: '', end: '', refund: '', fee: '', error: '' } }
 async function confirmBox() {
   const b = box.value
@@ -121,7 +124,7 @@ async function confirmBox() {
   busy.value = false
   if (error) { b.error = error.message; return }
   box.value = null; done.value = 'Saved.'
-  await load().catch((e) => { err.value = e.message })
+  await load().catch((e) => { err.value = e.message }); stamp.value++
 }
 onMounted(async () => {
   try {

@@ -154,7 +154,7 @@ async function createCheckout(o: { admin: Admin; fetchFn: Fetch; env: Env; userI
   try {
     bill = await billplzCreate(o.fetchFn, c, {
       name: q.name || 'Dealer', email: q.email, cents: Math.round(amount * 100), callback: o.callbackUrl, redirect: `${o.origin}/my-plan?pay=back`,
-      description: `${planName} membership, ${o.period === 'year' ? '1 year' : '1 month'}${q.offer ? ' (launch offer)' : ''}`, ref: o.userId.slice(0, 8),
+      description: `${planName} membership, ${o.period === 'year' ? '1 year' : Number(q.months) > 1 ? `${q.months} months` : '1 month'}${q.offer ? ' (launch offer)' : ''}`, ref: o.userId.slice(0, 8),
     })
   } catch (e) {
     return { ok: false, status: 502, error: (e as Error).message }

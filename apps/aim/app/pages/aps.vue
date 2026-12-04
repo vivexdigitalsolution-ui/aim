@@ -12,24 +12,29 @@
     <template v-if="tab === 'aps'">
       <div class="row wrap" style="gap: 8px; margin-bottom: 12px">
         <span v-for="s in statuses" :key="s.key" class="chip tag" :class="{ on: filter === s.key }" @click="filter = s.key">{{ s.label }} <small>{{ countOf(s.key) }}</small></span>
+        <template v-if="versioned">
+          <span class="vsep" />
+          <span v-for="v in versionTabs" :key="v.key" class="chip tag" :class="{ on: version === v.key }" @click="version = v.key">{{ v.label }} <small>{{ aps.filter(v.fits).length }}</small></span>
+        </template>
         <span class="grow" />
         <input v-model="search" placeholder="Search company, name, phone, email" style="width: 280px; max-width: 100%" />
         <button class="btn" @click="openAdd">+ Add user</button>
       </div>
       <div class="card" style="overflow-x: auto; padding: 4px 14px">
         <table class="t">
-          <thead><tr><th>Company</th><th>Contact</th><th>Status</th><th>Plan</th><th class="r">Bid limit</th><th class="r">Open orders</th><th>Won</th><th>Last order</th></tr></thead>
+          <thead><tr><th>Company</th><th>Contact</th><th>Status</th><th v-if="versioned">Version</th><th>Plan</th><th class="r">Bid limit</th><th class="r">Open orders</th><th>Won</th><th>Last order</th></tr></thead>
           <tr v-for="a in shown" :key="a.id" class="click" @click="select(a)">
             <td><b>{{ a.company_name || '—' }}</b></td>
             <td>{{ a.contact_name }}<div class="small muted">{{ a.phone || a.email }}</div></td>
             <td><span class="chip" :class="a.status === 'active' ? 'ok' : a.status === 'pending' ? 'warn' : 'bad'">{{ a.status === 'pending' ? 'waiting approval' : a.status }}</span></td>
+            <td v-if="versioned"><span class="chip" :class="a.app_version === 'partner' ? 'ac' : ''">{{ a.app_version === 'partner' ? 'Partner' : 'AIM' }}</span><div v-if="renewalNote(a)" class="small" :class="renewals[a.id]?.can_renew ? 'muted' : 'down'">{{ renewalNote(a) }}</div></td>
             <td><span class="chip" :class="planToday(a) === 'partner' ? 'ac' : planToday(a) === 'member' ? 'ok' : ''">{{ planLabel(planToday(a)) }}</span></td>
             <td class="r">{{ yen(a.bid_limit_jpy) }}</td>
             <td class="r">{{ stat(a).open ? stat(a).open + ' · ' + yen(stat(a).openJpy) : '—' }}</td>
             <td>{{ stat(a).won || '—' }}</td>
             <td class="small">{{ a.last_order_at ? fmtMytDateTime(a.last_order_at) : 'never' }}</td>
           </tr>
-          <tr v-if="!shown.length"><td colspan="8" class="muted" style="padding: 18px 4px">No one here.</td></tr>
+          <tr v-if="!shown.length"><td colspan="9" class="muted" style="padding: 18px 4px">No one here.</td></tr>
         </table>
       </div>
     </template>
@@ -132,6 +137,7 @@
           <label class="f">Phone<input v-model="nu.phone" /></label>
           <label class="f">WhatsApp<input v-model="nu.whatsapp" /></label>
           <template v-if="nu.role === 'ap_holder'">
+            <label v-if="versioned" class="f">Version<select v-model="nu.app_version"><option value="aim">AIM</option><option value="partner">Partner</option></select></label>
             <label class="f">Bid limit per car (¥, 0 = cannot bid yet)<NumInput v-model="nu.bid_limit_jpy" /></label>
             <label class="f" style="grid-column: 1 / -1">Agent fee rule<select v-model="nu.fee_rule_id"><option value="">None yet</option><option v-for="r in rules" :key="r.id" :value="r.id">{{ r.name }}</option></select></label>
           </template>
@@ -240,8 +246,17 @@ const tabs = [{ key: 'aps', label: 'AP holders' }, { key: 'fees', label: 'Agent 
 const levels = ref<any[]>([]), rebates = ref<any[]>([]), lvForm = ref<any>(null), lvErr = ref(''), rb = reactive({ min_units: null as number | null, rebate_pct: null as number | null })
 const aps = ref<any[]>([]), rules = ref<any[]>([]), bids = ref<any[]>([]), settings = ref<any>(null), hk = ref<any>(null)
 const filter = ref('all'), search = ref('')
+// AIM and Partner dealers (database update 88; before it the column and these chips stay away)
+const version = ref('all'), renewals = ref<Record<string, any>>({})
+const versioned = computed(() => aps.value.some((a) => a.app_version))
+const atRisk = (a: any) => { const r = renewals.value[a.id]; return !!r && r.needs_car && !r.can_renew }
+const versionTabs = [{ key: 'all', label: 'Both versions', fits: () => true }, { key: 'aim', label: 'AIM', fits: (a: any) => a.app_version === 'aim' }, { key: 'partner', label: 'Partner', fits: (a: any) => a.app_version === 'partner' }, { key: 'risk', label: 'Renewal at risk', fits: atRisk }]
+function renewalNote(a: any) {
+  const r = renewals.value[a.id]
+  return r && r.needs_car && !r.first ? `${r.cars} of ${r.cars_needed} car${r.cars_needed === 1 ? '' : 's'} · ${r.can_renew ? 'can renew' : 'cannot renew yet'}` : ''
+}
 const nu = ref<any>(null), nuErr = ref(''), nuOk = ref('')
-function openAdd() { nu.value = { email: '', role: 'ap_holder', company_name: '', contact_name: '', phone: '', whatsapp: '', bid_limit_jpy: 0, fee_rule_id: '' }; nuErr.value = ''; nuOk.value = '' }
+function openAdd() { nu.value = { email: '', role: 'ap_holder', company_name: '', contact_name: '', phone: '', whatsapp: '', bid_limit_jpy: 0, fee_rule_id: '', app_version: 'aim' }; nuErr.value = ''; nuOk.value = '' }
 async function addUser() {
   busy.value = true; nuErr.value = ''; nuOk.value = ''
   try {
@@ -260,7 +275,8 @@ const yen = (n: unknown) => (n == null || n === '' ? '—' : '¥' + Math.round(N
 const countOf = (k: string) => (k === 'all' ? aps.value.length : aps.value.filter((a) => a.status === k).length)
 const shown = computed(() => {
   const s = search.value.trim().toLowerCase()
-  return aps.value.filter((a) => (filter.value === 'all' || a.status === filter.value) && (!s || [a.company_name, a.contact_name, a.phone, a.email].some((v) => (v || '').toLowerCase().includes(s))))
+  const v = versionTabs.find((x) => x.key === version.value)!
+  return aps.value.filter((a) => v.fits(a) && (filter.value === 'all' || a.status === filter.value) && (!s || [a.company_name, a.contact_name, a.phone, a.email].some((v) => (v || '').toLowerCase().includes(s))))
 })
 const statMap = computed(() => {
   const m = new Map<string, { open: number; openJpy: number; won: number; total: number }>()
@@ -286,6 +302,8 @@ async function load() {
   ])
   const bad = [a, r, b, s, lv, rbt].find((x) => x.error)
   if (bad) { err.value = bad.error!.message; return }
+  const rn = await db.rpc('membership_renewals')
+  renewals.value = rn.error ? {} : (rn.data as any) || {}
   aps.value = a.data || []; rules.value = r.data || []; bids.value = b.data || []; settings.value = s.data; levels.value = lv.data || []; rebates.value = rbt.data || []
   if (sel.value) select(aps.value.find((x) => x.id === sel.value.id) || null)
 }
@@ -378,6 +396,7 @@ onMounted(load)
 </script>
 
 <style scoped>
+.vsep { width: 1px; align-self: stretch; background: var(--line); margin: 0 4px; }
 .t { width: 100%; border-collapse: collapse; } .t th { text-align: left; color: var(--mu); font-weight: 500; font-size: 12px; padding: 10px 6px; }
 .t td { padding: 10px 6px; border-top: 1px solid var(--line); vertical-align: top; } .r { text-align: right; } .nowrap { white-space: nowrap; }
 .t tr.click { cursor: pointer; } .t tr.click:hover td { background: var(--s2); }

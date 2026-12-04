@@ -4,7 +4,7 @@
       <div class="row" style="align-items: flex-start"><div><h2 style="font-size: 20px">Give or extend a plan</h2><div class="muted">{{ name }} · now: {{ now }}</div></div><button type="button" class="btn ghost sm" :disabled="busy" @click="emit('close')">Close</button></div>
       <div class="mtwo">
         <label>Plan<select v-model="f.plan"><option v-for="p in paidPlans" :key="p.id" :value="p.id">{{ p.name }}</option></select></label>
-        <label>How long<select v-model="f.period"><option value="month">1 month</option><option value="year">1 year</option><option value="date">Choose the end date</option></select></label>
+        <label>How long<select v-model="f.period"><option value="month">{{ Number(preview?.months) > 1 ? `First subscription (${preview.months} months)` : '1 month' }}</option><option v-if="!ver || ver.yearly_on" value="year">1 year</option><option value="date">Choose the end date</option></select></label>
       </div>
       <label v-if="f.period === 'date'">End date (the whole day)<input v-model="f.end" type="date" :min="todayMyt()" /></label>
       <div class="mseg" role="group" aria-label="Paid or free">
@@ -25,6 +25,7 @@
       <label v-else>Reason (needed)<input v-model="f.reason" placeholder="For example: tester account" maxlength="200" /></label>
       <label>Note (staff only)<textarea v-model="f.note" rows="2" maxlength="500" /></label>
 
+      <div v-if="f.kind === 'paid' && preview?.blocked" class="mwarn" role="alert">{{ preview.blocked }}. An admin can allow one renewal on the dealer's page.</div>
       <div v-if="previewError" class="err" role="alert">{{ previewError }}</div>
       <template v-else-if="preview">
         <div class="mhappens"><b>What happens when you save</b><br />{{ happens }}</div>
@@ -43,7 +44,9 @@ const props = defineProps<{ apId: string; name: string; now: string; startPlan: 
 const emit = defineEmits<{ close: []; saved: [] }>()
 const db = useDb()
 const { isAdmin, plans, planLabel } = useAuth()
-const paidPlans = computed(() => plans.value.filter((p) => p.id !== 'free'))
+// what the dealer's version sells (database update 88); free time may be any plan
+const ver = ref<any>(null)
+const paidPlans = computed(() => plans.value.filter((p) => p.id !== 'free' && (f.kind === 'free' || !ver.value || ver.value.plans_for_sale.includes(p.id))))
 const f = reactive({ plan: props.startPlan === 'partner' ? 'partner' : 'member', period: 'month', end: '', kind: 'paid', offer: false, amount: '', received_on: todayMyt(), method: 'bank', reference: '', reason: '', note: '' })
 const preview = ref<any>(null), previewError = ref(''), error = ref(''), busy = ref(false), typedAmount = ref(false)
 let asked = 0, offerChosen = false
@@ -65,6 +68,14 @@ async function look() {
   if (f.offer && !d.offer_ok) { f.offer = false; return }
   if (!typedAmount.value) f.amount = d.expected != null ? String(Number(d.expected).toFixed(2)) : ''
 }
+onMounted(async () => {
+  const p = await db.from('profiles').select('app_version').eq('id', props.apId).maybeSingle()
+  if (p.error) return
+  const v = await db.from('version_settings').select('*').eq('version', (p.data as any)?.app_version || 'aim').maybeSingle()
+  ver.value = v.data || null
+  if (ver.value && f.kind === 'paid' && !ver.value.plans_for_sale.includes(f.plan)) f.plan = ver.value.plans_for_sale[0]
+  if (ver.value && !ver.value.yearly_on && f.period === 'year') f.period = 'month'
+})
 watch(() => [f.plan, f.period, f.end, f.kind, f.offer], () => { typedAmount.value = false; look() })
 onMounted(look)
 
@@ -75,7 +86,7 @@ const happens = computed(() => {
   if (p.on_trial) return `The trial continues to ${dayOf(p.from)}. ${f.kind === 'paid' ? 'Paid' : 'Free'} ${name} then runs to ${dayOf(p.to)}, so no trial days are lost.`
   return `The new time is added after the current end: from ${dayOf(p.from)} to ${dayOf(p.to)}.`
 })
-const canSave = computed(() => !busy.value && !!preview.value && !previewError.value && !(preview.value.needs_admin && !isAdmin.value))
+const canSave = computed(() => !busy.value && !!preview.value && !previewError.value && !(preview.value.needs_admin && !isAdmin.value) && !(f.kind === 'paid' && preview.value.blocked))
 
 async function save() {
   if (!canSave.value) return

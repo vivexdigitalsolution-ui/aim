@@ -2,7 +2,10 @@ import type { Plan, Feature } from './useAuth'
 
 export interface MyPayment { plan: string; amount: number; received_on: string; method: string; period_from: string; period_to: string; receipt?: string | null; tax?: number | null; tax_name?: string | null }
 export interface Waiting { bill_id: string; plan: string; period: string; amount: number; status: string; at: string }
-export interface Quote { amount: number; offer: boolean; from: string; to: string; starts_now: boolean; on_trial: boolean; online: boolean; base?: number; tax?: number; tax_on?: boolean; tax_name?: string; tax_rate?: number; tax_mode?: 'add' | 'included'; upgrade?: boolean; now_plan?: string; gross?: number; credit?: number; credit_exceeds?: boolean }
+export interface Quote { amount: number; offer: boolean; from: string; to: string; starts_now: boolean; on_trial: boolean; online: boolean; base?: number; tax?: number; tax_on?: boolean; tax_name?: string; tax_rate?: number; tax_mode?: 'add' | 'included'; upgrade?: boolean; now_plan?: string; gross?: number; credit?: number; credit_exceeds?: boolean; months?: number; first?: boolean }
+/** The rules of the dealer's version, AIM or Partner (database update 88). */
+export interface VersionRules { version: 'aim' | 'partner'; trial_on: boolean; trial_days: number; trial_end: 'free' | 'suspend'; plans_for_sale: string[]; yearly_on: boolean; first_months: number; first_price: number | null; month_price: number | null; renewal_needs_car: boolean; cars_needed: number; no_car_action: 'suspend' | 'free' }
+export interface Renewal { first: boolean; needs_car: boolean; cars_needed: number; cars: number; period_from: string | null; period_to: string | null; allowed: boolean; can_renew: boolean; no_car_action: 'suspend' | 'free' }
 export interface TaxRule { name: string; rate: number; mode: 'add' | 'included' }
 
 /** The dealer's own membership: how the plan started (trial or paid), their payments, and the WhatsApp number staff set for upgrades. */
@@ -16,14 +19,17 @@ export function useMembership() {
   const waiting = useState<Waiting[]>('mship-waiting', () => [])
   const tax = useState<TaxRule | null>('mship-tax', () => null)
   const loaded = useState('mship-loaded', () => false)
+  const rules = useState<VersionRules | null>('mship-rules', () => null)
+  const renewal = useState<Renewal | null>('mship-renewal', () => null)
+  const owner = useState('mship-owner', () => '')
 
   /** Before updates 75 and 76 are run the calls fail: the screens then still work, without trial details and the button. */
   async function load(force = false) {
-    if (loaded.value && !force) return
+    if (loaded.value && !force && owner.value === (user.value?.id || '')) return
     const [m, w] = await Promise.all([db.rpc('my_membership'), db.rpc('plan_contact')])
-    if (!m.error && m.data) { source.value = (m.data as any).source ?? null; payments.value = (m.data as any).payments || []; online.value = !!(m.data as any).online; tax.value = (m.data as any).tax || null; waiting.value = (m.data as any).waiting || [] }
+    if (!m.error && m.data) { source.value = (m.data as any).source ?? null; payments.value = (m.data as any).payments || []; online.value = !!(m.data as any).online; tax.value = (m.data as any).tax || null; waiting.value = (m.data as any).waiting || []; rules.value = (m.data as any).rules || null; renewal.value = (m.data as any).renewal || null }
     if (!w.error) whatsapp.value = (w.data as string | null) || null
-    loaded.value = true
+    loaded.value = true; owner.value = user.value?.id || ''
   }
 
   const endsAt = computed(() => (planNow.value !== 'free' && profile.value?.expires_at ? new Date(profile.value.expires_at) : null))
@@ -37,10 +43,26 @@ export function useMembership() {
   /** The lowest plan that has the feature, to say which plan opens it. */
   const planWith = (f: Feature): Plan | undefined => [...plans.value].sort((a, b) => a.sort - b.sort).find((p) => p.id !== 'free' && p.features.includes(f))
 
+  // what this dealer's version sells, and for how much. Before database update 88 there are no rules: everything as listed.
+  const sold = (id: string) => id === 'free' || !rules.value || rules.value.plans_for_sale.includes(id)
+  const yearly = computed(() => rules.value?.yearly_on !== false)
+  const monthPrice = (p: Plan) => Number(rules.value?.month_price ?? p.price_month)
+  /** The first subscription when it differs from a normal month (Partner: 2 months at once). */
+  function firstPeriod(p: Plan): { months: number; price: number } | null {
+    const r = rules.value
+    if (!r || !renewal.value?.first || p.id === 'free' || !sold(p.id)) return null
+    const price = Number(r.first_price ?? monthPrice(p) * r.first_months)
+    return r.first_months > 1 || price !== monthPrice(p) ? { months: r.first_months, price } : null
+  }
+  /** Renewal is shut until a car is bought in the period. */
+  const renewBlocked = computed(() => !!renewal.value && !renewal.value.can_renew)
+  const carWords = (n: number) => `${n} car${n === 1 ? '' : 's'}`
+
   /** The WhatsApp link with the message already written. Null when staff have not set a number. */
   function whatsappLink(plan: Plan, keep = false, period: 'month' | 'year' = 'month') {
     if (!whatsapp.value) return null
-    const price = plan.price_month > 0 ? (period === 'year' ? ` (RM${money(plan.price_year)} a year)` : ` (RM${money(plan.price_month)} a month)`) : ''
+    const first = firstPeriod(plan)
+    const price = plan.price_month > 0 ? (period === 'year' && yearly.value ? ` (RM${money(plan.price_year)} a year)` : first ? ` (RM${money(first.price)} for the first ${first.months} months)` : ` (RM${money(monthPrice(plan))} a month)`) : ''
     const lines = [`Hi, I would like to ${keep ? 'keep' : 'upgrade to'} ${plan.name}${price}.`, profile.value?.company_name ? `Company: ${profile.value.company_name}.` : '', user.value?.email ? `Email: ${user.value.email}` : '']
     return `https://wa.me/${whatsapp.value}?text=${encodeURIComponent(lines.filter(Boolean).join(' '))}`
   }
@@ -73,5 +95,5 @@ export function useMembership() {
   /** The plan ends within a week and is paid (not a trial): time to renew. */
   const renewSoon = computed(() => !!endsAt.value && !onTrial.value && planNow.value !== 'free' && endsAt.value.getTime() - Date.now() < 7 * 86400000)
 
-  return { taxNote, tax, online, waiting, quote, startPayment, checkPayment, refresh, renewSoon, source, payments, whatsapp, loaded, load, endsAt, onTrial, daysLeft, day, money, planWith, whatsappLink, planNow, planLabel, planOf, plans, profile }
+  return { rules, renewal, sold, yearly, monthPrice, firstPeriod, renewBlocked, carWords, taxNote, tax, online, waiting, quote, startPayment, checkPayment, refresh, renewSoon, source, payments, whatsapp, loaded, load, endsAt, onTrial, daysLeft, day, money, planWith, whatsappLink, planNow, planLabel, planOf, plans, profile }
 }

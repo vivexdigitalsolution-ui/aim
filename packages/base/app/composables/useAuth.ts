@@ -4,7 +4,7 @@ export interface Profile {
   company_name: string | null; contact_name: string | null; phone: string | null; whatsapp: string | null
   email: string | null; address: string | null
   bid_limit_jpy: number; open_limit_jpy: number | null; fee_rule_id: string | null; history_until: string | null
-  suspended_reason: string | null; last_order_at: string | null; tier?: 'free' | 'member' | 'partner'
+  suspended_reason: string | null; last_order_at: string | null; app_version?: 'aim' | 'partner'; tier?: 'free' | 'member' | 'partner'
 }
 
 /** What a plan can open. The ticks are data an admin sets (AIM > Membership > Plan settings); the database enforces them. */
@@ -69,7 +69,7 @@ export function useAuth() {
     if (p.status !== 'active' && !forDevices) { device.reset(); return }
     const first = !device.checkedAt.value
     const result = await device.check()
-    if (result === 'suspended' && p.status === 'active') await loadProfile()
+    if ((result === 'suspended' || result === 'held') && p.status === 'active') await loadProfile()
     // registering the first time can start the free trial (database update 74): read the plan again
     else if (result === 'ok' && first && p.tier === 'free') await loadProfile()
   }

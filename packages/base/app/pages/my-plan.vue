@@ -9,6 +9,21 @@
       <div v-for="w in waiting" :key="w.bill_id" class="line"><span>{{ planLabel(w.plan) }} · RM{{ money(w.amount) }}<template v-if="w.status === 'review'"> · we have it and are finishing it</template></span>
         <button v-if="w.status === 'pending'" type="button" class="btn ghost sm" :disabled="checking" @click="check(w.bill_id)">Check my payment</button></div>
     </div>
+    <div v-if="carRule" class="card rule" :class="{ open: renewal!.can_renew }" aria-label="Renewal">
+      <h2>{{ renewal!.can_renew ? 'Renewal is open' : `To renew: buy ${carWords(renewal!.cars_needed - renewal!.cars)} before ${day(renewal!.period_to)}` }}</h2>
+      <div><b>{{ renewal!.cars }} of {{ renewal!.cars_needed }}</b> car{{ renewal!.cars_needed === 1 ? '' : 's' }} bought in this period, {{ day(renewal!.period_from) }} to {{ day(renewal!.period_to) }}.<span class="muted"> A won bid counts. A bid that is only placed does not.</span></div>
+      <template v-if="renewal!.can_renew">
+        <div>Next month: RM{{ money(monthPrice(current)) }}. To renew again after that, buy at least {{ carWords(renewal!.cars_needed) }} during that month.<template v-if="running"> If you do not pay by {{ day(renewal!.period_to) }}, you move to Free.</template></div>
+        <PayOnline :plan="payPlan" period="month" label="Renew 1 month" />
+        <AskUs :plan="payPlan" period="month" keep :ghost="online" label="Renew — ask us on WhatsApp" />
+      </template>
+      <template v-else>
+        <div v-if="running && renewal!.no_car_action === 'suspend'">If no car is bought by {{ day(renewal!.period_to) }}, your account is suspended and you cannot sign in to the cars.</div>
+        <NuxtLink to="/cars" class="btn seeall">Browse cars</NuxtLink>
+        <button type="button" class="btn ghost" disabled>Renew · opens after {{ carWords(renewal!.cars_needed - renewal!.cars) }}</button>
+        <AskUs :plan="payPlan" ghost label="Ask us on WhatsApp" />
+      </template>
+    </div>
     <div class="grid two">
       <div class="card">
         <div class="head"><h2>{{ planLabel(planNow) }}</h2>
@@ -17,12 +32,13 @@
           <span v-else-if="planNow !== 'free'" class="chip ac">Active</span>
           <span v-else class="chip">Free</span></div>
         <div v-if="planNow !== 'free'" class="line"><span>{{ endsAt ? 'Ends' : 'Runs' }}</span><span>{{ endsAt ? day(endsAt) : 'with no end date' }}</span></div>
-        <div v-if="onTrial" class="line"><span>Then</span><span>Free</span></div>
+        <div v-if="onTrial" class="line"><span>Then</span><span>{{ rules?.trial_end === 'suspend' ? 'Account suspended, unless you subscribe' : 'Free' }}</span></div>
         <div class="line"><span>Calculations</span><span>{{ calcText }}</span></div>
         <div class="line"><span>Sourcing requests</span><span>{{ current.sourcing_limit == null ? 'no limit' : current.sourcing_limit + ' open at a time' }}</span></div>
         <div class="line"><span>Your plan includes</span><span class="inc">{{ included }}</span></div>
-        <template v-if="onTrial || renewSoon">
-          <PayOnline :plan="current" :label="onTrial ? `Keep ${current.name}` : `Renew ${current.name}`" />
+        <template v-if="carRule" />
+        <template v-else-if="onTrial || renewSoon">
+          <PayOnline :plan="current" :label="firstPeriod(current) ? `Subscribe · RM${money(firstPeriod(current)!.price)} for ${firstPeriod(current)!.months} months` : onTrial ? `Keep ${current.name}` : `Renew ${current.name}`" />
           <AskUs :plan="current" keep :ghost="online" :label="`Keep ${current.name} — ask us on WhatsApp`" />
         </template>
         <template v-else-if="next">
@@ -50,7 +66,7 @@
 import type { Feature, Plan } from '../composables/useAuth'
 const db = useDb()
 const route = useRoute()
-const { load, source, payments, waiting, online, renewSoon, checkPayment, refresh, onTrial, daysLeft, endsAt, day, money, planNow, planLabel, planOf, plans, profile } = useMembership()
+const { rules, renewal, monthPrice, firstPeriod, carWords, sold, load, source, payments, waiting, online, renewSoon, checkPayment, refresh, onTrial, daysLeft, endsAt, day, money, planNow, planLabel, planOf, plans, profile } = useMembership()
 const result = ref<{ kind: string; text: string } | null>(null), checking = ref(false)
 
 /** Back from Billplz, or "Check my payment": the server asks Billplz, and the plan is refreshed. */
@@ -73,7 +89,11 @@ onMounted(async () => {
 })
 const METHODS: Record<string, string> = { bank: 'bank transfer', cash: 'cash', cheque: 'cheque', other: 'other', online: 'paid online (Billplz)' }
 const current = computed<Plan>(() => planOf(planNow.value))
-const next = computed(() => [...plans.value].sort((a, b) => a.sort - b.sort).find((p) => p.sort > current.value.sort && p.id !== 'free'))
+const next = computed(() => [...plans.value].sort((a, b) => a.sort - b.sort).find((p) => p.sort > current.value.sort && p.id !== 'free' && sold(p.id)))
+// the car condition applies once a period has been paid
+const carRule = computed(() => !!renewal.value?.needs_car && !renewal.value.first)
+const payPlan = computed<Plan>(() => (planNow.value !== 'free' ? current.value : planOf(rules.value?.plans_for_sale[0] || 'member')))
+const running = computed(() => planNow.value !== 'free')
 const NAMES: Record<Feature, string> = { feature_search: 'feature tags and seat colour', price_history: 'price history', margin_tools: 'margin tools', buy_list: 'buy list and alerts', priority_requests: 'priority requests' }
 const included = computed(() => (current.value.features as Feature[]).map((f) => NAMES[f]).filter(Boolean).join(', ') || 'listings and bidding')
 const limit = ref<{ period: string; uses: number } | null>(null)
@@ -90,6 +110,8 @@ function months(p: { period_from: string; period_to: string }) {
 .note.ok { background: var(--okbg); border-color: var(--ok); }
 .note.warn { background: var(--acbg); border-color: var(--ac); }
 .wait { display: grid; gap: 8px; margin-bottom: 12px; }
+.rule { margin-bottom: 12px; max-width: 640px; border-color: var(--ac); font-size: 14px; }
+.rule.open { border-color: var(--ok); }
 .two { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); align-items: start; }
 .card { display: grid; gap: 10px; min-width: 0; }
 .card h2 { margin: 0; }

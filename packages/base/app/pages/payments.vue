@@ -1,5 +1,6 @@
 <template>
-  <div class="om">
+  <div class="om" :class="{ heldpage: held }">
+    <NuxtLink v-if="held" to="/pending" class="ac">‹ Back</NuxtLink>
     <h1>My payments</h1>
     <p class="sub">What you owe, what you have paid, and where each car is.</p>
     <div v-if="err" class="err" style="margin-bottom: 12px">{{ err }}</div>
@@ -7,6 +8,10 @@
     <div v-if="loading" class="muted">Loading ...</div>
     <template v-else-if="d">
       <MoneyWarning />
+      <div v-if="held && memberPays.length" class="card" aria-label="Membership payments">
+        <h2 style="margin: 0 0 4px">Membership payments</h2>
+        <div v-for="(p, i) in memberPays" :key="'m' + i" class="omline"><span>{{ planLabel(p.plan) }} · {{ mday(p.period_from) }} to {{ mday(p.period_to) }}</span><b>RM{{ mmoney(p.amount) }}</b></div>
+      </div>
       <div class="card omkv total"><span>Outstanding</span><b>{{ omFmt('JPY', outstanding) }}</b></div>
       <p v-if="!d.orders.length" class="card muted">No invoice yet. When we buy a car for you, the invoice and what to pay show here.</p>
       <div v-for="o in d.orders" :key="o.id" class="card" :aria-label="'Order ' + o.no">
@@ -53,7 +58,10 @@
 
 <script setup lang="ts">
 const db = useDb()
-const { profile } = useAuth()
+const { profile, planLabel } = useAuth()
+const { load: loadMember, payments: memberPays, day: mday, money: mmoney } = useMembership()
+const held = computed(() => heldDealer(profile.value))
+onMounted(() => { if (held.value) loadMember(true) })
 const d = ref<any>(null), loading = ref(true), err = ref(''), msg = ref(''), busy = ref(false)
 const slip = ref<any>(null), slipErr = ref(''), receipt = ref<any>(null), invoice = ref<any>(null)
 const outstanding = computed(() => (d.value?.orders || []).reduce((t: number, o: any) => t + Number(o.calc.outstanding), 0))
@@ -84,3 +92,7 @@ function statement() {
 async function load() { const { data, error } = await db.rpc('my_money'); if (error) throw error; d.value = data }
 onMounted(async () => { try { await load() } catch (e: any) { err.value = omMissing(e) ? 'Payments are not switched on yet.' : e.message } finally { loading.value = false } })
 </script>
+
+<style scoped>
+.heldpage { width: 100%; max-width: 760px; margin: 0 auto; padding: 16px; align-self: start; }
+</style>

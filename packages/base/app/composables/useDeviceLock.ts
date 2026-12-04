@@ -1,6 +1,6 @@
 // One dealer account, one device at a time (database update 72). The database is the real lock: this only registers the
 // device and shows the right page. Staff and walk-in customers are always 'ok'.
-export type DeviceState = 'ok' | 'verify' | 'suspended'
+export type DeviceState = 'ok' | 'verify' | 'suspended' | 'held'      // held: a trial or period just ended and the account is suspended
 
 const KEY = 'aim-device-id'
 let memoryId = ''      // a browser that blocks storage: a new device on every visit

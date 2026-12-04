@@ -18,6 +18,8 @@ export default defineNuxtRouteMiddleware(async (to) => {
   }
   if (to.path === '/login' || to.path === '/register') return navigateTo('/')
 
+  // a suspended Partner dealer still has their payments and invoices
+  if (heldDealer(profile.value) && to.path === '/payments') return
   // signed in, but waiting for approval or suspended
   if (!profile.value || profile.value.status !== 'active') return to.path === '/pending' ? undefined : navigateTo('/pending')
   // a dealer on a second device: nothing but the code page until it is confirmed (the database refuses the data anyway)

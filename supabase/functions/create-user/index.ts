@@ -43,6 +43,7 @@ Deno.serve(async (req) => {
     if (role === 'ap_holder') {
       if (Number(b.bid_limit_jpy) > 0) patch.bid_limit_jpy = Number(b.bid_limit_jpy)
       if (b.fee_rule_id) patch.fee_rule_id = b.fee_rule_id
+      if (b.app_version === 'aim' || b.app_version === 'partner') patch.app_version = b.app_version
     }
     const up = await admin.from('profiles').update(patch).eq('id', inv.data.user.id)
     if (up.error) return reply(400, { error: 'The invitation was sent but the account could not be set up: ' + up.error.message })

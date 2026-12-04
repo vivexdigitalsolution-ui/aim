@@ -11,7 +11,8 @@
     </div>
     <div v-else-if="plan && q" class="card box">
       <div class="head"><h2>{{ plan.name }}</h2><span v-if="q.offer" class="chip ok">Launch offer</span></div>
-      <div v-if="!picked" class="seg" role="group" aria-label="How long">
+      <div v-if="!yearly" class="switch">Paying {{ (q.months || 1) > 1 ? `the first ${q.months} months` : '1 month' }}.</div>
+      <div v-else-if="!picked" class="seg" role="group" aria-label="How long">
         <button type="button" :class="{ on: period === 'month' }" :aria-pressed="period === 'month'" @click="pick('month')">Monthly<small>RM{{ money(plan.price_month) }}<template v-if="tax">&nbsp;{{ taxNote }}</template></small></button>
         <button type="button" :class="{ on: period === 'year' }" :aria-pressed="period === 'year'" @click="pick('year')">Yearly<small>RM{{ money(plan.price_year) }}<template v-if="tax">&nbsp;{{ taxNote }}</template></small><small v-if="saving > 0" class="sv">Save RM{{ money(saving) }}</small></button>
       </div>
@@ -30,7 +31,7 @@
       </template>
       <div class="line"><span>You pay</span><b class="big">RM{{ money(q.amount) }}</b></div>
       <div v-if="q.upgrade" class="upnote">Your {{ planLabel(q.now_plan || '') }} plan ends today and {{ plan.name }} starts today. The time you already paid for but have not used is taken off the price.</div>
-      <div v-if="q.credit_exceeds" class="err" role="alert">The unused {{ planLabel(q.now_plan || '') }} time you paid for (RM{{ money(q.credit ?? 0) }}) is worth more than {{ period === 'year' ? 'a year' : 'a month' }} of {{ plan.name }}. Choose a longer period, or ask us on WhatsApp.</div>
+      <div v-if="q.credit_exceeds" class="err" role="alert">The unused {{ planLabel(q.now_plan || '') }} time you paid for (RM{{ money(q.credit ?? 0) }}) is worth more than {{ period === 'year' ? 'a year' : (q.months || 1) > 1 ? `${q.months} months` : 'a month' }} of {{ plan.name }}. Choose a longer period, or ask us on WhatsApp.</div>
       <div v-if="q.tax_on && q.tax_mode === 'included'" class="line"><span>Includes {{ q.tax_name }} {{ Number(q.tax_rate) }}%</span><span>RM{{ money(q.tax ?? 0) }}</span></div>
       <div class="line"><span>{{ q.starts_now ? 'Starts' : 'Starts after your current time' }}</span><span>{{ q.starts_now ? 'today' : day(q.from) }}</span></div>
       <div class="line"><span>Runs to</span><span>{{ day(q.to) }}</span></div>
@@ -48,7 +49,7 @@
 import type { Quote } from '../composables/useMembership'
 
 const route = useRoute()
-const { quote, startPayment, load, plans, day, money, tax, taxNote, planLabel } = useMembership()
+const { yearly, quote, startPayment, load, plans, day, money, tax, taxNote, planLabel } = useMembership()
 const plan = computed(() => plans.value.find((p) => p.id === route.query.plan && p.id !== 'free'))
 const picked = ref(route.query.period === 'month' || route.query.period === 'year')     // the Plans page already asked: show a small switch instead of two big boxes
 const period = ref<'month' | 'year'>(route.query.period === 'month' ? 'month' : 'year')
@@ -68,6 +69,7 @@ async function pay() {
 onMounted(async () => {
   await load()
   if (!plan.value) { await navigateTo('/upgrade'); return }
+  if (!yearly.value) period.value = 'month'
   await pick(period.value)
   loading.value = false
 })

@@ -6,7 +6,7 @@
     <LockedCard v-if="need" :feature="need" style="margin-bottom: 14px" />
 
     <div v-if="onTrial" class="trial">
-      <b>Your {{ planLabel(planNow) }} trial: {{ daysLeft }} {{ daysLeft === 1 ? 'day' : 'days' }} left.</b> It ends on {{ day(ends) }}, then you move to Free. Nothing is charged.
+      <b>Your {{ planLabel(planNow) }} trial: {{ daysLeft }} {{ daysLeft === 1 ? 'day' : 'days' }} left.</b> It ends on {{ day(ends) }}<template v-if="rules?.trial_end === 'suspend'">. Subscribe before it ends, or your account is suspended.</template><template v-else>, then you move to Free.</template> Nothing is charged.
     </div>
 
     <div v-if="renewSoon" class="trial">Your {{ planLabel(planNow) }} plan ends on {{ day(ends) }}. Renew now and the new time is added after it, so nothing is lost.</div>
@@ -17,23 +17,29 @@
     </div>
 
     <div class="grid plans">
-      <div v-for="t in plans" :key="t.id" class="card plan" :class="{ cur: planNow === t.id, hot: t.recommended }">
+      <div v-for="t in shownPlans" :key="t.id" class="card plan" :class="{ cur: planNow === t.id, hot: t.recommended }">
         <div v-if="t.recommended" class="ribbon">Recommended</div>
         <div class="row"><h2>{{ t.name }}</h2>
           <span v-if="planNow === t.id" class="chip ac">{{ onTrial ? 'your trial' : 'your plan' }}</span></div>
         <template v-if="t.price_month > 0">
           <div v-if="period === 'year'" class="price">RM{{ money(t.price_year) }} <small class="muted">a year<template v-if="taxNote"> · {{ taxNote }}</template></small></div>
-          <div v-else class="price">RM{{ money(t.price_month) }} <small class="muted">a month<template v-if="taxNote"> · {{ taxNote }}</template></small></div>
+          <template v-else-if="firstPeriod(t)">
+            <div class="price">RM{{ money(firstPeriod(t)!.price) }} <small class="muted">for your first {{ firstPeriod(t)!.months }} months<template v-if="taxNote"> · {{ taxNote }}</template></small></div>
+            <div class="muted small">Then RM{{ money(monthPrice(t)) }} a month</div>
+          </template>
+          <div v-else class="price">RM{{ money(monthPrice(t)) }} <small class="muted">a month<template v-if="taxNote"> · {{ taxNote }}</template></small></div>
           <div v-if="period === 'year' && saving(t) > 0" class="savebox"><b>Save RM{{ money(saving(t)) }}</b> a year<span class="muted"> · RM{{ twoDec(t.price_year / 12) }} a month<template v-if="freeMonths(t) >= 1"> · {{ freeMonths(t) }} months free</template></span></div>
-          <div v-else-if="saving(t) > 0" class="muted small">or RM{{ money(t.price_year) }} a year: save RM{{ money(saving(t)) }}</div>
+          <div v-else-if="yearly && saving(t) > 0" class="muted small">or RM{{ money(t.price_year) }} a year: save RM{{ money(saving(t)) }}</div>
         </template>
         <div v-else class="price">RM0</div>
         <ul>
           <li v-for="f in lines(t)" :key="f.text" :class="{ off: !f.on }">{{ f.text }}</li>
         </ul>
+        <div v-if="t.id !== 'free' && rules?.renewal_needs_car" class="need">To renew: buy at least {{ carWords(rules.cars_needed) }} with us in each period. <template v-if="rules.no_car_action === 'suspend'">If you do not, the account is suspended when the period ends.</template> You are never stopped inside a period you paid for.</div>
         <div class="grow" />
-        <template v-if="t.id !== 'free' && (rank(t.id) > rank(planNow) || (planNow === t.id && (onTrial || renewSoon)))">
-          <PayOnline :plan="t" :period="period" :ghost="!t.recommended" :label="planNow === t.id ? `Renew ${t.name}` : undefined" />
+        <button v-if="renewBlocked && t.id !== 'free' && sold(t.id)" type="button" class="btn" disabled>Renew · opens after {{ carWords(renewal!.cars_needed - renewal!.cars) }}</button>
+        <template v-else-if="t.id !== 'free' && sold(t.id) && (rank(t.id) > rank(planNow) || (planNow === t.id && (onTrial || renewSoon || rules?.renewal_needs_car)))">
+          <PayOnline :plan="t" :period="period" :ghost="!t.recommended" :label="firstPeriod(t) ? `Subscribe · RM${money(firstPeriod(t)!.price)} for ${firstPeriod(t)!.months} months` : planNow === t.id ? `Renew ${t.name}` : undefined" />
           <div v-if="planNow !== 'free' && !onTrial && rank(t.id) > rank(planNow)" class="muted small">We take your unused {{ planLabel(planNow) }} time off the price.</div>
           <AskUs :plan="t" :period="period" :keep="planNow === t.id" :ghost="online || !t.recommended" :label="planNow === t.id ? `Keep ${t.name} — ask us on WhatsApp` : undefined" />
         </template>
@@ -54,8 +60,10 @@ import type { Plan, Feature } from '../composables/useAuth'
 const route = useRoute()
 const period = ref<'month' | 'year'>('year')
 const db = useDb()
-const { taxNote, load, onTrial, daysLeft, endsAt: ends, day, money, whatsapp, online, renewSoon, planNow, planLabel, plans } = useMembership()
+const { rules, renewal, sold, yearly, monthPrice, firstPeriod, renewBlocked, carWords, taxNote, load, onTrial, daysLeft, endsAt: ends, day, money, whatsapp, online, renewSoon, planNow, planLabel, plans } = useMembership()
 onMounted(load)
+watchEffect(() => { if (!yearly.value) period.value = 'month' })
+const shownPlans = computed(() => plans.value.filter((t) => sold(t.id) || planNow.value === t.id))
 
 const FEATURES: Feature[] = ['feature_search', 'price_history', 'margin_tools', 'buy_list', 'priority_requests']
 const need = computed(() => (FEATURES.includes(route.query.need as Feature) ? (route.query.need as Feature) : null))
@@ -63,7 +71,7 @@ const twoDec = (n: number) => Number(n).toLocaleString('en-US', { minimumFractio
 /** What paying for the year saves against paying every month. */
 const saving = (t: Plan) => Math.max(0, Math.round((t.price_month * 12 - t.price_year) * 100) / 100)
 const freeMonths = (t: Plan) => (t.price_month > 0 ? Math.floor((saving(t) / t.price_month) * 10) / 10 : 0)
-const bestPct = computed(() => Math.max(0, ...plans.value.filter((t) => t.price_month > 0).map((t) => Math.round((saving(t) / (t.price_month * 12)) * 100))))
+const bestPct = computed(() => !yearly.value ? 0 : Math.max(0, ...shownPlans.value.filter((t) => t.price_month > 0).map((t) => Math.round((saving(t) / (t.price_month * 12)) * 100))))
 const rank = (id: string) => plans.value.find((p) => p.id === id)?.sort ?? 0
 
 const limits = ref<Record<string, { period: string; uses: number }>>({})
@@ -104,6 +112,7 @@ function lines(t: Plan) {
 .savebox b { color: var(--ok); }
 .price { font-size: 22px; font-weight: 600; }
 .price small { font-size: 12px; font-weight: 400; }
+.need { font-size: 13px; background: var(--acbg); border-radius: 10px; padding: 8px 12px; }
 ul { margin: 4px 0 6px; padding: 0; list-style: none; display: grid; gap: 6px; font-size: 14px; }
 li::before { content: '✓ '; color: var(--ac); font-weight: 700; }
 li.off { color: var(--mu); }
