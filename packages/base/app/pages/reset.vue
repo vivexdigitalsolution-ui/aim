@@ -30,6 +30,8 @@ onMounted(async () => {
   try {
     const hash = new URLSearchParams(location.hash.replace(/^#/, ''))
     const code = typeof route.query.code === 'string' ? route.query.code : null
+    // a used or expired link: say so. Never fall back to whoever is already signed in on this browser.
+    if (hash.get('error') || hash.get('error_code')) throw new Error('link refused')
     if (hash.get('access_token') && hash.get('refresh_token')) {
       const { error } = await db.auth.setSession({ access_token: hash.get('access_token')!, refresh_token: hash.get('refresh_token')! })
       if (error) throw error
