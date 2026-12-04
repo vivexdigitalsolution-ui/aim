@@ -76,7 +76,7 @@ import { calcDuty, offerPricing, docketPool, docketBrand, docketLine, type Docke
 
 // The import price of one car: pick the customs docket, the duty is worked out in the browser. Used for One price cars and for cars with no docket yet.
 const emit = defineEmits<{ (e: 'result', v: { importMyr: number | null; rate: number }): void }>()      // the page shows the estimate and the rate used up by the price
-const props = defineProps<{ car: any; priceJpy: number; priceNote?: string; docketId?: string | null; lockPrice?: boolean }>()
+const props = defineProps<{ car: any; priceJpy: number; priceNote?: string; docketId?: string | null; lockPrice?: boolean; onePrice?: boolean }>()
 const db = useDb()
 const { isStaff } = useAuth()
 const ref_ = ref<{ dockets: Docket[]; rates: DutyRate[]; currencies: any[] } | null>(null)
@@ -130,7 +130,7 @@ const duty = computed(() => {
   const standardFare = r.currencies.find((c: any) => c.code === (d.currency_code || 'JPY'))?.standard_fare_myr ?? undefined
   return calcDuty({ docket: d, mfgYear: regYear.value, mfgMonth: regMonth.value, rate: rateUsed.value, rates: r.rates, standardFare, vehicleType: vtype.value, cc: d.cc ? undefined : props.car?.engine_cc || undefined })
 })
-const pricing = computed(() => offerPricing({ historyJpy: price.value || null, rate: rateUsed.value, dutyMyr: duty.value?.dutyMyr ?? null, portMyr: Number(port.value || 0), inlandMyr: Number(inland.value || 0), apFeeMyr: Number(apFee.value || 0) }))
+const pricing = computed(() => offerPricing({ historyJpy: price.value || null, rate: rateUsed.value, dutyMyr: duty.value?.dutyMyr ?? null, portMyr: Number(port.value || 0), inlandMyr: Number(inland.value || 0), apFeeMyr: Number(apFee.value || 0), onePrice: props.onePrice }))
 
 watch([() => pricing.value.importMyr, rateUsed], ([m, r]) => emit('result', { importMyr: m as number | null, rate: r as number }), { immediate: true })
 onMounted(async () => {

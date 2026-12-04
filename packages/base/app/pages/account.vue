@@ -47,7 +47,7 @@
 
     <div v-if="profile?.role === 'ap_holder'" class="card" style="margin-bottom: 16px">
       <h2>My {{ L.agent }}</h2>
-      <p class="muted small">The calculator adds the {{ L.agent }} (in yen) to the car price. By default it uses our standard table. If your own supplier charges differently, enter your rates here and the calculator uses them instead. Each row: cars priced below the yen amount pay that fee; the last row (empty amount) is for every car above.</p>
+      <p class="muted small">The calculator adds the {{ L.agent }} (in yen) to the car price. By default your price estimates use our standard table. If your own supplier charges differently, enter your rates here and your estimates use them instead. Our invoices still use our rates. Each row: cars priced below the yen amount pay that fee; the last row (empty amount) is for every car above.</p>
       <div v-if="!tiers.length" style="margin: 10px 0"><div class="muted small" style="margin-bottom: 8px">Now using: our standard table.</div><button class="btn" @click="startTiers">Set my own {{ L.agent }}</button></div>
       <div v-else>
         <div v-for="(t, i) in tiers" :key="i" class="trow">
@@ -90,6 +90,7 @@
 <script setup lang="ts">
 const db = useDb()
 const { profile, isStaff, loadProfile, checkDevice, planNow, planLabel } = useAuth()
+const useFeeTableState = useFeeTable()
 const push = useFcm()
 const pushBusy = ref(false), pushErr = ref('')
 const pushText = computed(() => ({ on: 'On for this device.', off: 'Off for this device.', blocked: 'Blocked. Allow notifications for this site in your browser or phone settings, then come back.', needs_install: 'On an iPhone, add this app to the Home Screen first, then turn notifications on.', not_configured: 'Not set up yet. The team still has to add the Google Firebase settings.', unsupported: 'This browser cannot receive notifications.' } as Record<string, string>)[push.state.value])
@@ -160,6 +161,7 @@ async function saveCif() {
     const fresh = rows.filter((x) => !x.id).map((r) => ({ from_jpy: r.from_jpy, to_jpy: r.to_jpy, value: r.value, mode: r.mode, active: r.active }))
     if (fresh.length) { const { error } = await db.from('cif_rates').insert(fresh); if (error) throw error }
     await loadCif()
+    await useFeeTableState.load().catch(() => {})
     okC.value = true; msgC.value = 'Saved. The calculator and the CIF rates page now use this table.'
   } catch (e: any) { okC.value = false; msgC.value = e.message } finally { busyC.value = false }
 }
@@ -192,12 +194,13 @@ async function saveTiers() {
     if (ups.some((u, i) => i > 0 && u <= ups[i - 1]!)) throw new Error('The yen amounts must go up from one row to the next.')
     const { error } = await db.rpc('save_my_agent_tiers', { p_tiers: rows })
     if (error) throw error
-    okT.value = true; msgT.value = 'Saved. The calculator now uses your own ' + L.agent + ' table.'
+    await useFeeTableState.load().catch(() => {})
+    okT.value = true; msgT.value = 'Saved. Your price estimates now use your own ' + L.agent + ' table.'
   } catch (e: any) { okT.value = false; msgT.value = e.message } finally { busyT.value = false }
 }
 async function useAimTable() {
   busyT.value = true; msgT.value = ''
-  try { const { error } = await db.rpc('save_my_agent_tiers', { p_tiers: null }); if (error) throw error; tiers.value = []; okT.value = true; msgT.value = 'Back to the standard table.' } catch (e: any) { okT.value = false; msgT.value = e.message } finally { busyT.value = false }
+  try { const { error } = await db.rpc('save_my_agent_tiers', { p_tiers: null }); if (error) throw error; await useFeeTableState.load().catch(() => {}); tiers.value = []; okT.value = true; msgT.value = 'Back to the standard table.' } catch (e: any) { okT.value = false; msgT.value = e.message } finally { busyT.value = false }
 }
 watch(() => [profile.value?.id, isStaff.value], () => { if (profile.value) loadTiers() }, { immediate: true })
 

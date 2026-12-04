@@ -206,7 +206,7 @@ function impOf(c: any): { kind: 'amt' | 'pick' | 'none' | 'nocomp'; myr?: number
   }
   const jpy = c.op ? (c.price_jpy > 0 ? Number(c.price_jpy) : null) : nn(row?.price_jpy)
   if (!jpy || duty == null) return null
-  const p = offerPricing({ historyJpy: jpy, rate: rate.value, dutyMyr: duty, portMyr: fees.port, inlandMyr: fees.inland, apFeeMyr: fees.apFee })
+  const p = offerPricing({ historyJpy: jpy, rate: rate.value, dutyMyr: duty, portMyr: fees.port, inlandMyr: fees.inland, apFeeMyr: fees.apFee, onePrice: !!c.op })
   return p.importMyr != null ? { kind: 'amt', myr: p.importMyr, few: !c.op && !!row?.few } : null
 }
 const listBack = useListRestore('aim-cars', () => cars.value.length, () => total.value, more)      // Back from a car returns to the same place in the list

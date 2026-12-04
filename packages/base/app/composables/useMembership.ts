@@ -68,7 +68,7 @@ export function useMembership() {
     return data as any
   }
   const { loadProfile } = useAuth()
-  async function refresh() { await loadProfile(); await load(true) }
+  async function refresh() { await loadProfile(); await load(true); await useFeeTable().load().catch(() => {}) }      // a new plan can change the fee
 
   /** The plan ends within a week and is paid (not a trial): time to renew. */
   const renewSoon = computed(() => !!endsAt.value && !onTrial.value && planNow.value !== 'free' && endsAt.value.getTime() - Date.now() < 7 * 86400000)

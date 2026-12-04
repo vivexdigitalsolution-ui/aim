@@ -23,6 +23,7 @@ export function useAuth() {
   const profile = useState<Profile | null>('auth-profile', () => null)
   const ready = useState('auth-ready', () => false)
   const device = useDeviceLock()
+  const fees = useFeeTable()
   const savedPlans = useState<Plan[] | null>('auth-plans', () => null)
   const plans = computed(() => savedPlans.value || BUILT_IN)
 
@@ -45,6 +46,8 @@ export function useAuth() {
     if (!user.value) return
     const { data, error } = await db.from('plans').select('*').order('sort')
     if (!error && data?.length === 3) savedPlans.value = data as Plan[]
+    // the fee table depends on the plan, so it is read again whenever the plans are
+    await fees.load().catch(() => {})
   }
   const isCustomer = computed(() => profile.value?.role === 'customer')
   /** A walk-in customer whose viewing time is over (the server has already stopped giving them data). */
@@ -138,6 +141,7 @@ export function useAuth() {
     // this device only: the default would also sign out the device that is working now
     await db.auth.signOut({ scope: 'local' })
     device.reset()
+    fees.clear()
     user.value = null
     profile.value = null
   }

@@ -142,6 +142,7 @@ async function save() {
     if (se) throw se
     editing.value = false; msg.value = 'Saved.'
     await load()
+    await useFeeTable().load().catch(() => {})
   } catch (e: any) { err.value = /one_price_extra_jpy/.test(e.message) ? 'Run supabase/migrations/52_cif_one_price.sql first (it adds the One Price charge).' : e.message } finally { busy.value = false }
 }
 function printPage() { window.print() }

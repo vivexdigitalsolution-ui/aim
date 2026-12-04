@@ -57,7 +57,7 @@
 
         <div class="card">
           <h2>Import price breakdown</h2>
-          <ImportCalc :car="car" @result="calc = $event" :price-jpy="car.price_jpy || 0" :docket-id="car.docket_id" :lock-price="car.price_jpy > 0" :price-note="car.price_jpy > 0 ? '(the One price; it is fixed)' : '(the price is not open yet: type the price you expect)'" />
+          <ImportCalc :car="car" one-price @result="calc = $event" :price-jpy="car.price_jpy || 0" :docket-id="car.docket_id" :lock-price="car.price_jpy > 0" :price-note="car.price_jpy > 0 ? '(the One price; it is fixed)' : '(the price is not open yet: type the price you expect)'" />
         </div>
 
         <div class="card">

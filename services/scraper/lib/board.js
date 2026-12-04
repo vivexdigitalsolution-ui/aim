@@ -31,6 +31,9 @@ async function loadBoard(core) {
     inlandMyr: preset('offer_inland_myr') >= 0 ? preset('offer_inland_myr') : core.DEFAULT_INLAND_MYR,
     apFeeMyr: preset('offer_ap_fee_myr') >= 0 ? preset('offer_ap_fee_myr') : core.DEFAULT_AP_FEE_MYR,
   }
+  // the CIF rates table as staff last saved it (the screens use the same one)
+  const cif = (await supabase.from('cif_rates').select('to_jpy,mode,value').eq('active', true).order('from_jpy')).data || []
+  core.setFeeTable(cif.length ? { tiers: cif.map((r) => ({ upTo: r.to_jpy == null ? null : Number(r.to_jpy), fee: Number(r.value), pct: r.mode === 'percent' })), extraJpy: 0 } : null)
 
   const open = await all(() => supabase.from('lots').select('id,brand,model,model_code,grade,color,mfg_year,mileage_km,start_price_jpy,photos,venue,auction_date,lot_no,bid_deadline').gt('bid_deadline', new Date().toISOString()).eq('my_eligible', true).order('bid_deadline').order('id'))
   const ids = open.map((l) => l.id)

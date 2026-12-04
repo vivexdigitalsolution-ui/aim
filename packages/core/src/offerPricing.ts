@@ -10,13 +10,27 @@ export const DEFAULT_AP_FEE_MYR = 10500
 /** One row of an own agent fee table: a car priced below `upTo` yen (null = and above) pays `fee` yen, or `fee` % of the car price when `pct`. */
 export interface AgentTier { upTo: number | null; fee: number; pct?: boolean }
 
-/** Agent fee & shipping in yen. With the user's own `tiers` it follows them; otherwise the CIF rate table (Port Klang North & West): the car price in yen decides the fee. 16,000,000 and above = 5% of the car price. */
-export function agentFeeJpy(bodyJpy: number, tiers?: AgentTier[] | null): number {
-  if (tiers?.length) {
-    const rows = [...tiers].sort((a, b) => (a.upTo ?? Infinity) - (b.upTo ?? Infinity))
-    const t = rows.find((r) => r.upTo == null || bodyJpy < r.upTo) ?? rows[rows.length - 1]!
-    return Math.round(t.pct ? bodyJpy * t.fee / 100 : t.fee)
-  }
+/** The fee table of the person signed in: their own, or the CIF rates table as staff last saved it. `extraJpy` is added on top (a Free dealer's normal rate); `onePriceJpy` on top again for a One Price car. */
+export interface FeeTable { tiers: AgentTier[] | null; extraJpy: number; onePriceJpy?: number }
+let signedIn: FeeTable | null = null
+/** Set once after sign-in (and cleared at sign-out), so every price on every screen uses the same table. */
+export function setFeeTable(t: FeeTable | null) { signedIn = t }
+
+function fromTiers(bodyJpy: number, tiers: AgentTier[]): number {
+  const rows = [...tiers].sort((a, b) => (a.upTo ?? Infinity) - (b.upTo ?? Infinity))
+  const t = rows.find((r) => r.upTo == null || bodyJpy < r.upTo) ?? rows[rows.length - 1]!
+  return Math.round(t.pct ? bodyJpy * t.fee / 100 : t.fee)
+}
+
+/** Agent fee & shipping (CIF) in yen: the car price in yen decides it. Order of use: `tiers` given by the caller, else the table of the person signed in, else the table written here. */
+export function agentFeeJpy(bodyJpy: number, tiers?: AgentTier[] | null, onePrice = false): number {
+  if (tiers?.length) return fromTiers(bodyJpy, tiers)
+  if (signedIn) return (signedIn.tiers?.length ? fromTiers(bodyJpy, signedIn.tiers) : builtIn(bodyJpy)) + Math.round(signedIn.extraJpy || 0) + (onePrice ? Math.round(signedIn.onePriceJpy || 0) : 0)
+  return builtIn(bodyJpy)
+}
+
+/** Only used before the CIF rates table can be read: Port Klang North & West; 16,000,000 and above = 5% of the car price. */
+function builtIn(bodyJpy: number): number {
   if (bodyJpy < 5_000_000) return 250_000
   if (bodyJpy < 8_000_000) return 300_000
   if (bodyJpy < 11_000_000) return 350_000
@@ -29,9 +43,9 @@ export interface OfferPricing {
   bodyJpy: number | null; bodyMyr: number | null; agentJpy: number | null; agentMyr: number | null; importMyr: number | null
 }
 
-export function offerPricing(i: { historyJpy: number | null; rate: number; dutyMyr: number | null; portMyr: number; inlandMyr: number; apFeeMyr: number; agentTiers?: AgentTier[] | null }): OfferPricing {
+export function offerPricing(i: { historyJpy: number | null; rate: number; dutyMyr: number | null; portMyr: number; inlandMyr: number; apFeeMyr: number; agentTiers?: AgentTier[] | null; onePrice?: boolean }): OfferPricing {
   if (!i.historyJpy || !(i.rate > 0)) return { bodyJpy: null, bodyMyr: null, agentJpy: null, agentMyr: null, importMyr: null }
-  const agentJpy = agentFeeJpy(i.historyJpy, i.agentTiers)
+  const agentJpy = agentFeeJpy(i.historyJpy, i.agentTiers, i.onePrice)
   const bodyMyr = Math.round(i.historyJpy * i.rate), agentMyr = Math.round(agentJpy * i.rate)     // whole RM, so the lines add up to the total
   const fees = Math.round(i.portMyr || 0) + Math.round(i.inlandMyr || 0) + Math.round(i.apFeeMyr || 0)
   return { bodyJpy: i.historyJpy, bodyMyr, agentJpy, agentMyr, importMyr: i.dutyMyr != null ? bodyMyr + agentMyr + Math.round(i.dutyMyr) + fees : null }
