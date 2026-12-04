@@ -64,7 +64,7 @@ const { profile } = useAuth()
 const d = ref<any>(null), loading = ref(true), err = ref(''), msg = ref(''), busy = ref(false), fErr = ref('')
 const f = reactive({ legal_name: '', ic_no: '', bank_name: '', bank_account: '', accept: false, adult: false }), file = ref<File | null>(null)
 const mine = ref<any[]>([])
-const link = computed(() => (import.meta.client && d.value?.code ? `${location.origin}/r/${d.value.code}` : ''))
+const link = computed(() => (import.meta.client && d.value?.code ? `${outsiderUrl()}/r/${d.value.code}` : ''))
 const share = computed(() => 'https://wa.me/?text=' + encodeURIComponent(`Looking for a car from Japan? ${link.value} (I may receive a commission; it does not change your price.)`))
 const sum = (states: string[]) => mine.value.filter((l) => states.includes(l.state)).reduce((t, l) => t + Number(l.amount), 0)
 async function copy() { try { await navigator.clipboard.writeText(link.value); msg.value = 'Link copied' } catch { msg.value = 'Your link: ' + link.value } }

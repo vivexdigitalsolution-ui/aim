@@ -93,7 +93,7 @@
 
     <section class="two">
       <div class="card big">
-        <div class="row between"><h2>Best room to bid, closing soon</h2><NuxtLink to="/today" class="small">See all</NuxtLink></div>
+        <div class="row between"><h2>Best room to bid, closing soon</h2><NuxtLink :to="isHub ? '/margin' : '/today'" class="small">See all</NuxtLink></div>
         <div v-if="marginLoading" class="muted small" style="margin-top: 8px">Working out the margins ...</div>
         <div v-else-if="!bestCars.length" class="muted small" style="margin-top: 8px">No open car has both a market price and a docket yet.</div>
         <div v-else class="scroll">
@@ -137,6 +137,7 @@ import { timeLeft, isPlaceholderDeadline } from '@aim/core'
 
 const db = useDb()
 const now = useNow()
+const isHub = useRuntimeConfig().public.hub === true      // the staff app has no Today for you page
 const bd = useBiddingDay({ onePrice: true })
 // a venue's two parts are drawn against the busiest venue of that day (both together)
 const part = (n: number, u: { venues: { cars: number; one: number }[] }) => Math.max(1, (n / Math.max(1, ...u.venues.map((v) => v.cars + v.one))) * 100) + '%'

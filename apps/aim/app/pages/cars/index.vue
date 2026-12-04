@@ -4,7 +4,7 @@
     <h1>Cars at auction</h1>
     <p class="sub hidem">Every open car that passes the age rule, with the starting price in RM at today's rate. {{ hasFeature('margin_tools') ? 'Open a car for its margin.' : 'Upgrade to see the margin on each car.' }}</p>
 
-    <div v-if="!isCustomer" class="prefs">
+    <div v-if="!isCustomer && !isHub" class="prefs">
       <span class="muted small">My preferences</span>
       <button v-for="p in prefs" :key="p.id" class="chip tag" :class="{ on: activePref?.id === p.id }" @click="togglePref(p)">{{ p.name }}</button>
       <button v-if="activePref" class="chip tag" @click="togglePref(activePref)">Clear</button>
@@ -41,7 +41,7 @@
           <span class="gl loc">{{ c.venue }}</span>
           <span v-if="c.bid_deadline" class="gl tm" :class="glassCls(c.bid_deadline)" :title="closingTimeText(c.bid_deadline)">{{ closes(c.bid_deadline) }}</span>
           <button v-if="isStaff" class="rec" :class="{ on: recs.has(c.id) }" :title="recs.has(c.id) ? 'Remove from the recommend list' : 'Recommend this car'" @click.prevent.stop="recommend(c.id, !!c.op)">{{ recs.has(c.id) ? '✔ Recommended' : '＋ Recommend' }}</button>
-          <button class="star" :class="{ on: watch.has(c.id), low: isStaff }" :title="watch.has(c.id) ? 'Remove from watchlist' : 'Watch this car'" @click.prevent.stop="star(c.id, !!c.op)"><StarIcon :filled="watch.has(c.id)" /></button>
+          <button v-if="!isHub" class="star" :class="{ on: watch.has(c.id), low: isStaff }" :title="watch.has(c.id) ? 'Remove from watchlist' : 'Watch this car'" @click.prevent.stop="star(c.id, !!c.op)"><StarIcon :filled="watch.has(c.id)" /></button>
           <span v-if="impOf(c)?.kind === 'amt'" class="gl estchip">Est. RM {{ Math.round(impOf(c)!.myr!).toLocaleString('en-US') }}{{ impOf(c)!.few ? ' · few sales' : '' }}</span>
           <div v-if="impOf(c)?.kind === 'amt'" class="estov" aria-hidden="true">
             <span class="el">Est. import price</span>
@@ -96,6 +96,7 @@ import { trimmedName, featureLabel, CATALOG, timeLeft, closesInfo, closingTimeTe
 const db = useDb()
 const now = useNow()
 const { hasFeature, isStaff, isCustomer } = useAuth()
+const isHub = useRuntimeConfig().public.hub === true      // the staff app has no watchlist or saved preferences
 const route = useRoute()
 const { rate, loadRate } = useRate()
 const watch = useWatch()

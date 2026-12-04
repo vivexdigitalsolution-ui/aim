@@ -16,6 +16,7 @@
           <h2>Auction sheet</h2>
           <a :href="car.sheet_url" target="_blank" rel="noopener"><img :src="car.sheet_url" class="sheet" loading="lazy" alt="Auction sheet" /></a>
         </div>
+        <PosterCard v-if="isHub && isStaff" :car="car" :est="estTop" style="margin-top: 14px; display: block" />
       </div>
 
       <div class="grid" style="align-content: start">
@@ -36,7 +37,7 @@
           <div v-if="car.start_price_jpy > 0" class="muted small" style="margin-top: 4px">The final price is set at the auction.</div>
           <div class="row wrap" style="gap: 6px; margin-top: 10px; justify-content: flex-start"><span class="chip" :class="chipCls(car.bid_deadline)">{{ closes(car.bid_deadline) }}</span><span v-if="!isPlaceholderDeadline(car.bid_deadline)" class="chip">{{ fmtMytDateTime(car.bid_deadline) }} MYT</span><span v-if="rateUsed > 0" class="chip ac" title="Exchange rate used on this page (change it in the breakdown)">¥1 = RM {{ rateUsed }}</span></div>
           <div class="actrow">
-            <button class="btn ghost sm" :class="{ starred: watching }" @click="star"><StarIcon :filled="watching" />{{ watching ? 'On your watchlist' : 'Watch this car' }}</button>
+            <button v-if="!isHub" class="btn ghost sm" :class="{ starred: watching }" @click="star"><StarIcon :filled="watching" />{{ watching ? 'On your watchlist' : 'Watch this car' }}</button>
             <button v-if="isStaff" class="btn ghost sm" :class="{ starred: recs.has(car.id) }" @click="recommend">{{ recs.has(car.id) ? '✔ Recommended' : '＋ Recommend this car' }}</button>
             <NuxtLink v-if="hasFeature('price_history')" :to="`/history?brand=${encodeURIComponent(car.brand)}&model=${encodeURIComponent(String(car.model).split(' ')[0])}`" class="btn ghost sm" style="display: inline-flex; align-items: center; gap: 6px; text-decoration: none; white-space: nowrap"><svg class="gicon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18" /><path d="m7 15 4-4 3 3 5-6" /></svg>What it sold for</NuxtLink>
           </div>
@@ -150,6 +151,7 @@ const router = useRouter()
 function back() { if (import.meta.client && (window.history.state as any)?.back) router.back(); else navigateTo('/cars') }
 const now = useNow()
 const { hasFeature, isStaff, user } = useAuth()
+const isHub = useRuntimeConfig().public.hub === true      // the staff app: no watchlist, and the poster to send out
 const { rate, loadRate, rm } = useRate()
 const watch = useWatch()
 const watching = computed(() => !!car.value && watch.has(car.value.id))

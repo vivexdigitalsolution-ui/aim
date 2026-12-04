@@ -156,7 +156,7 @@ async function create() {
     const items = candidates.value.filter((c) => picked.value.includes(c.id)).map(toItem)
     const { data, error } = await db.from('dealer_lists').insert({ ap_id: apId.value, message: message.value.replace('[link]', '').trim(), items, expires_at: new Date(Date.now() + days.value * 86400_000).toISOString() }).select('token').single()
     if (error) throw error
-    const url = `${location.origin}/t/${data.token}`
+    const url = `${outsiderUrl()}/t/${data.token}`
     made.value = { url, text: message.value.includes('[link]') ? message.value.replace('[link]', url) : message.value + '\n' + url }
     await loadPast()
   } catch (e: any) { err.value = e.message } finally { busy.value = false }
@@ -175,7 +175,7 @@ async function sendDraft(d: any) {
     const days = 7
     const { error } = await db.from('dealer_lists').update({ draft: false, expires_at: new Date(Date.now() + days * 86400_000).toISOString(), created_at: new Date().toISOString() }).eq('id', d.id)
     if (error) throw error
-    const url = `${location.origin}/t/${d.token}`
+    const url = `${outsiderUrl()}/t/${d.token}`
     const text = listMessage({ dealer: d.who === 'Dealer' ? '' : d.who, count: d.items.length, url, expiresDays: days })
     sentLink.value = { ...sentLink.value, [d.id]: { url, text } }
     if (apId.value === d.ap_id) await loadPast()

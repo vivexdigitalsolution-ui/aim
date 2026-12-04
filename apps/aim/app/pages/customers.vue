@@ -106,7 +106,7 @@ async function preview() {
   previewCount.value = (data || []).length
 }
 async function sendInvite(id: string) {
-  const { data, error } = await db.functions.invoke('invite-customer', { body: { pass_id: id, redirect_to: location.origin + '/reset' } })
+  const { data, error } = await db.functions.invoke('invite-customer', { body: { pass_id: id, redirect_to: outsiderUrl() + '/reset' } })
   if (error) {
     // the function answers with a plain message in its body when it refuses
     let msg = error.message

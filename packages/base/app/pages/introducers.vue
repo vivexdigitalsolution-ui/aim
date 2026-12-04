@@ -82,7 +82,7 @@ const approved = computed(() => others.value.filter((p: any) => p.status === 'ap
 const state = (b: any) => b.status === 'lead' ? { label: 'Waiting for their yes', cls: 'warn' } : b.status === 'rejected' ? { label: 'Said no', cls: '' }
   : b.status === 'existing' ? { label: 'Already ours: cannot be claimed', cls: 'bad' } : b.until < d.value.today ? { label: 'Period ended ' + omDay(b.until), cls: '' }
     : { label: 'Counts until ' + omDay(b.until) + (b.orders ? ` · ${b.orders} order(s)` : ''), cls: 'ok' }
-const confirmLink = (b: any) => `${location.origin}/confirm-intro/${b.token}`
+const confirmLink = (b: any) => `${outsiderUrl()}/confirm-intro/${b.token}`
 const wa = (b: any) => { const n = String(b.phone || '').replace(/\D/g, '').replace(/^0/, '60'); return n.length < 9 ? '' : `https://wa.me/${n}?text=` + encodeURIComponent(`Hello ${b.name}, please confirm who introduced you to us: ${confirmLink(b)}`) }
 async function copy(t: string) { try { await navigator.clipboard.writeText(t); msg.value = 'Link copied' } catch { msg.value = t } }
 async function viewIc(p: any) {

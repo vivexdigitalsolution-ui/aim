@@ -1,0 +1,34 @@
+// The HUB (hub.paw-j.com): the staff app. No second copy of any screen: it is built on top of the AIM app (and through it the shared base layer),
+// and only brings its own menu, its own staff-only gate and its own sign-in page. Screens that are for outsiders are left out of the build's routes.
+const OUTSIDERS = ['/register', '/for-you', '/buylist', '/preferences', '/today', '/upgrade', '/my-plan', '/checkout', '/payments', '/orders', '/watchlist', '/t/', '/r/', '/confirm-intro/', '/terms', '/privacy', '/verify', '/search']
+
+export default defineNuxtConfig({
+  extends: ['../aim'],
+  compatibilityDate: '2026-01-01',
+  ssr: false,
+  devtools: { enabled: false },
+  build: { transpile: ['@aim/core'] },
+  runtimeConfig: {
+    public: {
+      hub: true,
+      // where dealers, buyers and introducers go: links made in the hub for them point here, never at the hub
+      outsiderUrl: process.env.NUXT_PUBLIC_OUTSIDER_URL || 'https://aim.paw-j.com',
+    },
+  },
+  app: {
+    head: {
+      title: 'PAW-J Hub',
+      meta: [
+        { name: 'viewport', content: 'width=device-width, initial-scale=1, viewport-fit=cover' },
+        { name: 'theme-color', content: '#0f0f11' },
+        { name: 'robots', content: 'noindex, nofollow' },
+      ],
+    },
+  },
+  hooks: {
+    'pages:extend'(pages) {
+      const out = (p: string) => OUTSIDERS.some((o) => (o.endsWith('/') ? p.startsWith(o) : p === o || p.startsWith(o + '/')))
+      for (let i = pages.length - 1; i >= 0; i--) if (out(pages[i]!.path)) pages.splice(i, 1)
+    },
+  },
+})

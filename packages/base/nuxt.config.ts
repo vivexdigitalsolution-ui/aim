@@ -8,6 +8,8 @@ export default defineNuxtConfig({
   runtimeConfig: {
     public: {
       appKind: 'full',
+      hub: false,          // true in apps/hub, the staff app
+      outsiderUrl: '',     // set in apps/hub: where links for dealers and buyers point (empty = this site)
       supabaseUrl: process.env.NUXT_PUBLIC_SUPABASE_URL || '',
       supabaseKey: process.env.NUXT_PUBLIC_SUPABASE_KEY || '',
       // Google FCM (phone and browser notifications): Firebase console > Project settings > Your apps (Web). Empty = notifications show as "not set up yet".

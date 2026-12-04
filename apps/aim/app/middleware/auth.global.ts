@@ -30,7 +30,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
   if (to.path === '/verify') return navigateTo('/')
   if (to.path === '/pending') return navigateTo('/')
 
-  if (['/review', '/bids', '/aps', '/status', '/market', '/lists', '/kpi', '/segments', '/customers', '/costing', '/offer', '/targets', '/membership', '/money', '/commission', '/my-commission', '/introducers'].some((p) => to.path.startsWith(p)) && !isStaff.value) return navigateTo('/')
+  if (['/review', '/bids', '/aps', '/status', '/market', '/lists', '/kpi', '/segments', '/customers', '/costing', '/offer', '/targets', '/membership', '/money', '/commission', '/my-commission', '/introducers', '/cif'].some((p) => to.path.startsWith(p)) && !isStaff.value) return navigateTo('/')
   if (to.path.startsWith('/payments') && isStaff.value) return navigateTo('/money')     // a dealer's own page
   // screens that belong to a plan feature (the database enforces the same ticks)
   if (['/today', '/margin', '/explorer'].some((p) => to.path.startsWith(p)) && !hasFeature('margin_tools')) return navigateTo('/upgrade?need=margin_tools')
