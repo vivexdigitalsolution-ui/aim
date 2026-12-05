@@ -1,0 +1,37 @@
+// The Japan screens are in English and Japanese. The choice is kept on this device.
+import { ORDER_STAGE_LABELS, type OrderStage, type PipelineStep } from '@aim/core'
+
+export function useJp() {
+  const lang = useState<'en' | 'ja'>('jp-lang', () => (import.meta.client && localStorage.getItem('jp-lang') === 'ja' ? 'ja' : 'en'))
+  const setLang = (v: 'en' | 'ja') => { lang.value = v; try { localStorage.setItem('jp-lang', v) } catch { /* private window */ } }
+  const t = (en: string, ja: string) => (lang.value === 'ja' ? ja : en)
+
+  const PIPE: Record<PipelineStep, [string, string]> = {
+    order: ['Order', '受注'], deposit: ['Deposit', '手付金'], bidding: ['Bidding', '入札'], won: ['Won', '落札'], balance: ['Balance', '残金'],
+    deregistered: ['Deregistered', '抹消登録'], port: ['Port', '港搬入'], shipped: ['Shipped', '船積み'], documents: ['Documents', '書類'], closed: ['Closed', '完了'],
+  }
+  const STAGE_JA: Record<OrderStage, string> = {
+    deposit_paid: '手付金入金', payment_due: '支払期日', paid: '残金入金', deregistered: '抹消登録完了', at_port: '日本の港に搬入',
+    shipped: '船積み完了', documents_sent: '書類送付済み', arrived: 'マレーシア到着', cleared: '通関完了', delivered: '納車完了',
+  }
+  const SOURCE: Record<string, [string, string]> = { system: ['Our system', '自社システム'], whatsapp: ['WhatsApp', 'WhatsApp'], phone: ['Phone call', '電話'], other: ['Other source', 'その他'] }
+  const pick = (m: Record<string, [string, string]>, k: string) => (m[k] ? t(m[k]![0], m[k]![1]) : k)
+
+  /** One short line for where a car file stands. */
+  function standing(f: { result: string; closed_at?: string | null }, now: PipelineStep | null) {
+    if (f.closed_at) return { label: t('Closed', '完了'), cls: '' }
+    if (f.result === 'lost') return { label: t('Not won', '落札できず'), cls: '' }
+    if (f.result === 'cancelled') return { label: t('Cancelled', 'キャンセル'), cls: 'bad' }
+    const waiting: Partial<Record<PipelineStep, [string, string]>> = {
+      deposit: ['Waiting for deposit', '手付金待ち'], bidding: ['Bidding', '入札中'], won: ['Bidding', '入札中'], balance: ['Waiting for balance', '残金待ち'],
+      deregistered: ['To deregister', '抹消待ち'], port: ['To take to port', '港搬入待ち'], shipped: ['Waiting to ship', '船積み待ち'], documents: ['To send documents', '書類送付待ち'], closed: ['Ready to close', '完了処理待ち'],
+    }
+    const w = now ? waiting[now] : null
+    return { label: w ? t(w[0], w[1]) : '', cls: now === 'deposit' || now === 'balance' ? 'warn' : 'ac' }
+  }
+
+  return {
+    lang, setLang, t, standing,
+    pipe: (k: string) => pick(PIPE, k), stage: (k: string) => t(ORDER_STAGE_LABELS[k as OrderStage] || k, STAGE_JA[k as OrderStage] || k), source: (k: string) => pick(SOURCE, k),
+  }
+}

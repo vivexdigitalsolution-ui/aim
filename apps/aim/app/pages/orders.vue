@@ -18,7 +18,7 @@
           <div v-else-if="o.status === 'won' && o.your_price_jpy != null" class="up">Your price ¥{{ Number(o.your_price_jpy).toLocaleString('en-US') }} <span class="muted small">{{ o.cif_included ? 'CIF and shipping included' : 'plus CIF and shipping' }}</span></div>
           <div v-if="o.team_note" class="small" style="margin-top: 6px"><span class="muted">Our team:</span> {{ o.team_note }}</div>
           <div v-if="o.status === 'won'" class="tl">
-            <div v-for="u in (steps[o.id] || [])" :key="u.id" class="tlrow"><span class="tdot" /><div><b>{{ STAGE[u.stage] }}</b> <span class="muted small">{{ fmtMytDateTime(u.created_at).slice(0, 10) }}</span><div v-if="u.note" class="small muted">{{ u.note }}</div></div></div>
+            <div v-for="u in (steps[o.id] || [])" :key="u.id" class="tlrow"><span class="tdot" /><div><b>{{ STAGE[u.stage] }}</b> <span class="muted small">{{ fmtMytDateTime(u.created_at).slice(0, 11) }}</span><div v-if="u.note" class="small muted">{{ u.note }}</div></div></div>
             <div v-if="!(steps[o.id] || []).length" class="muted small">Our team will post the next steps here: payment, deregistration, shipping.</div>
           </div>
           <div v-if="o.status === 'pending' && isOpen(o)" class="row wrap" style="gap: 8px; margin-top: 10px; justify-content: flex-start">
@@ -33,12 +33,12 @@
 </template>
 
 <script setup lang="ts">
-import { timeLeft, fmtMytDateTime } from '@aim/core'
+import { timeLeft, fmtMytDateTime, ORDER_STAGE_LABELS } from '@aim/core'
 
 const db = useDb()
 const { myBids } = useMyBids()
 const now = useNow()
-const STAGE: Record<string, string> = { payment_due: 'Payment due', paid: 'Payment received', deregistered: 'Deregistered in Japan', shipped: 'Shipped', arrived: 'Arrived in Malaysia', cleared: 'Cleared customs', delivered: 'Delivered' }
+const STAGE: Record<string, string> = ORDER_STAGE_LABELS
 const steps = reactive<Record<string, any[]>>({})
 const orders = ref<any[]>([]), loading = ref(true), err = ref(''), busy = ref('')
 const STATUS: Record<string, { label: string; cls: string }> = {

@@ -43,7 +43,7 @@
           </div>
           <div v-if="b.status === 'won'" class="stepsrow">
             <div class="row wrap" style="gap: 6px; justify-content: flex-start">
-              <span v-for="u in (updates[b.id] || [])" :key="u.id" class="chip ok" :title="u.note || ''">{{ STAGE[u.stage] }} · {{ fmtMytDateTime(u.created_at).slice(0, 10) }}</span>
+              <span v-for="u in (updates[b.id] || [])" :key="u.id" class="chip ok" :title="u.note || ''">{{ STAGE[u.stage] }} · {{ fmtMytDateTime(u.created_at).slice(0, 11) }}</span>
               <span v-if="!(updates[b.id] || []).length" class="muted small">No order steps yet.</span>
             </div>
             <div class="row wrap" style="gap: 6px; margin-top: 8px; justify-content: flex-start">
@@ -63,6 +63,7 @@
             <template v-else>
               <input v-model="notes[b.id]" class="note" placeholder="Note to the dealer (optional)" />
               <div class="row wrap" style="gap: 6px">
+                <button v-if="['pending', 'placed', 'won', 'lost'].includes(b.status)" class="btn ghost sm" :disabled="busy === b.id" @click="openFile(b)">Car file</button>
                 <button v-if="b.status === 'pending'" class="btn sm" :disabled="busy === b.id" @click="set(b, 'placed')">Mark placed</button>
                 <button v-if="['pending', 'placed', 'lost', 'won'].includes(b.status)" class="btn ghost sm" @click="wonFor = b.id; wonPrice = b.final_price_jpy ? Number(b.final_price_jpy) : null">Won ...</button>
                 <button v-if="['pending', 'placed'].includes(b.status)" class="btn ghost sm" :disabled="busy === b.id" @click="set(b, 'lost')">Not won</button>
@@ -78,14 +79,14 @@
 </template>
 
 <script setup lang="ts">
-import { fmtMytDateTime, timeLeft } from '@aim/core'
+import { fmtMytDateTime, timeLeft, ORDER_STAGE_LABELS } from '@aim/core'
 
 const db = useDb()
 const now = useNow()
 const { loadRate, rm } = useRate()
 const bidCount = useState<number | null>('bid-count', () => null)
 const bids = ref<any[]>([]), loading = ref(true), err = ref(''), busy = ref(''), tab = ref('todo')
-const STAGE: Record<string, string> = { payment_due: 'Payment due', paid: 'Payment received', deregistered: 'Deregistered in Japan', shipped: 'Shipped', arrived: 'Arrived in Malaysia', cleared: 'Cleared customs', delivered: 'Delivered' }
+const STAGE: Record<string, string> = ORDER_STAGE_LABELS
 const updates = reactive<Record<string, any[]>>({}), stageSel = reactive<Record<string, string>>({}), stageNote = reactive<Record<string, string>>({})
 const wonFor = ref(''), wonPrice = ref<number | null>(null), notes = reactive<Record<string, string>>({}), copied = ref(false)
 
@@ -155,6 +156,15 @@ async function addStep(b: any) {
     stageSel[b.id] = ''; stageNote[b.id] = ''
     await load()
   } catch (e: any) { err.value = e.message } finally { busy.value = '' }
+}
+
+// the Japan car file of this order (made the first time it is asked for)
+async function openFile(b: any) {
+  busy.value = b.id; err.value = ''
+  const { data, error } = await db.rpc('car_file_from_bid', { p_bid: b.id })
+  busy.value = ''
+  if (error) { err.value = error.message; return }
+  await navigateTo(`/japan/${data}`)
 }
 
 // a dealer who does not see the winning price pays their own amount, whatever the car cost

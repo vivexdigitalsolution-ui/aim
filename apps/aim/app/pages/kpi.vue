@@ -34,7 +34,7 @@
       <div class="card" style="overflow-x: auto; padding: 4px 14px">
         <table class="t">
           <thead><tr><th>Dealer</th><th>Plan</th><th class="r">Orders</th><th class="r">Won</th><th class="r">Fees (¥)</th><th>Last order</th></tr></thead>
-          <tr v-for="d in dealers" :key="d.id"><td><b>{{ d.name }}</b></td><td><span class="chip">{{ d.tier }}</span></td><td class="r">{{ d.orders }}</td><td class="r">{{ d.won }}</td><td class="r">{{ n(d.fees) }}</td><td class="small">{{ d.last ? fmtMytDateTime(d.last).slice(0, 10) : 'never' }}</td></tr>
+          <tr v-for="d in dealers" :key="d.id"><td><b>{{ d.name }}</b></td><td><span class="chip">{{ d.tier }}</span></td><td class="r">{{ d.orders }}</td><td class="r">{{ d.won }}</td><td class="r">{{ n(d.fees) }}</td><td class="small">{{ d.last ? fmtMytDateTime(d.last).slice(0, 11) : 'never' }}</td></tr>
           <tr v-if="!dealers.length"><td colspan="6" class="muted" style="padding: 16px 4px">No dealers yet.</td></tr>
         </table>
       </div>

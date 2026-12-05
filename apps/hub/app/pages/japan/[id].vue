@@ -1,0 +1,223 @@
+<template>
+  <div>
+    <div class="row wrap" style="justify-content: space-between; gap: 10px">
+      <BackLink to="/japan">{{ t('Car files', '車両ファイル') }}</BackLink>
+      <JpLang />
+    </div>
+    <div v-if="err" class="err" style="margin-bottom: 10px">{{ err }}</div>
+    <div v-if="loading" class="muted">{{ t('Loading ...', '読み込み中 ...') }}</div>
+    <div v-else-if="!f" class="card muted">{{ t('This file was not found.', 'ファイルが見つかりません。') }}</div>
+    <template v-else>
+      <h1>{{ f.no }} · {{ [f.brand, f.model, f.mfg_year].filter(Boolean).join(' ') }}</h1>
+      <p class="sub">{{ f.party_name }}<template v-if="f.party_phone"> · {{ f.party_phone }}</template> · {{ source(f.source) }} <span class="chip" :class="where.cls">{{ where.label }}</span></p>
+
+      <div class="card">
+        <ol class="pipe">
+          <li v-for="k in PIPELINE" :key="k" :class="{ done: line.done[k], now: line.now === k }">{{ pipe(k) }}</li>
+        </ol>
+      </div>
+
+      <div class="cols">
+        <div class="grid">
+          <div class="card">
+            <h2>{{ t('Deal', '取引条件') }}</h2>
+            <div class="kv"><span>{{ t('Dealer’s highest offer', 'ディーラー上限額') }}</span><b>{{ yen(f.offer_jpy) }}</b></div>
+            <div class="kv"><span>{{ t('The offer is', '上限額の条件') }}</span><b>{{ f.deal_basis === 'cif' ? t('Including CIF', 'CIF込み') : t('Excluding CIF', 'CIF別') }}</b></div>
+            <div class="kv"><span>{{ t('Winning price to dealer', '落札価格の開示') }}</span><b>{{ f.sees_won_price ? t('Shown', '開示する') : t('Hidden', '非開示') }}</b></div>
+            <div class="kv"><span>{{ t('Deposit asked', '手付金額') }}</span><b>{{ yen(f.deposit_jpy) }}</b></div>
+            <template v-if="f.result === 'won'">
+              <div class="kv"><span>{{ t('Winning price', '落札価格') }}</span><b>{{ yen(f.won_price_jpy) }}</b></div>
+              <div v-if="price" class="kv total"><span>{{ t('Dealer pays for the car', '車両代の請求額') }}</span><b>{{ yen(price.priceJpy) }} <small class="muted">{{ price.cifIncluded ? t('CIF included', 'CIF込み') : t('plus CIF', '+CIF') }}</small></b></div>
+              <div v-if="price?.overOffer" class="err">{{ t('Won above the dealer’s offer. They still pay their offer.', '落札価格が上限額を超えています。請求は上限額のままです。') }}</div>
+            </template>
+
+            <template v-if="f.bid_id">
+              <p class="muted small" style="margin-top: 10px">{{ t('These come from the bid order.', 'この内容は入札データから反映されます。') }} <NuxtLink to="/bids" class="ac">{{ t('Bid orders', '入札一覧') }}</NuxtLink></p>
+              <div v-if="f.result === 'won'" style="margin-top: 8px">
+                <NuxtLink v-if="invoice" :to="`/money/${invoice.id}`" class="btn ghost sm link">{{ t('Open the invoice', '請求を開く') }} {{ invoice.no }}</NuxtLink>
+                <button v-else class="btn sm" :disabled="busy" @click="makeInvoice">{{ t('Make the invoice', '請求を作成') }}</button>
+              </div>
+            </template>
+            <template v-else-if="!f.closed_at">
+              <div v-if="f.result === 'bidding'" class="row wrap act">
+                <label class="f" style="margin: 0">{{ t('Winning price (¥)', '落札価格 (¥)') }}<NumInput v-model="wonPrice" /></label>
+                <button class="btn sm" :disabled="busy || !wonPrice" @click="markWon">{{ t('Mark won', '落札にする') }}</button>
+                <button class="btn ghost sm" :disabled="busy" @click="setResult('lost')">{{ t('Not won', '落札できず') }}</button>
+                <button class="btn ghost sm down" :disabled="busy" @click="cancelOrder">{{ t('Cancel order', '注文をキャンセル') }}</button>
+              </div>
+              <div v-else class="act"><button class="btn ghost sm" :disabled="busy" @click="backToBidding">{{ t('Back to bidding', '入札中に戻す') }}</button></div>
+              <p class="muted small" style="margin-top: 8px">{{ t('Invoices for orders typed in by hand come in the next update.', '手入力の注文の請求書は次回の更新で対応します。') }}</p>
+            </template>
+          </div>
+
+          <div class="card">
+            <h2>{{ t('Order steps', '進捗') }}</h2>
+            <p class="muted small" style="margin: 4px 0 8px">{{ f.bid_id ? t('The dealer sees each step and gets an alert.', '各ステップはディーラーに表示され、通知されます。') : t('The dealer is not told: this order was typed in by hand.', '手入力の注文のため、ディーラーには通知されません。') }}</p>
+            <div v-for="u in steps" :key="u.id" class="step">
+              <div style="min-width: 0"><b>{{ stage(u.stage) }}</b> <span class="muted small">{{ fmtMytDateTime(u.created_at).slice(0, 11) }}</span><div v-if="u.note" class="small muted">{{ u.note }}</div></div>
+              <button class="btn ghost sm" :disabled="busy" @click="removeStep(u)">{{ t('Remove', '削除') }}</button>
+            </div>
+            <div v-if="!steps.length" class="muted small">{{ t('No steps yet.', 'まだありません。') }}</div>
+            <div class="row wrap act">
+              <select v-model="newStage" :aria-label="t('Add a step', 'ステップを追加')"><option value="">{{ t('Add a step ...', 'ステップを追加 ...') }}</option><option v-for="k in ORDER_STAGES" :key="k" :value="k">{{ stage(k) }}</option></select>
+              <input v-model="newNote" :placeholder="f.bid_id ? t('Note to the dealer (optional)', 'ディーラーへのメモ(任意)') : t('Note (optional)', 'メモ(任意)')" />
+              <button class="btn sm" :disabled="busy || !newStage" @click="addStep">{{ t('Add', '追加') }}</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>{{ t('Car and order', '車両・受注内容') }}</h2>
+          <div class="grid2">
+            <label class="f">{{ t('Make', 'メーカー') }}<input v-model="e.brand" /></label>
+            <label class="f">{{ t('Model', '車種') }}<input v-model="e.model" /></label>
+            <label class="f">{{ t('Year', '年式') }}<input v-model="e.mfg_year" inputmode="numeric" /></label>
+            <label class="f">{{ t('Chassis number', '車台番号') }}<input v-model="e.chassis_no" /></label>
+            <label class="f">{{ t('Auction house or seller', 'オークション会場・仕入先') }}<input v-model="e.auction_house" /></label>
+            <label class="f">{{ t('Lot number', '出品番号') }}<input v-model="e.lot_no" /></label>
+            <label class="f">{{ t('Auction date', '開催日') }}<input v-model="e.auction_date" type="date" /></label>
+            <label class="f">{{ t('Grade', '評価点') }}<input v-model="e.grade" /></label>
+            <label class="f">{{ t('Colour', '色') }}<input v-model="e.color" /></label>
+            <label class="f">{{ t('Mileage (km)', '走行距離 (km)') }}<NumInput v-model="e.mileage_km" /></label>
+            <label class="f">{{ t('Salesperson', '営業担当') }}<select v-model="e.salesperson_id"><option :value="null">—</option><option v-for="s in staff" :key="s.id" :value="s.id">{{ s.contact_name || s.company_name || s.email }}</option></select></label>
+            <label class="f">{{ t('Deposit asked (¥)', '手付金額 (¥)') }}<NumInput v-model="e.deposit_jpy" /></label>
+            <template v-if="!f.bid_id">
+              <label class="f">{{ t('Dealer name', 'ディーラー名') }}<input v-model="e.party_name" /></label>
+              <label class="f">{{ t('Phone', '電話番号') }}<input v-model="e.party_phone" inputmode="tel" /></label>
+              <label class="f">{{ t('Dealer’s highest offer (¥)', 'ディーラー上限額 (¥)') }}<NumInput v-model="e.offer_jpy" /></label>
+              <label class="f">{{ t('The offer is', '上限額の条件') }}<select v-model="e.deal_basis"><option value="bid_plus_fixed">{{ t('Excluding CIF', 'CIF別') }}</option><option value="cif">{{ t('Including CIF', 'CIF込み') }}</option></select></label>
+            </template>
+          </div>
+          <label v-if="!f.bid_id" class="row small" style="justify-content: flex-start; gap: 8px; margin-top: 12px"><input v-model="e.sees_won_price" type="checkbox" style="width: auto; height: auto" /> {{ t('The dealer sees the final winning price and pays it', 'ディーラーに落札価格を開示し、その金額で請求する') }}</label>
+          <label class="f">{{ t('Note (staff only)', 'メモ(社内のみ)') }}<textarea v-model="e.note" rows="3" /></label>
+          <div v-if="msg" class="okmsg" style="margin-top: 8px">{{ msg }}</div>
+          <div class="row wrap act">
+            <button class="btn" :disabled="busy" @click="save">{{ t('Save', '保存') }}</button>
+            <button v-if="!f.closed_at" class="btn ghost" :disabled="busy" @click="close">{{ t('Close the case', '案件を完了する') }}</button>
+            <button v-else class="btn ghost" :disabled="busy" @click="reopen">{{ t('Reopen', '再開する') }}</button>
+          </div>
+        </div>
+      </div>
+    </template>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { PIPELINE, ORDER_STAGES, pipelineOf, dealerCarPrice, fmtMytDateTime } from '@aim/core'
+
+const db = useDb()
+const route = useRoute()
+const { t, pipe, stage, source, standing } = useJp()
+const f = ref<any>(null), steps = ref<any[]>([]), staff = ref<any[]>([]), invoice = ref<any>(null)
+const loading = ref(true), busy = ref(false), err = ref(''), msg = ref('')
+const e = reactive<any>({}), wonPrice = ref<number | null>(null), newStage = ref(''), newNote = ref('')
+const yen = (v: unknown) => (v == null || v === '' ? '—' : '¥' + Math.round(Number(v)).toLocaleString('en-US'))
+const line = computed(() => pipelineOf(f.value, steps.value.map((s) => s.stage)))
+const where = computed(() => standing(f.value, line.value.now))
+const price = computed(() => dealerCarPrice(f.value))
+
+const EDIT = ['brand', 'model', 'mfg_year', 'chassis_no', 'auction_house', 'lot_no', 'auction_date', 'grade', 'color', 'mileage_km', 'salesperson_id', 'deposit_jpy', 'note']
+const EDIT_HAND = ['party_name', 'party_phone', 'offer_jpy', 'deal_basis', 'sees_won_price']      // on a file made from a bid these belong to the bid
+const NUMBERS = ['mileage_km', 'deposit_jpy', 'offer_jpy']
+
+async function load(keepForm = false) {
+  const id = String(route.params.id)
+  const r = await db.from('car_files').select('*').eq('id', id).maybeSingle()
+  if (r.error) { err.value = r.error.message; loading.value = false; return }
+  f.value = r.data
+  if (f.value) {
+    const [u, p, m] = await Promise.all([
+      db.from('order_updates').select('*').eq('file_id', id).order('created_at'),
+      db.from('profiles').select('id,contact_name,company_name,email').in('role', ['admin', 'staff']),
+      f.value.bid_id ? db.from('money_orders').select('id,no').eq('bid_id', f.value.bid_id).maybeSingle() : Promise.resolve({ data: null, error: null }),
+    ])
+    if (u.error) err.value = u.error.message
+    steps.value = u.data || []; staff.value = p.data || []; invoice.value = m.data || null
+    if (!keepForm) for (const k of [...EDIT, ...EDIT_HAND]) e[k] = NUMBERS.includes(k) && f.value[k] != null ? Number(f.value[k]) : f.value[k]
+  }
+  loading.value = false
+}
+
+/** One change to the file, then read it again. keepForm: do not throw away what is being typed in the details. */
+async function patch(row: Record<string, unknown>, keepForm = true) {
+  busy.value = true; err.value = ''; msg.value = ''
+  const { error } = await db.from('car_files').update(row).eq('id', f.value.id)
+  if (error) err.value = error.message
+  else await load(keepForm)
+  busy.value = false
+  return !error
+}
+async function save() {
+  const year = String(e.mfg_year ?? '').trim()
+  msg.value = ''
+  if (!String(e.brand || '').trim() || !String(e.model || '').trim()) { err.value = t('Type the make and model', 'メーカーと車種を入力してください'); return }
+  if (year && !(/^\d{4}$/.test(year) && +year >= 1950 && +year <= 2100)) { err.value = t('The year should be 4 digits', '年式は4桁で入力してください'); return }
+  if (!f.value.bid_id && (!String(e.party_name || '').trim() || !e.offer_jpy)) { err.value = t('The dealer name and offer are needed', 'ディーラー名と上限額が必要です'); return }
+  const row: Record<string, unknown> = {}
+  for (const k of f.value.bid_id ? EDIT : [...EDIT, ...EDIT_HAND]) row[k] = typeof e[k] === 'string' ? e[k].trim() || null : e[k]
+  row.mfg_year = year ? +year : null
+  if (await patch(row, false)) msg.value = t('Saved', '保存しました')
+}
+async function markWon() {
+  const over = !f.value.sees_won_price && Number(wonPrice.value) > Number(f.value.offer_jpy)
+  if (over && !await askYes(t('The winning price is above the dealer’s offer. They will still pay their offer, so check the price.', '落札価格が上限額を超えています。請求は上限額のままです。価格を確認してください。'),
+    { title: t('Price above the offer', '上限額を超えています'), ok: t('Save the win', '落札を保存'), cancel: t('Go back', '戻る'), danger: true })) return
+  if (await patch({ result: 'won', won_price_jpy: wonPrice.value })) wonPrice.value = null
+}
+const setResult = (result: string) => patch({ result, won_price_jpy: null })
+async function cancelOrder() {
+  if (await askYes(t('Cancel this order? The file is kept.', 'この注文をキャンセルしますか?ファイルは残ります。'), { title: t('Cancel order', '注文をキャンセル'), ok: t('Cancel the order', 'キャンセルする'), cancel: t('Keep it', 'そのままにする'), danger: true })) await setResult('cancelled')
+}
+async function backToBidding() {
+  if (f.value.result === 'won' && !await askYes(t('Take this car back to bidding? The winning price is cleared.', '入札中に戻しますか?落札価格は消去されます。'), { title: t('Back to bidding', '入札中に戻す'), ok: t('Take it back', '戻す'), cancel: t('Keep it', 'そのままにする') })) return
+  await setResult('bidding')
+}
+async function close() {
+  if (await askYes(t('Close this case? You can reopen it later.', 'この案件を完了しますか?後で再開できます。'), { title: t('Close the case', '案件を完了する'), ok: t('Close it', '完了する'), cancel: t('Not yet', 'まだ') })) await patch({ closed_at: new Date().toISOString() })
+}
+const reopen = () => patch({ closed_at: null })
+async function addStep() {
+  busy.value = true; err.value = ''
+  const { error } = await db.from('order_updates').insert({ file_id: f.value.id, stage: newStage.value, note: newNote.value.trim() || null })
+  if (error) err.value = error.message
+  else { newStage.value = ''; newNote.value = ''; await load(true) }
+  busy.value = false
+}
+async function removeStep(u: any) {
+  if (!await askYes(t('Remove this step?', 'このステップを削除しますか?'), { title: stage(u.stage), ok: t('Remove', '削除'), cancel: t('Keep it', 'そのままにする'), danger: true })) return
+  busy.value = true; err.value = ''
+  const { error } = await db.from('order_updates').delete().eq('id', u.id)
+  if (error) err.value = error.message
+  else await load(true)
+  busy.value = false
+}
+async function makeInvoice() {
+  busy.value = true; err.value = ''
+  const { data, error } = await db.rpc('money_order_from_bid', { p_bid: f.value.bid_id })
+  busy.value = false
+  if (error) { err.value = error.message; return }
+  await navigateTo(`/money/${data}`)
+}
+
+onMounted(() => load())
+</script>
+
+<style scoped>
+.pipe { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; padding: 0; margin: 0; }
+.pipe li { border: 1px solid var(--line); border-radius: 8px; padding: 5px 10px; font-size: 12px; color: var(--mu); }
+.pipe li.done { background: var(--okbg); color: var(--ok); border-color: transparent; }
+.pipe li.now { background: var(--ac); color: var(--onac, #1a0b05); border-color: transparent; font-weight: 700; }
+.cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 14px; align-items: start; }
+.kv { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--line); }
+.kv b { text-align: right; }
+.kv.total { border-top: 2px solid var(--tx); }
+.act { gap: 8px; margin-top: 12px; justify-content: flex-start; align-items: flex-end; }
+.act > input { flex: 1; min-width: 150px; }
+.step { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.link { display: inline-flex; align-items: center; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+.grid2 .f { margin-top: 0; }
+.down { color: var(--bad); }
+@media (max-width: 900px) { .cols { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 560px) { .grid2 { grid-template-columns: 1fr; } }
+</style>
