@@ -48,7 +48,7 @@
     <div v-if="profile?.role === 'ap_holder'" class="card" style="margin-bottom: 16px">
       <h2>My {{ L.agent }}</h2>
       <p class="muted small">The calculator adds the {{ L.agent }} (in yen) to the car price. By default your price estimates use our standard table. If your own supplier charges differently, enter your rates here and your estimates use them instead. Our invoices still use our rates. Each row: cars priced below the yen amount pay that fee; the last row (empty amount) is for every car above.</p>
-      <div v-if="!tiers.length" style="margin: 10px 0"><div class="muted small" style="margin-bottom: 8px">Now using: our standard table.</div><button class="btn" @click="startTiers">Set my own {{ L.agent }}</button></div>
+      <div v-if="!tiers.length" style="margin: 10px 0"><div class="muted small" style="margin-bottom: 8px">{{ confirmedCif != null ? `Now using: the ${L.agent} confirmed for you, ¥${confirmedCif.toLocaleString('en-US')}. Where our table charges a percentage, the table is used.` : 'Now using: our standard table.' }}</div><button class="btn" @click="startTiers">Set my own {{ L.agent }}</button></div>
       <div v-else>
         <div v-for="(t, i) in tiers" :key="i" class="trow">
           <span class="muted small">Car price below</span>
@@ -91,6 +91,8 @@
 const db = useDb()
 const { profile, isStaff, isJapan, loadProfile, checkDevice, planNow, planLabel } = useAuth()
 const useFeeTableState = useFeeTable()
+const confirmedCif = useFeeTableState.confirmed
+onMounted(() => { if (profile.value?.role === 'ap_holder') useFeeTableState.load().catch(() => {}) })      // read again: staff may have confirmed one since sign-in
 const push = useFcm()
 const pushBusy = ref(false), pushErr = ref('')
 const pushText = computed(() => ({ on: 'On for this device.', off: 'Off for this device.', blocked: 'Blocked. Allow notifications for this site in your browser or phone settings, then come back.', needs_install: 'On an iPhone, add this app to the Home Screen first, then turn notifications on.', not_configured: 'Not set up yet. The team still has to add the Google Firebase settings.', unsupported: 'This browser cannot receive notifications.' } as Record<string, string>)[push.state.value])

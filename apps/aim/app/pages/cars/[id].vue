@@ -90,7 +90,7 @@
             </div>
             <table v-if="pricing.importMyr != null" class="spec bk">
               <tr><td>Car price<span v-if="pricing.bodyJpy != null" class="yn">{{ yenf(pricing.bodyJpy) }}</span></td><td class="r"><span class="cell"><span class="sy">RM</span><span>{{ amt(pricing.bodyMyr) }}</span></span></td></tr>
-              <tr><td>{{ isPartner ? 'CIF' : 'Agent fee & shipping' }}<span v-if="pricing.agentJpy != null" class="yn">{{ yenf(pricing.agentJpy) }}</span></td><td class="r"><span class="cell"><span class="sy">RM</span><span>{{ amt(pricing.agentMyr) }}</span></span></td></tr>
+              <tr><td>{{ cifName }}<br /><CifField v-model="cifIn" :standard="standardCif" :label="cifName" /></td><td class="r"><span class="cell"><span class="sy">RM</span><span>{{ amt(pricing.agentMyr) }}</span></span></td></tr>
               <tr><td>Customs duty</td><td class="r"><span class="cell"><span class="sy">RM</span><span>{{ amt(dutyMyr) }}</span></span></td></tr>
               <tr><td>Port clearance</td><td class="r"><span class="inbox"><span class="sy">RM</span><NumInput v-model="portIn" class="fee" aria-label="Port clearance in RM" /></span></td></tr>
               <tr><td>{{ isPartner ? 'Carrier fee' : 'Inland transfer' }}</td><td class="r"><span class="inbox"><span class="sy">RM</span><NumInput v-model="inlandIn" class="fee" aria-label="Inland transfer in RM" /></span></td></tr>
@@ -100,7 +100,7 @@
               <tr v-if="showMargin && marketMyr"><td><b>Margin</b></td><td class="r" :class="marketMyr - pricing.importMyr >= 0 ? 'up' : 'down'"><span class="cell b"><span class="sy">{{ marketMyr - pricing.importMyr < 0 ? '-RM' : 'RM' }}</span><span>{{ amt(marketMyr - pricing.importMyr) }}</span></span></td></tr>
             </table>
             <div class="feebar">
-              <span class="muted small">Port, inland and AP fee are yours to change: the import price recounts as you type.</span>
+              <span class="muted small">{{ cifName }}, port, inland and AP fee are yours to change: the import price recounts as you type.</span>
               <span class="feeacts">
                 <button v-if="feesChanged" class="btn ghost sm" @click="resetFees">Reset</button>
                 <button v-if="!isStaff && feesChanged" class="btn sm" :disabled="feeBusy" @click="saveFees">Save as my default</button>
@@ -150,7 +150,7 @@
 
 <script setup lang="ts">
 import { watch as vueWatch } from 'vue'
-import { calcDuty, type DutyRate, fmtMytDateTime, timeLeft, offerPricing, sellFromRow, docketLine, docketPool, docketBrand, confirmKey, dutyCostRow, type Docket, closesInfo, closingTimeText, isPlaceholderDeadline } from '@aim/core'
+import { calcDuty, type DutyRate, fmtMytDateTime, timeLeft, offerPricing, agentFeeJpy, typedCif, sellFromRow, docketLine, docketPool, docketBrand, confirmKey, dutyCostRow, type Docket, closesInfo, closingTimeText, isPlaceholderDeadline } from '@aim/core'
 
 const db = useDb()
 const route = useRoute()
@@ -253,13 +253,16 @@ const dutyMyr = computed(() => {
 const rmf = (n: number | null | undefined) => (n == null ? '–' : (n < 0 ? '-RM ' : 'RM ') + Math.abs(Math.round(n)).toLocaleString('en-US'))
 // a choice made (or the recommendation arriving) goes into the car price of the breakdown
 vueWatch([recJpy, pick], () => { if (recJpy.value) { bodyJpy.value = recJpy.value; priceBasis.value = PICK_NOTE[pick.value] } })
-const pricing = computed(() => offerPricing({ historyJpy: bodyJpy.value || null, rate: rateUsed.value, dutyMyr: dutyMyr.value, portMyr: Number(portIn.value || 0), inlandMyr: Number(inlandIn.value || 0), apFeeMyr: Number(apFeeIn.value || 0) }))
+const cifName = computed(() => (isPartner.value ? 'CIF' : 'Agent fee & shipping'))
+const cifIn = ref<number | null>(null)      // a CIF typed over the standard figure, for this car only
+const standardCif = computed(() => (bodyJpy.value ? agentFeeJpy(bodyJpy.value) : null))
+const pricing = computed(() => offerPricing({ agentTiers: typedCif(cifIn.value), historyJpy: bodyJpy.value || null, rate: rateUsed.value, dutyMyr: dutyMyr.value, portMyr: Number(portIn.value || 0), inlandMyr: Number(inlandIn.value || 0), apFeeMyr: Number(apFeeIn.value || 0) }))
 // the estimate shown by the start price: at the recommended bid (the same figure as the cars page card), else at the price in the box
 const estTop = computed(() => {
   if (!hasFeature('margin_tools') || dutyMyr.value == null || recNone.value) return null      // no comparable sales: no estimate at some other price
   const jpy = recJpy.value || bodyJpy.value
   if (!(jpy > 0)) return null
-  return offerPricing({ historyJpy: jpy, rate: rateUsed.value, dutyMyr: dutyMyr.value, portMyr: Number(portIn.value || 0), inlandMyr: Number(inlandIn.value || 0), apFeeMyr: Number(apFeeIn.value || 0) }).importMyr
+  return offerPricing({ agentTiers: typedCif(cifIn.value), historyJpy: jpy, rate: rateUsed.value, dutyMyr: dutyMyr.value, portMyr: Number(portIn.value || 0), inlandMyr: Number(inlandIn.value || 0), apFeeMyr: Number(apFeeIn.value || 0) }).importMyr
 })
 const dline = computed(() => (docket.value && car.value ? docketLine(docket.value, car.value.mfg_year, car.value.mfg_month || car.value.first_reg_month) : null))
 const candidates = computed<Docket[]>(() => {

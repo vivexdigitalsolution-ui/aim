@@ -22,7 +22,7 @@
         </div>
         <div v-else class="picked">
           <div><b>{{ docket.brand }} {{ docket.model }}</b><div class="muted small">{{ docket.cc ? docket.cc + ' cc' : '' }} · guide edition {{ docket.year }}</div></div>
-          <button class="btn ghost sm" @click="docket = null; result = null">Change</button>
+          <button class="btn ghost sm" @click="docket = null; done = null">Change</button>
         </div>
         <div class="two2">
           <label class="f">First registered (year)<input v-model.number="year" type="number" :min="2000" :max="thisYear" /></label>
@@ -33,7 +33,7 @@
         </label>
 
         <h2 style="margin-top: 16px">2. What do you know?</h2>
-        <div class="seg"><button :class="{ on: mode === 'landed' }" @click="mode = 'landed'; result = null">I know the car price</button><button :class="{ on: mode === 'maxbid' }" @click="mode = 'maxbid'; result = null">I know the selling price</button></div>
+        <div class="seg"><button :class="{ on: mode === 'landed' }" @click="mode = 'landed'; done = null">I know the car price</button><button :class="{ on: mode === 'maxbid' }" @click="mode = 'maxbid'; done = null">I know the selling price</button></div>
         <label v-if="mode === 'landed'" class="f">Car price at auction (¥)<NumInput v-model="bodyJpy" /></label>
         <template v-else>
           <label class="f">Selling price in Malaysia (RM)<NumInput v-model="sellMyr" /></label>
@@ -64,7 +64,7 @@
           <div v-if="result.maxBid != null" class="big">Highest price to pay: <b>¥{{ result.maxBid.toLocaleString('en-US') }}</b><small class="muted"> (RM {{ myr(result.maxBid * rate) }}, in ¥5,000 steps)</small></div>
           <table class="spec">
             <tr><td>Car price</td><td class="r">¥{{ result.bodyJpy.toLocaleString('en-US') }} · RM {{ myr(result.p.bodyMyr) }}</td></tr>
-            <tr><td>Agent fee &amp; shipping<span class="muted small"> ({{ fees.own.value ? 'my table' : 'CIF table' }})</span></td><td class="r">¥{{ (result.p.agentJpy || 0).toLocaleString('en-US') }} · RM {{ myr(result.p.agentMyr) }}</td></tr>
+            <tr><td>{{ cifName }}<br /><CifField v-model="cifIn" :standard="result.standardCif" :label="cifName" /></td><td class="r">RM {{ myr(result.p.agentMyr) }}</td></tr>
             <tr><td>Customs value (docket ¥{{ (result.duty.docketAmountForeign || 0).toLocaleString('en-US') }}, {{ result.duty.band }})</td><td class="r">RM {{ myr(result.duty.customsValueMyr) }}</td></tr>
             <tr><td>Customs duty (× {{ result.duty.multiplier }})</td><td class="r">RM {{ myr(result.duty.dutyMyr) }}</td></tr>
             <tr><td>Port clearance + inland</td><td class="r">RM {{ myr(port + inland) }}</td></tr>
@@ -81,7 +81,7 @@
 </template>
 
 <script setup lang="ts">
-import { calcDuty, offerPricing, marginAtBid, maxBidJpy, docketBrand, type Docket, type DutyRate } from '@aim/core'
+import { calcDuty, offerPricing, agentFeeJpy, typedCif, marginAtBid, maxBidJpy, docketBrand, type Docket, type DutyRate } from '@aim/core'
 
 const db = useDb()
 const thisYear = new Date().getFullYear()
@@ -95,7 +95,22 @@ const bodyJpy = ref(0), sellMyr = ref(0), targetPct = ref(12)
 const rate = ref(0), apFee = ref(10500), port = ref(2500), inland = ref(250), japanInland = ref(0)
 const reconMyr = computed(() => Math.round((japanInland.value || 0) * rate.value))      // Japan inland transfer in RM (the car is far from the port); 0 unless you add it
 const fees = useFeeTable()      // my own fee table (My account), else the CIF rates table
-const result = ref<any>(null)
+// what Calculate worked out (the duty and the figures typed), kept so that a CIF typed over the result recounts without using another calculation
+const done = ref<any>(null)
+const cifIn = ref<number | null>(null)
+const cifName = computed(() => (useLook().isPartner.value ? 'CIF' : 'Agent fee & shipping'))
+const result = computed(() => {
+  const d = done.value
+  if (!d) return null
+  const costs = { ...d.costs, agentTiers: typedCif(cifIn.value) }
+  let body = d.bodyJpy, maxBid: number | null = null
+  if (d.mode === 'maxbid') { maxBid = maxBidJpy({ sellMyr: d.sellMyr, targetPct: d.targetPct, ...costs }); body = maxBid }
+  const p = offerPricing({ historyJpy: body || null, rate: costs.rate, dutyMyr: d.duty.dutyMyr, agentTiers: costs.agentTiers, portMyr: costs.portMyr, inlandMyr: costs.inlandMyr, apFeeMyr: costs.apFeeMyr })
+  const m = d.sellMyr > 0 && body ? marginAtBid({ bodyJpy: body, sellMyr: d.sellMyr, ...costs }) : null
+  const warnings = [...d.duty.warnings]
+  if (d.mode === 'maxbid' && !maxBid) warnings.push('Even a ¥0 price cannot reach that margin: duty and fees alone are too high for this selling price.')
+  return { duty: d.duty, p, m, bodyJpy: body || 0, maxBid, warnings, standardCif: body ? agentFeeJpy(body) : null }
+})
 const myr = (n: number | null | undefined) => (n == null ? '–' : Math.round(n).toLocaleString('en-US'))
 const limitText = computed(() => status.value?.period === 'once' ? 'The Free plan includes one calculation.' : status.value?.period ? `Your plan includes ${status.value.uses} calculation(s) per ${status.value.period}.` : '')
 
@@ -107,7 +122,7 @@ const matches = computed<Docket[]>(() => {
     return words.every((w) => hay.includes(w))
   }).slice(0, 30)
 })
-function pick(d: Docket) { docket.value = d; result.value = null }
+function pick(d: Docket) { docket.value = d; done.value = null }
 
 onMounted(async () => {
   try {
@@ -136,13 +151,7 @@ async function calculate() {
     const standardFare = ref_.value!.currencies.find((c: any) => c.code === (d.currency_code || 'JPY'))?.standard_fare_myr ?? undefined
     const duty = calcDuty({ docket: d, mfgYear: year.value, mfgMonth: month.value, rate: rate.value, rates: ref_.value!.rates, standardFare, vehicleType: vtype.value })
     const costs = { rate: rate.value, dutyMyr: duty.dutyMyr || 0, reconMyr: reconMyr.value, portMyr: port.value, inlandMyr: inland.value, apFeeMyr: apFee.value }
-    let body = bodyJpy.value, maxBid: number | null = null
-    if (mode.value === 'maxbid') { maxBid = maxBidJpy({ sellMyr: sellMyr.value, targetPct: targetPct.value || 0, ...costs }); body = maxBid }
-    const p = offerPricing({ historyJpy: body || null, rate: rate.value, dutyMyr: duty.dutyMyr, portMyr: port.value, inlandMyr: inland.value, apFeeMyr: apFee.value })
-    const m = sellMyr.value > 0 && body ? marginAtBid({ bodyJpy: body, sellMyr: sellMyr.value, ...costs }) : null
-    const warnings = [...duty.warnings]
-    if (mode.value === 'maxbid' && !maxBid) warnings.push('Even a ¥0 price cannot reach that margin: duty and fees alone are too high for this selling price.')
-    result.value = { duty, p, m, bodyJpy: body || 0, maxBid: mode.value === 'maxbid' ? maxBid : null, warnings }
+    done.value = { duty, costs, mode: mode.value, bodyJpy: bodyJpy.value, sellMyr: sellMyr.value, targetPct: targetPct.value || 0 }
   } catch (e: any) { err.value = e.message } finally { busy.value = false }
 }
 </script>

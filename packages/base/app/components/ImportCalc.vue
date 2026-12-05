@@ -49,7 +49,7 @@
       </div>
       <table v-if="!isLite && pricing.importMyr != null" class="spec bk">
         <tr><td>Car price<span v-if="pricing.bodyJpy != null" class="yn">¥{{ Math.round(pricing.bodyJpy).toLocaleString('en-US') }}</span></td><td class="r"><span class="cell"><span class="sy">RM</span><span>{{ amt(pricing.bodyMyr) }}</span></span></td></tr>
-        <tr><td>{{ L.agent }}<span v-if="pricing.agentJpy != null" class="yn">¥{{ Math.round(pricing.agentJpy).toLocaleString('en-US') }}</span></td><td class="r"><span class="cell"><span class="sy">RM</span><span>{{ amt(pricing.agentMyr) }}</span></span></td></tr>
+        <tr><td>{{ L.agent }}<br /><CifField v-model="cifIn" :standard="standardCif" :car-fee="carFee" :label="L.agent" /></td><td class="r"><span class="cell"><span class="sy">RM</span><span>{{ amt(pricing.agentMyr) }}</span></span></td></tr>
         <tr><td>Customs duty<span v-if="duty?.multiplier" class="muted small"> ({{ Math.round(duty.multiplier * 10000) / 100 }}%)</span></td><td class="r"><span class="cell"><span class="sy">RM</span><span>{{ amt(duty?.dutyMyr) }}</span></span></td></tr>
         <tr><td>Port clearance</td><td class="r"><span class="inbox"><span class="sy">RM</span><NumInput v-model="port" class="fee" aria-label="Port clearance in RM" /></span></td></tr>
         <tr><td>{{ L.inland }}</td><td class="r"><span class="inbox"><span class="sy">RM</span><NumInput v-model="inland" class="fee" :aria-label="L.inland + ' in RM'" /></span></td></tr>
@@ -58,7 +58,7 @@
       </table>
       <table v-else-if="pricing.importMyr != null" class="spec">
         <tr><td>Car price<span v-if="isLite && pricing.bodyJpy != null" class="yn">¥{{ Math.round(pricing.bodyJpy).toLocaleString('en-US') }}</span></td><td class="r" :class="{ feecell: isLite }"><template v-if="isLite"><span>RM</span><span class="amt">{{ amt(pricing.bodyMyr) }}</span></template><template v-else>{{ rmf(pricing.bodyMyr) }}</template></td></tr>
-        <tr><td>{{ L.agent }}<span v-if="isLite && pricing.agentJpy != null" class="yn">¥{{ Math.round(pricing.agentJpy).toLocaleString('en-US') }}</span></td><td class="r" :class="{ feecell: isLite }"><template v-if="isLite"><span>RM</span><span class="amt">{{ amt(pricing.agentMyr) }}</span></template><template v-else>{{ rmf(pricing.agentMyr) }}</template></td></tr>
+        <tr><td>{{ L.agent }}<br /><CifField v-model="cifIn" :standard="standardCif" :car-fee="carFee" :label="L.agent" /></td><td class="r" :class="{ feecell: isLite }"><template v-if="isLite"><span>RM</span><span class="amt">{{ amt(pricing.agentMyr) }}</span></template><template v-else>{{ rmf(pricing.agentMyr) }}</template></td></tr>
         <tr><td>Customs duty<span v-if="duty?.multiplier" class="muted small"> ({{ Math.round(duty.multiplier * 10000) / 100 }}%)</span></td><td class="r" :class="{ feecell: isLite }"><template v-if="isLite"><span>RM</span><span class="amt">{{ amt(duty?.dutyMyr) }}</span></template><template v-else>{{ rmf(duty?.dutyMyr) }}</template></td></tr>
         <tr><td>Port clearance</td><td class="r feecell"><span>RM</span><NumInput v-model="port" class="fee" aria-label="Port clearance in RM" /></td></tr>
         <tr><td>{{ L.inland }}</td><td class="r feecell"><span>RM</span><NumInput v-model="inland" class="fee" :aria-label="L.inland + ' in RM'" /></td></tr>
@@ -66,13 +66,13 @@
         <tr class="sum"><td><b>Import price</b></td><td class="r" :class="{ feecell: isLite }"><template v-if="isLite"><span>RM</span><b class="amt">{{ amt(pricing.importMyr) }}</b></template><b v-else>{{ rmf(pricing.importMyr) }}</b></td></tr>
       </table>
       <div v-else class="muted small" style="margin-top: 10px">{{ !docket ? 'Choose a docket to see the duty and the import price.' : !price ? 'Type the car price.' : !regMonth ? 'Choose the month first registered.' : 'The duty could not be worked out for this docket.' }}</div>
-      <p class="muted small" style="margin-top: 8px">An estimate at ¥1 = RM {{ rateUsed }}. Port, {{ L.inland.toLowerCase() }} and AP fee are yours to change. Recon and prep are not included. The real duty is set by Customs.</p>
+      <p class="muted small" style="margin-top: 8px">An estimate at ¥1 = RM {{ rateUsed }}. {{ L.agent }}, port, {{ L.inland.toLowerCase() }} and AP fee are yours to change. Recon and prep are not included. The real duty is set by Customs.</p>
     </template>
   </div>
 </template>
 
 <script setup lang="ts">
-import { calcDuty, offerPricing, docketPool, docketBrand, docketLine, type Docket, type DutyRate } from '@aim/core'
+import { calcDuty, offerPricing, agentFeeJpy, typedCif, docketPool, docketBrand, docketLine, type Docket, type DutyRate } from '@aim/core'
 
 // The import price of one car: pick the customs docket, the duty is worked out in the browser. Used for One price cars and for cars with no docket yet.
 const emit = defineEmits<{ (e: 'result', v: { importMyr: number | null; rate: number }): void }>()      // the page shows the estimate and the rate used up by the price
@@ -130,7 +130,10 @@ const duty = computed(() => {
   const standardFare = r.currencies.find((c: any) => c.code === (d.currency_code || 'JPY'))?.standard_fare_myr ?? undefined
   return calcDuty({ docket: d, mfgYear: regYear.value, mfgMonth: regMonth.value, rate: rateUsed.value, rates: r.rates, standardFare, vehicleType: vtype.value, cc: d.cc ? undefined : props.car?.engine_cc || undefined })
 })
-const pricing = computed(() => offerPricing({ historyJpy: price.value || null, rate: rateUsed.value, dutyMyr: duty.value?.dutyMyr ?? null, portMyr: Number(port.value || 0), inlandMyr: Number(inland.value || 0), apFeeMyr: Number(apFee.value || 0), onePrice: props.onePrice }))
+const cifIn = ref<number | null>(null)      // a CIF typed over the standard figure, for this estimate only
+const standardCif = computed(() => (price.value ? agentFeeJpy(price.value, undefined, props.onePrice) : null))
+const carFee = computed(() => (price.value ? agentFeeJpy(price.value) : null))
+const pricing = computed(() => offerPricing({ agentTiers: typedCif(cifIn.value), historyJpy: price.value || null, rate: rateUsed.value, dutyMyr: duty.value?.dutyMyr ?? null, portMyr: Number(port.value || 0), inlandMyr: Number(inland.value || 0), apFeeMyr: Number(apFee.value || 0), onePrice: props.onePrice }))
 
 watch([() => pricing.value.importMyr, rateUsed], ([m, r]) => emit('result', { importMyr: m as number | null, rate: r as number }), { immediate: true })
 onMounted(async () => {

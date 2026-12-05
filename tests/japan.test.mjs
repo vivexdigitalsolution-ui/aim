@@ -1,5 +1,5 @@
 // Japan car file rules.   node tests/japan.test.mjs
-import { pipelineOf, dealerCarPrice, depositJpy, dealerBill, carMaxBidJpy, carCosts, exportEstimate, netCostJpy, pickRate, cifGuide, carResult } from '../packages/core/src/index.ts'
+import { pipelineOf, dealerCarPrice, depositJpy, dealerBill, carMaxBidJpy, carCosts, exportEstimate, netCostJpy, pickRate, cifGuide, carResult, setFeeTable, agentFeeJpy, typedCif, maxBidJpy, landedMyr } from '../packages/core/src/index.ts'
 
 let fails = 0
 const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++ }
@@ -55,5 +55,16 @@ ok(res.receivedJpy === 5400000 && res.costJpy === 4700000 && res.marginJpy === 7
 ok(carResult(won, cost, { total: 5300000, status: 'open' }, null).marginJpy === 600000 && carResult(won, cost, { total: 5300000, status: 'open' }, null).finalJpy === null, 'the invoice wins; no commission known: no final figure')
 ok(carResult(won, cost, { total: 1, status: 'cancelled' }, 0).receivedJpy === 5400000, 'a cancelled invoice is ignored')
 ok(carResult({ ...won, cif_charge_jpy: null }, cost, null, 5).finalJpy === null, 'CIF unknown: margin unknown')
+const std = [{ upTo: 5000000, fee: 250000 }, { upTo: 14000000, fee: 300000 }, { upTo: null, fee: 5, pct: true }]
+setFeeTable({ tiers: std, extraJpy: 50000, onePriceJpy: 50000, confirmedJpy: 300000 })
+ok(agentFeeJpy(3000000) === 300000 && agentFeeJpy(6000000) === 300000, 'estimate: the confirmed CIF takes the place of the amount and the Free extra')
+ok(agentFeeJpy(20000000) === 1050000, 'estimate: a percentage band stays with the table')
+ok(agentFeeJpy(3000000, undefined, true) === 350000, 'estimate: a One Price car keeps its extra')
+ok(agentFeeJpy(3000000, typedCif(180000)) === 180000 && agentFeeJpy(3000000, typedCif(0), true) === 0 && typedCif(null) === undefined && typedCif(-1) === undefined, 'estimate: a typed CIF is exactly what is typed')
+setFeeTable({ tiers: std, extraJpy: 50000, onePriceJpy: 50000 })
+ok(agentFeeJpy(3000000) === 300000 && agentFeeJpy(6000000) === 350000, 'estimate: nothing confirmed, as before')
+const costs = { rate: 0.03, dutyMyr: 1000, reconMyr: 0, portMyr: 0, inlandMyr: 0, apFeeMyr: 0 }
+ok(landedMyr(1000000, { ...costs, agentTiers: typedCif(100000) }) === 34000 && maxBidJpy({ sellMyr: 100000, targetPct: 0, ...costs, agentTiers: typedCif(0) }) > maxBidJpy({ sellMyr: 100000, targetPct: 0, ...costs }), 'a typed CIF counts in the landed price and the highest price')
+setFeeTable(null)
 console.log(fails ? `\n${fails} FAILED` : '\nALL PASSED')
 process.exit(fails ? 1 : 0)

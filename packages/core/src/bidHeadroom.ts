@@ -5,12 +5,12 @@ import { margin, maxLandedFor, conservativeSell, confidence, type MarketStats, t
 import { BID_STEP } from './historyPrice.ts'
 import type { IdMarketRow } from './marketSnapshot.ts'
 
-export interface BidCosts { rate: number; dutyMyr: number; reconMyr: number; portMyr?: number; inlandMyr?: number; apFeeMyr?: number }
+export interface BidCosts { rate: number; dutyMyr: number; reconMyr: number; portMyr?: number; inlandMyr?: number; apFeeMyr?: number; agentTiers?: AgentTier[] }
 const fees = (c: BidCosts) => ({ portMyr: c.portMyr ?? DEFAULT_PORT_MYR, inlandMyr: c.inlandMyr ?? DEFAULT_INLAND_MYR, apFeeMyr: c.apFeeMyr ?? DEFAULT_AP_FEE_MYR })
 
 /** Landed cost in RM (body + agent & shipping + duty + port + inland + AP fee) of a winning bid, or null without a rate. */
 export function landedMyr(bodyJpy: number, c: BidCosts): number | null {
-  return offerPricing({ historyJpy: bodyJpy, rate: c.rate, dutyMyr: c.dutyMyr, ...fees(c) }).importMyr
+  return offerPricing({ historyJpy: bodyJpy, rate: c.rate, dutyMyr: c.dutyMyr, agentTiers: c.agentTiers, ...fees(c) }).importMyr
 }
 
 /** Profit and margin (on cost) if the car is won at `bodyJpy` and sold at `sellMyr`. */
