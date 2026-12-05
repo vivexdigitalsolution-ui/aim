@@ -41,9 +41,10 @@ export function useMarginBoard() {
       const ref = await loadRef()
       rate.value = ref.fx['JPY']?.rate || 0
       // the Offer report's own settings, so staff see the same numbers as the report
-      const pr = await db.from('calc_presets').select('preset_key,amount').in('preset_key', ['offer_port_myr', 'offer_inland_myr', 'offer_ap_fee_myr'])
+      const pre = useLook().isPartner.value ? 'lite' : 'offer'      // the Partner version keeps its own shared fee defaults
+      const pr = await db.from('calc_presets').select('preset_key,amount').in('preset_key', [pre + '_port_myr', pre + '_inland_myr', pre + '_ap_fee_myr'])
       const g = (k: string) => Number((pr.data || []).find((r: any) => r.preset_key === k)?.amount)
-      fees.value = { portMyr: g('offer_port_myr') >= 0 ? g('offer_port_myr') : DEFAULT_PORT_MYR, inlandMyr: g('offer_inland_myr') >= 0 ? g('offer_inland_myr') : DEFAULT_INLAND_MYR, apFeeMyr: g('offer_ap_fee_myr') >= 0 ? g('offer_ap_fee_myr') : DEFAULT_AP_FEE_MYR }
+      fees.value = { portMyr: g(pre + '_port_myr') >= 0 ? g(pre + '_port_myr') : pre === 'lite' ? 0 : DEFAULT_PORT_MYR, inlandMyr: g(pre + '_inland_myr') >= 0 ? g(pre + '_inland_myr') : pre === 'lite' ? 0 : DEFAULT_INLAND_MYR, apFeeMyr: g(pre + '_ap_fee_myr') >= 0 ? g(pre + '_ap_fee_myr') : pre === 'lite' ? 0 : DEFAULT_AP_FEE_MYR }
     } else {
       const r = await db.rpc('ap_jpy_rate')
       if (r.error) throw r.error
@@ -79,6 +80,7 @@ export function useMarginBoard() {
     if (!isStaff.value && parts.size) {
       const first = parts.values().next().value!
       fees.value = { portMyr: first.portMyr, inlandMyr: first.inlandMyr, apFeeMyr: fees.value.apFeeMyr }
+      if (useLook().isPartner.value) { const e = (await db.rpc('import_fees_lite')).data?.effective; if (e) fees.value = { portMyr: Number(e.port_myr) || 0, inlandMyr: Number(e.inland_myr) || 0, apFeeMyr: Number(e.ap_fee_myr) || 0 } }
       for (const [id, pt] of parts) cost.set(id, pt.dutyMyr)
     }
 

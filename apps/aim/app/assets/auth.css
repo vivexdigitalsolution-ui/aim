@@ -15,7 +15,7 @@
 .apw button { min-height: 44px; border: 0; background: transparent; color: var(--ac2); font-size: 13px; font-weight: 600; padding: 0 14px; cursor: pointer; }
 .arow { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .alink { color: var(--ac2); font-weight: 600; background: none; border: 0; padding: 0; cursor: pointer; }
-.abtn { min-height: 48px; border: 0; border-radius: 10px; background: var(--ac); color: #1a0b05; font-size: 15px; font-weight: 800; cursor: pointer; display: grid; place-items: center; width: 100%; }
+.abtn { min-height: 48px; border: 0; border-radius: 10px; background: var(--ac); color: var(--onac, #1a0b05); font-size: 15px; font-weight: 800; cursor: pointer; display: grid; place-items: center; width: 100%; }
 .abtn.ghost { background: var(--s2); border: 1px solid #3a3a44; color: var(--tx); font-weight: 600; }
 .abtn:disabled { opacity: .5; cursor: default; }
 .acentre { text-align: center; color: var(--mu); }

@@ -3,9 +3,15 @@
     <!-- the AIM sign-in pages: the brand panel beside the form; on a phone it becomes a header above it.
          Keep this note INSIDE the box: a note above it makes a second top part in the local server, and the page change then stays blank. -->
     <section class="brandside">
-      <div class="who"><span class="mark">AIM</span><span><b>Auction Import Margin</b><small>For AP holders and car dealers</small></span></div>
+      <div v-if="isPartner" class="who"><span class="mark">PAW</span><span><b>PAW-J Partner</b><small>Japan auction cars for Malaysian dealers</small></span></div>
+      <div v-else class="who"><span class="mark">AIM</span><span><b>Auction Import Margin</b><small>For AP holders and car dealers</small></span></div>
 
-      <div class="pitch">
+      <div v-if="isPartner" class="pitch">
+        <h2>Japan auction cars, <br class="wide" /><span>priced in RM.</span></h2>
+        <p class="lead">See the import price, a suggested bid and the closing time of every car. Place your bid order in a minute.</p>
+        <p><NuxtLink to="/about" class="alink">About PAW-J ›</NuxtLink></p>
+      </div>
+      <div v-else class="pitch">
         <template v-if="kind === 'signin'">
           <h2>See the real cost <br class="wide" /><span>before you bid.</span></h2>
           <p class="lead">Japan auction cars, with the import cost worked out in ringgit.</p>
@@ -24,7 +30,7 @@
         <h2 v-else class="devh">See the real cost <br class="wide" /><span>before you bid.</span></h2>
       </div>
 
-      <div v-if="kind === 'signin'" class="extra">
+      <div v-if="kind === 'signin' && !isPartner" class="extra">
         <div class="cards">
           <article>
             <header><i><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M18 9a6 6 0 10-12 0c0 6-2 7-2 7h16s-2-1-2-7M10 20a2 2 0 004 0" /></svg></i><span><b>New car alerts</b><small>When a car fits your buy list</small></span></header>
@@ -67,10 +73,10 @@
       <div class="formbox">
         <slot />
         <footer class="legal">
-          <span>{{ APP_ABOUT }}</span>
+          <span v-if="!isPartner">{{ APP_ABOUT }}</span>
           <span v-if="kind === 'register'">See our <NuxtLink to="/terms">Terms and Conditions</NuxtLink> and <NuxtLink to="/privacy">Privacy Policy</NuxtLink>.</span>
           <span v-else>By signing in, you agree to our <NuxtLink to="/terms">Terms and Conditions</NuxtLink> and confirm you have read our <NuxtLink to="/privacy">Privacy Policy</NuxtLink>.</span>
-          <span>© {{ year }} AIM · Auction Import Margin. All rights reserved.</span>
+          <span>© {{ year }} {{ isPartner ? 'PAW-J Partner' : 'AIM · Auction Import Margin' }}. All rights reserved.</span>
         </footer>
       </div>
     </main>
@@ -80,6 +86,7 @@
 <script setup lang="ts">
 const props = defineProps<{ kind: 'signin' | 'register' | 'sent' | 'device' }>()
 const year = new Date().getFullYear()
+const { isPartner } = useLook()
 const { info, load } = useSigninInfo()
 const rate = computed(() => {
   const r = Number(info.value?.jpy_rate)
@@ -98,7 +105,7 @@ onMounted(() => { if (props.kind === 'signin') load() })
 .brandside { background: var(--s1); border-right: 1px solid var(--line); padding: 40px 56px; display: flex; flex-direction: column; gap: 24px; min-width: 0; }
 .who { display: flex; gap: 12px; align-items: center; }
 .who b { display: block; font-size: 16px; } .who small { display: block; color: var(--mu); font-size: 13px; }
-.mark { width: 44px; height: 44px; border-radius: 12px; background: var(--ac); color: #1a0b05; display: grid; place-items: center; font-weight: 800; font-size: 15px; flex: none; }
+.mark { width: 44px; height: 44px; border-radius: 12px; background: var(--ac); color: var(--onac, #1a0b05); display: grid; place-items: center; font-weight: 800; font-size: 15px; flex: none; }
 .pitch { margin-top: auto; max-width: 620px; display: flex; flex-direction: column; gap: 16px; }
 .pitch h2 { font-size: 40px; line-height: 1.14; letter-spacing: -1px; } .pitch h2 span { color: var(--ac2); }
 .lead { color: #b9b9c4; font-size: 17px; }
@@ -106,7 +113,7 @@ onMounted(() => { if (props.kind === 'signin') load() })
 .steps { list-style: none; padding: 0; display: grid; gap: 16px; }
 .steps li { display: flex; gap: 14px; }
 .steps i { flex: none; width: 34px; height: 34px; border-radius: 50%; border: 2px solid var(--ac); color: var(--ac2); display: grid; place-items: center; font-style: normal; font-weight: 800; }
-.steps i.on { background: var(--ac); color: #1a0b05; }
+.steps i.on { background: var(--ac); color: var(--onac, #1a0b05); }
 .steps b { display: block; font-size: 16px; } .steps small { display: block; color: var(--mu); font-size: 14px; }
 .freebox { background: var(--bg); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; line-height: 1.7; color: #d6d6de; }
 .freebox b { display: block; color: var(--tx); }
@@ -115,7 +122,7 @@ onMounted(() => { if (props.kind === 'signin') load() })
 .cards article { background: var(--bg); border: 1px solid var(--line); border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .cards header { display: flex; gap: 10px; align-items: center; }
 .cards header i { flex: none; width: 36px; height: 36px; border-radius: 10px; background: var(--ac); display: grid; place-items: center; }
-.cards svg { width: 19px; height: 19px; fill: none; stroke: #1a0b05; stroke-width: 2.2; }
+.cards svg { width: 19px; height: 19px; fill: none; stroke: var(--onac, #1a0b05); stroke-width: 2.2; }
 .cards header b { display: block; font-size: 14px; } .cards header small { display: block; color: var(--mu); font-size: 12px; }
 .demo { display: grid; gap: 8px; }
 .newcar { display: flex; justify-content: space-between; gap: 8px; background: var(--s2); border-radius: 10px; padding: 9px 11px; font-size: 13px; }

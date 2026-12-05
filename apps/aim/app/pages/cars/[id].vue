@@ -39,11 +39,11 @@
           <div class="actrow">
             <button v-if="!isHub" class="btn ghost sm" :class="{ starred: watching }" @click="star"><StarIcon :filled="watching" />{{ watching ? 'On your watchlist' : 'Watch this car' }}</button>
             <button v-if="isStaff" class="btn ghost sm" :class="{ starred: recs.has(car.id) }" @click="recommend">{{ recs.has(car.id) ? '✔ Recommended' : '＋ Recommend this car' }}</button>
-            <NuxtLink v-if="hasFeature('price_history')" :to="`/history?brand=${encodeURIComponent(car.brand)}&model=${encodeURIComponent(String(car.model).split(' ')[0])}`" class="btn ghost sm" style="display: inline-flex; align-items: center; gap: 6px; text-decoration: none; white-space: nowrap"><svg class="gicon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18" /><path d="m7 15 4-4 3 3 5-6" /></svg>What it sold for</NuxtLink>
+            <NuxtLink v-if="hasFeature('price_history') && toolOn('history')" :to="`/history?brand=${encodeURIComponent(car.brand)}&model=${encodeURIComponent(String(car.model).split(' ')[0])}`" class="btn ghost sm" style="display: inline-flex; align-items: center; gap: 6px; text-decoration: none; white-space: nowrap"><svg class="gicon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18" /><path d="m7 15 4-4 3 3 5-6" /></svg>What it sold for</NuxtLink>
           </div>
           <div style="margin-top: 14px">
-            <NuxtLink v-if="hasFeature('margin_tools')" :to="`/margin?lot=${car.id}`" class="btn" style="display: inline-flex; align-items: center; text-decoration: none">See the margin and bid</NuxtLink>
-            <div v-else class="muted small">Margin, the Malaysian market price and bidding are part of a paid plan. <NuxtLink to="/upgrade" class="ac">See the plans</NuxtLink></div>
+            <NuxtLink v-if="showMargin" :to="`/margin?lot=${car.id}`" class="btn" style="display: inline-flex; align-items: center; text-decoration: none">See the margin</NuxtLink>
+            <div v-else-if="!isPartner && !hasFeature('margin_tools')" class="muted small">Margin, the Malaysian market price and bidding are part of a paid plan. <NuxtLink to="/upgrade" class="ac">See the plans</NuxtLink></div>
           </div>
         </div>
 
@@ -56,12 +56,20 @@
           <div class="price">{{ yenf(recJpy!) }}<small v-if="rateUsed > 0" class="muted rmsmall"> · {{ rmUsed(recJpy!) }}</small></div>
           <div class="muted small">{{ pick === 'low' ? 'The lowest price among the sales behind the recommendation' : pick === 'high' ? 'The highest price among the sales behind the recommendation' : 'What cars like this sold for, on average, rounded up to the next ¥5,000' }}: {{ recBid.basis }}. A guide, not a promise: check the sheet for changes made to a car, which past sales do not record.</div>
           <PriceSales v-if="isStaff" :car="car" :rec="recBid" />
-          <NuxtLink v-if="!hasFeature('margin_tools')" to="/upgrade" class="small ac" style="display: inline-block; margin-top: 6px">See the import cost and margin with a paid plan</NuxtLink>
+          <NuxtLink v-if="!isPartner && !hasFeature('margin_tools')" to="/upgrade" class="small ac" style="display: inline-block; margin-top: 6px">See the import cost and margin with a paid plan</NuxtLink>
         </div>
         <div v-else-if="recNone" class="card">
           <h2>Recommended bid</h2>
           <div><b>No comparable sales</b></div>
           <div class="muted small">No past sale has the same model and trim, chassis code and auction score within 1 year of this car, so no price is suggested.</div>
+        </div>
+
+        <BidBox v-if="canBid" :car="car" :suggest="recJpy" />
+
+        <!-- Partner without the paid figures: the import price from the car's docket, as in the Partner app -->
+        <div v-if="isPartner && !hasFeature('margin_tools')" class="card">
+          <h2>Import price breakdown</h2>
+          <ImportCalc :car="car" :price-jpy="recJpy || (car.start_price_jpy > 0 ? car.start_price_jpy : 0)" :docket-id="null" price-note="(change it to try another price)" />
         </div>
 
         <div v-if="hasFeature('margin_tools')" class="card">
@@ -82,14 +90,14 @@
             </div>
             <table v-if="pricing.importMyr != null" class="spec bk">
               <tr><td>Car price<span v-if="pricing.bodyJpy != null" class="yn">{{ yenf(pricing.bodyJpy) }}</span></td><td class="r"><span class="cell"><span class="sy">RM</span><span>{{ amt(pricing.bodyMyr) }}</span></span></td></tr>
-              <tr><td>Agent fee &amp; shipping<span v-if="pricing.agentJpy != null" class="yn">{{ yenf(pricing.agentJpy) }}</span></td><td class="r"><span class="cell"><span class="sy">RM</span><span>{{ amt(pricing.agentMyr) }}</span></span></td></tr>
+              <tr><td>{{ isPartner ? 'CIF' : 'Agent fee & shipping' }}<span v-if="pricing.agentJpy != null" class="yn">{{ yenf(pricing.agentJpy) }}</span></td><td class="r"><span class="cell"><span class="sy">RM</span><span>{{ amt(pricing.agentMyr) }}</span></span></td></tr>
               <tr><td>Customs duty</td><td class="r"><span class="cell"><span class="sy">RM</span><span>{{ amt(dutyMyr) }}</span></span></td></tr>
               <tr><td>Port clearance</td><td class="r"><span class="inbox"><span class="sy">RM</span><NumInput v-model="portIn" class="fee" aria-label="Port clearance in RM" /></span></td></tr>
-              <tr><td>Inland transfer</td><td class="r"><span class="inbox"><span class="sy">RM</span><NumInput v-model="inlandIn" class="fee" aria-label="Inland transfer in RM" /></span></td></tr>
+              <tr><td>{{ isPartner ? 'Carrier fee' : 'Inland transfer' }}</td><td class="r"><span class="inbox"><span class="sy">RM</span><NumInput v-model="inlandIn" class="fee" aria-label="Inland transfer in RM" /></span></td></tr>
               <tr><td>AP fee</td><td class="r"><span class="inbox"><span class="sy">RM</span><NumInput v-model="apFeeIn" class="fee" aria-label="AP fee in RM" /></span></td></tr>
               <tr class="sum"><td><b>Import price</b></td><td class="r"><span class="cell b"><span class="sy">RM</span><span>{{ amt(pricing.importMyr) }}</span></span></td></tr>
-              <tr v-if="marketMyr"><td>Malaysian market price (typical)</td><td class="r"><span class="cell"><span class="sy">RM</span><span>{{ amt(marketMyr) }}</span></span></td></tr>
-              <tr v-if="marketMyr"><td><b>Margin</b></td><td class="r" :class="marketMyr - pricing.importMyr >= 0 ? 'up' : 'down'"><span class="cell b"><span class="sy">{{ marketMyr - pricing.importMyr < 0 ? '-RM' : 'RM' }}</span><span>{{ amt(marketMyr - pricing.importMyr) }}</span></span></td></tr>
+              <tr v-if="showMargin && marketMyr"><td>Malaysian market price (typical)</td><td class="r"><span class="cell"><span class="sy">RM</span><span>{{ amt(marketMyr) }}</span></span></td></tr>
+              <tr v-if="showMargin && marketMyr"><td><b>Margin</b></td><td class="r" :class="marketMyr - pricing.importMyr >= 0 ? 'up' : 'down'"><span class="cell b"><span class="sy">{{ marketMyr - pricing.importMyr < 0 ? '-RM' : 'RM' }}</span><span>{{ amt(marketMyr - pricing.importMyr) }}</span></span></td></tr>
             </table>
             <div class="feebar">
               <span class="muted small">Port, inland and AP fee are yours to change: the import price recounts as you type.</span>
@@ -150,8 +158,13 @@ const router = useRouter()
 /** Back to the list as it was (filters and all); a car opened from a link goes to the plain list. */
 function back() { if (import.meta.client && (window.history.state as any)?.back) router.back(); else navigateTo('/cars') }
 const now = useNow()
-const { hasFeature, isStaff, user } = useAuth()
+const { hasFeature, hasTier, isStaff, user, profile } = useAuth()
+const { isPartner, toolOn } = useLook()
+// margin figures: part of the plan AND switched on for the dealer's version
+const showMargin = computed(() => hasFeature('margin_tools') && toolOn('margin'))
 const isHub = useRuntimeConfig().public.hub === true      // the staff app: no watchlist, and the poster to send out
+// a dealer bids on the car page: every Partner dealer (the database checks the limit), AIM dealers with a paid plan
+const canBid = computed(() => !isHub && profile.value?.role === 'ap_holder' && (isPartner.value || hasTier('member')))
 const { rate, loadRate, rm } = useRate()
 const watch = useWatch()
 const watching = computed(() => !!car.value && watch.has(car.value.id))
@@ -267,7 +280,7 @@ async function loadCost(lot: any) {
     if (!isStaff.value) {
       // a dealer sees the docket and the duty, port and inland lines on their own (the report shows them too)
       const bd = await db.rpc('ap_lot_breakdown', { p_lot_id: lot.id })
-      if (!bd.error && bd.data) { baseDuty.value = Number(bd.data.duty_myr); ageMonths.value = bd.data.age_months != null ? Number(bd.data.age_months) : null; apPort.value = Number(bd.data.port_myr); apInland.value = Number(bd.data.inland_myr); apFeeRpc.value = Number(bd.data.ap_fee_myr); if (bd.data.docket) docket.value = { ...bd.data.docket, amt_12m_24m: num(bd.data.docket.amt_12m_24m), amt_24m_36m: num(bd.data.docket.amt_24m_36m), amt_36m_48m: num(bd.data.docket.amt_36m_48m), amt_48m_60m: num(bd.data.docket.amt_48m_60m), amt_60m_plus: num(bd.data.docket.amt_60m_plus) }; decisionNote.value = '' }
+      if (!bd.error && bd.data) { baseDuty.value = Number(bd.data.duty_myr); ageMonths.value = bd.data.age_months != null ? Number(bd.data.age_months) : null; apPort.value = Number(bd.data.port_myr); apInland.value = Number(bd.data.inland_myr); apFeeRpc.value = Number(bd.data.ap_fee_myr); if (isPartner.value) { const e = (await db.rpc('import_fees_lite')).data?.effective; if (e) { apPort.value = Number(e.port_myr) || 0; apInland.value = Number(e.inland_myr) || 0; apFeeRpc.value = Number(e.ap_fee_myr) || 0 } } if (bd.data.docket) docket.value = { ...bd.data.docket, amt_12m_24m: num(bd.data.docket.amt_12m_24m), amt_24m_36m: num(bd.data.docket.amt_24m_36m), amt_36m_48m: num(bd.data.docket.amt_36m_48m), amt_48m_60m: num(bd.data.docket.amt_48m_60m), amt_60m_plus: num(bd.data.docket.amt_60m_plus) }; decisionNote.value = '' }
     }
     marketMyr.value = l?.market ? (sellFromRow(l.market.row, l.market.wider).sellMyr || null) : null
     const hist = l?.history?.price, rec = recJpy.value
@@ -359,5 +372,5 @@ onMounted(async () => {
 .price { font-size: 28px; font-weight: 800; margin-top: 4px; }
 .spec { width: 100%; border-collapse: collapse; margin-top: 8px; } .spec td { padding: 6px 0; border-bottom: 1px solid var(--line); } .spec td:first-child { color: var(--mu); width: 42%; }
 @media (max-width: 860px) { .two { grid-template-columns: 1fr; } }
-.pickrow { display: flex; margin: 10px 0 8px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; } .pickrow button { flex: 1; background: transparent; border: 0; color: inherit; padding: 7px 6px; cursor: pointer; font-weight: 600; font-size: 13px; } .pickrow button + button { border-left: 1px solid var(--line); } .pickrow button.on { background: var(--ac); color: #1a0b05; }
+.pickrow { display: flex; margin: 10px 0 8px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; } .pickrow button { flex: 1; background: transparent; border: 0; color: inherit; padding: 7px 6px; cursor: pointer; font-weight: 600; font-size: 13px; } .pickrow button + button { border-left: 1px solid var(--line); } .pickrow button.on { background: var(--ac); color: var(--onac, #1a0b05); }
 </style>

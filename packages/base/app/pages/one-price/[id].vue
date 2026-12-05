@@ -87,7 +87,7 @@ const db = useDb()
 const route = useRoute()
 const { rate, loadRate, rm } = useRate()
 const { hasFeature, isStaff } = useAuth()
-const isLite = useRuntimeConfig().public.appKind === 'lite'
+const isLite = useLook().isPartner.value      // the Partner version: its wording and its own import fee defaults
 const isHub = useRuntimeConfig().public.hub === true
 const watch = useWatch()
 const calc = ref<{ importMyr: number | null; rate: number } | null>(null)      // from the breakdown: the estimate and the rate in use (a typed rate moves every RM figure)

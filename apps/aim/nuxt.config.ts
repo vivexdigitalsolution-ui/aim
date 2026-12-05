@@ -8,7 +8,7 @@ export default defineNuxtConfig({
   ssr: false,
   devtools: { enabled: false },
   // full paths, not '~/…': the hub builds on top of this app, and there '~' means the hub's own folder
-  css: ['main', 'auth', 'members'].map((f) => fileURLToPath(new URL(`./app/assets/${f}.css`, import.meta.url))),
+  css: ['main', 'auth', 'members', 'partner'].map((f) => fileURLToPath(new URL(`./app/assets/${f}.css`, import.meta.url))),
   build: { transpile: ['@aim/core'] },
   app: {
     pageTransition: { name: 'page', mode: 'out-in' },

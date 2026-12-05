@@ -101,13 +101,13 @@ function lines(t: Plan) {
 .plan h2 { margin: 0; }
 .cur:not(.hot) { border-color: var(--mu); }
 .hot { border: 2px solid var(--ac); box-shadow: 0 0 0 4px var(--acbg), 0 10px 30px rgba(0, 0, 0, .18); position: relative; }
-.ribbon { position: absolute; top: -12px; left: 50%; transform: translateX(-50%); background: var(--ac); color: #1a0b05; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; border-radius: 20px; padding: 3px 12px; white-space: nowrap; }
+.ribbon { position: absolute; top: -12px; left: 50%; transform: translateX(-50%); background: var(--ac); color: var(--onac, #1a0b05); font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; border-radius: 20px; padding: 3px 12px; white-space: nowrap; }
 .hot .price { font-size: 26px; }
 .seg { display: inline-grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 12px; margin-bottom: 18px; max-width: 100%; }
 .seg button { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; padding: 8px 16px; border-radius: 9px; border: 0; background: transparent; color: var(--tx); font-weight: 600; cursor: pointer; }
-.seg button.on { background: var(--ac); color: #1a0b05; }
+.seg button.on { background: var(--ac); color: var(--onac, #1a0b05); }
 .save { font-size: 11px; font-weight: 700; background: var(--okbg); color: var(--ok); border-radius: 20px; padding: 1px 8px; }
-.seg button.on .save { background: rgba(0, 0, 0, .18); color: #1a0b05; }
+.seg button.on .save { background: rgba(0, 0, 0, .18); color: var(--onac, #1a0b05); }
 .savebox { font-size: 13px; }
 .savebox b { color: var(--ok); }
 .price { font-size: 22px; font-weight: 600; }

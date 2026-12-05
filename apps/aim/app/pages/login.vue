@@ -2,7 +2,7 @@
   <AuthShell kind="signin">
     <nav class="atabs" aria-label="Sign in or register"><NuxtLink to="/login" class="on" aria-current="page">Sign in</NuxtLink><NuxtLink to="/register">New dealer</NuxtLink></nav>
     <form class="aform" novalidate @submit.prevent="submit">
-      <div><h1>Welcome back</h1><p class="intro">Sign in to your AIM account.</p></div>
+      <div><h1>Welcome back</h1><p class="intro">{{ isPartner ? 'Sign in to see the cars and place bid orders.' : 'Sign in to your AIM account.' }}</p></div>
       <div v-if="route.query.ended" class="okmsg">Your viewing time has ended. Thank you for visiting: ask us in the shop if you want to look again.</div>
       <label class="afield">Email<input v-model="email" type="email" autocomplete="email" placeholder="you@company.com" /></label>
       <div class="afield">
@@ -21,6 +21,7 @@
 <script setup lang="ts">
 definePageMeta({ layout: false })
 const { signIn, resetPassword, profile } = useAuth()
+const { isPartner } = useLook()
 const route = useRoute()
 const email = ref(''), password = ref(''), show = ref(false), busy = ref(false), error = ref(''), info = ref('')
 async function forgot() {

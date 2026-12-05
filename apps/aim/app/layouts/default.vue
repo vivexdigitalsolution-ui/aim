@@ -1,5 +1,6 @@
 <template>
   <div v-if="!showShell" class="authshell"><slot /></div>
+  <PartnerShell v-else-if="isPartner"><slot /></PartnerShell>
   <div v-else class="shell">
     <aside class="side">
       <div class="brand"><div class="logo">AIM</div><div><b>Auction Import Margin</b><small>{{ isStaff ? 'Staff' : profile?.role === 'customer' ? 'Guest' : 'AP holder' }}</small></div></div>
@@ -32,6 +33,7 @@
 import type { NavItem } from '~/components/NavPill.vue'
 const { user, profile, isStaff, isAdmin, hasTier, hasFeature, planNow, planLabel, signOut } = useAuth()
 const route = useRoute()
+const { isPartner, toolOn } = useLook()
 const showShell = computed(() => !!user.value && profile.value?.status === 'active' && route.path !== '/login' && route.path !== '/pending' && route.path !== '/verify')
 const reviewCount = useState<number | null>('review-count', () => null)
 const bidCount = useState<number | null>('bid-count', () => null)
@@ -40,7 +42,7 @@ const pendingAps = useState<number | null>('pending-aps', () => null)
 const openRequests = useState<number | null>('open-requests', () => null)
 const db = useDb()
 const { level: sysLevel, label: sysLabel, load: loadStatus } = useSystemStatus()
-const items = computed<NavItem[]>(() => profile.value?.role === 'customer' ? [{ to: '/', label: 'Home', short: 'Home', icon: 'home' }, { to: '/for-you', label: 'Cars for you', short: 'Cars', icon: 'cars' }, { to: '/referrals', label: 'My referrals', short: 'Referrals', icon: 'users' }] : [
+const allItems = computed<NavItem[]>(() => profile.value?.role === 'customer' ? [{ to: '/', label: 'Home', short: 'Home', icon: 'home' }, { to: '/for-you', label: 'Cars for you', short: 'Cars', icon: 'cars' }, { to: '/referrals', label: 'My referrals', short: 'Referrals', icon: 'users' }] : [
   { to: '/', label: 'Dashboard', short: 'Home', icon: 'home' },
   { to: '/cars', label: 'Cars', short: 'Cars', icon: 'cars' },
   ...[{ to: '/today', label: 'Today for you', short: 'Today', icon: 'today', locked: !hasFeature('margin_tools') }, { to: '/margin', label: 'Margin analysis', short: 'Margin', icon: 'margin', locked: !hasFeature('margin_tools') }, { to: '/explorer', label: 'Market explorer', short: 'Explorer', icon: 'explorer', locked: !hasFeature('margin_tools') }],
@@ -65,6 +67,8 @@ const items = computed<NavItem[]>(() => profile.value?.role === 'customer' ? [{ 
 // phone bottom bar: 4 main pages + a More button that opens the rest
 const moreOpen = ref(false)
 watch(() => route.path, () => { moreOpen.value = false })
+// a dealer's version may not have every extra screen (hub > Membership > Versions)
+const items = computed(() => allItems.value.filter((i) => isStaff.value || TOOLS.every((t) => t.path !== i.to || toolOn(t.key))))
 const mainTo = computed(() => profile.value?.role === 'customer' ? ['/', '/for-you'] : isStaff.value ? ['/', '/cars', '/bids', '/review'] : ['/', '/cars', '/watchlist', hasTier('member') ? '/orders' : '/calculator'])
 const barItems = computed(() => mainTo.value.map((t) => items.value.find((i) => i.to === t)).filter(Boolean) as NavItem[])
 const moreItems = computed(() => (profile.value?.role === 'customer' ? [] : items.value.filter((i) => !mainTo.value.includes(i.to))))

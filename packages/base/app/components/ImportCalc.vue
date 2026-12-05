@@ -94,7 +94,7 @@ async function saveType() {
     vtNote.value = error ? 'Could not save: ' + error.message : 'Saved for every car of this model. Run node recalc-duty.js to update the saved duty of the open cars.'
   } finally { vtBusy.value = false }
 }
-const isLite = useRuntimeConfig().public.appKind === 'lite'
+const isLite = useLook().isPartner.value      // the Partner version: its wording and its own import fee defaults
 const L = isLite ? { inland: 'Carrier fee', agent: 'CIF' } : { inland: 'Inland transfer', agent: 'Agent fee & shipping' }
 const amt = (n: number | null | undefined) => rmf(n).replace(/^(RM|¥)\s*/, '')      // the number alone: the RM sits in its own column so every line lines up
 const customRate = ref<number | null>(null)      // a rate typed here (e.g. the rate you really pay); empty = the live rate

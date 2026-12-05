@@ -120,6 +120,7 @@ onMounted(async () => {
     if (error) throw error
     ref_.value = { dockets: (data.dockets || []).map((d: any) => ({ ...d, amt_12m_24m: n(d.amt_12m_24m), amt_24m_36m: n(d.amt_24m_36m), amt_36m_48m: n(d.amt_36m_48m), amt_48m_60m: n(d.amt_48m_60m), amt_60m_plus: n(d.amt_60m_plus) })), rates: (data.rates || []).map((r: any) => ({ ...r, multiplier: Number(r.multiplier) })), currencies: data.currencies || [] }
     rate.value = Number(data.jpy_rate) || 0; port.value = Number(data.port_myr); inland.value = Number(data.inland_myr); apFee.value = Number(data.ap_fee_myr)
+    if (useLook().isPartner.value) { const e = (await db.rpc('import_fees_lite')).data?.effective; if (e) { port.value = Number(e.port_myr) || 0; inland.value = Number(e.inland_myr) || 0; apFee.value = Number(e.ap_fee_myr) || 0 } }
   } catch (e: any) { err.value = /calculator_limit/.test(e.message) ? 'Your plan has no calculations left.' : e.message } finally { loading.value = false }
 })
 const n = (v: unknown) => (v === null || v === undefined ? null : Number(v))

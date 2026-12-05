@@ -4,7 +4,7 @@
   --ac: #2268b8; --ac2: #2268b8; --acbg: #e6f0fb; --yl: #ffc800; --ylbg: #fff1b8; --yltx: #5c4500;
   --s1: #ffffff; --s2: #f3f5f8; --s3: #e6ebf3;
   --ok: #12845b; --okbg: #e3f6ee; --bad: #c8372d; --badbg: #fdeceb; --warn: #a15c00; --warnbg: #fff3dc;
-  --r: 12px; --rail: 78px; --topbar: 58px; --sab: env(safe-area-inset-bottom, 0px);
+  --onac: #ffffff; --r: 12px; --rail: 78px; --topbar: 58px; --sab: env(safe-area-inset-bottom, 0px);
 }
 * { box-sizing: border-box; }
 html, body, #__nuxt { height: 100%; margin: 0; }

@@ -24,7 +24,7 @@ const back = computed(() => (user.value ? { to: '/', label: 'Back to AIM' } : { 
 header { background: var(--s1); border-bottom: 1px solid var(--line); padding: 14px 20px; display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: center; }
 header a { color: var(--ac2); font-weight: 700; min-height: 44px; display: flex; align-items: center; }
 .who { display: flex; gap: 10px; align-items: center; }
-.mark { width: 38px; height: 38px; border-radius: 10px; background: var(--ac); color: #1a0b05; display: grid; place-items: center; font-weight: 800; font-size: 13px; }
+.mark { width: 38px; height: 38px; border-radius: 10px; background: var(--ac); color: var(--onac, #1a0b05); display: grid; place-items: center; font-weight: 800; font-size: 13px; }
 main { max-width: 780px; margin: 0 auto; padding: 28px 20px 56px; display: flex; flex-direction: column; gap: 18px; }
 h1 { font-size: 30px; }
 .lead { color: #b9b9c4; margin-top: 8px; line-height: 1.6; }

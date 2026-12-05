@@ -20,7 +20,7 @@
 
     <h2 class="h2">What sets PAW-J apart</h2>
     <div class="feat">
-      <div v-for="f in feats" :key="f.t" class="card f">
+      <div v-for="f in feats" :key="f.t" class="card abf">
         <span class="fi"><RailIcon :name="f.icon" /></span>
         <b>{{ f.t }}</b>
         <p>{{ f.d }}</p>
@@ -62,7 +62,7 @@ const feats = [
 .intro { padding: 22px 26px; } .intro p { line-height: 1.7; margin: 10px 0 0; font-size: 15px; }
 .h2 { font-size: 22px; margin: 6px 0 0; }
 .feat { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-.f { padding: 20px; display: grid; gap: 6px; align-content: start; } .f b { font-size: 16px; } .f p { margin: 0; color: var(--mu); line-height: 1.55; font-size: 14px; }
+.abf { padding: 20px; display: grid; gap: 6px; align-content: start; } .abf b { font-size: 16px; } .abf p { margin: 0; color: var(--mu); line-height: 1.55; font-size: 14px; }
 .fi { width: 44px; height: 44px; border-radius: 50%; background: var(--acbg); color: var(--ac); display: grid; place-items: center; } .fi svg { width: 22px; height: 22px; }
 .pics { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 figure { margin: 0; border-radius: var(--r); overflow: hidden; background: #fff; border: 1px solid var(--line); }

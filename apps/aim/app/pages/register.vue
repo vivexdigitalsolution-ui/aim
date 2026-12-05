@@ -23,7 +23,7 @@
         <ReferralCode v-model="refCode" class="afield" />
         <div class="acheck">
           <input id="agree" v-model="f.agree" type="checkbox" />
-          <label for="agree">I agree to the <a href="/terms" target="_blank" rel="noopener">Terms and Conditions</a> and have read the <a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a>. One login is for one dealer business and must not be shared.</label>
+          <label for="agree">I agree to the <a href="/terms" target="_blank" rel="noopener">Terms and Conditions</a> and have read the <a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a>. One login is for one dealer business and must not be shared.<template v-if="isPartner"> The first subscription is 2 months; renewal needs a car bought with us in the period, or the account is suspended.</template></label>
         </div>
         <div v-if="error" class="err" role="alert">{{ error }}</div>
         <button type="submit" class="abtn" :disabled="busy">{{ busy ? 'Creating ...' : 'Create account' }}</button>
@@ -36,6 +36,7 @@
 <script setup lang="ts">
 definePageMeta({ layout: false })
 const { signUp, signOut } = useAuth()
+const { isPartner, look } = useLook()
 const { info, load } = useSigninInfo()
 const f = reactive({ company: '', contact: '', phone: '', email: '', password: '', agree: false })
 const refCode = ref('')
@@ -58,7 +59,7 @@ async function submit() {
   try {
     const email = f.email.trim()
     // the database saves the acceptance with its own clock (update 73); the account waits for staff approval
-    const data: any = await signUp(email, f.password, { company_name: f.company.trim(), contact_name: f.contact.trim(), phone: f.phone.trim(), whatsapp: f.phone.trim(), terms_version: LEGAL_VERSION, ...(refCode.value ? { referral_code: refCode.value } : {}) })
+    const data: any = await signUp(email, f.password, { company_name: f.company.trim(), contact_name: f.contact.trim(), phone: f.phone.trim(), whatsapp: f.phone.trim(), terms_version: LEGAL_VERSION, app_version: look.value, ...(refCode.value ? { referral_code: refCode.value } : {}) })
     confirmEmail.value = !data?.session          // no session yet: Supabase is waiting for the email to be confirmed
     if (data?.session) await signOut()           // signed in at once, but nothing is open before approval
     sentTo.value = email; sent.value = true; f.password = ''

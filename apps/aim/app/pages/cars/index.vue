@@ -2,9 +2,9 @@
 <template>
   <div>
     <h1>Cars at auction</h1>
-    <p class="sub hidem">Every open car that passes the age rule, with the starting price in RM at today's rate. {{ hasFeature('margin_tools') ? 'Open a car for its margin.' : 'Upgrade to see the margin on each car.' }}</p>
+    <p class="sub hidem">Every open car that passes the age rule, with the starting price in RM at today's rate.<template v-if="toolOn('margin')"> {{ hasFeature('margin_tools') ? 'Open a car for its margin.' : 'Upgrade to see the margin on each car.' }}</template></p>
 
-    <div v-if="!isCustomer && !isHub" class="prefs">
+    <div v-if="!isCustomer && !isHub && toolOn('preferences')" class="prefs">
       <span class="muted small">My preferences</span>
       <button v-for="p in prefs" :key="p.id" class="chip tag" :class="{ on: activePref?.id === p.id }" @click="togglePref(p)">{{ p.name }}</button>
       <button v-if="activePref" class="chip tag" @click="togglePref(activePref)">Clear</button>
@@ -96,6 +96,7 @@ import { trimmedName, featureLabel, CATALOG, timeLeft, closesInfo, closingTimeTe
 const db = useDb()
 const now = useNow()
 const { hasFeature, isStaff, isCustomer } = useAuth()
+const { toolOn, feesRpc } = useLook()
 const isHub = useRuntimeConfig().public.hub === true      // the staff app has no watchlist or saved preferences
 const route = useRoute()
 const { rate, loadRate } = useRate()
@@ -132,7 +133,7 @@ const marginMap = computed(() => {
   for (const l of board.lots.value) { const e = board.evaluate(l, { targetPct: 12, reconMyr: 3000, apFeeMyr: board.fees.value.apFeeMyr }); if (e.atHistory) m.set(l.id, e.atHistory.profitMyr) }
   return m
 })
-const marginOf = (id: string) => marginMap.value.get(id) ?? null
+const marginOf = (id: string) => (toolOn('margin') ? marginMap.value.get(id) ?? null : null)
 const q = ref(''), brand = ref(''), model = ref(''), yearFrom = ref(0), yearTo = ref(0), kind = ref('bidding'), maxRm = ref<number | null>(null), sort = ref('closing')
 const prefId = ref(''), hide = ref(0), feat = ref(''), ftext = ref('')
 const viewed = useViewed()
@@ -165,7 +166,7 @@ const canImp = ref(true), cardTick = ref(0)
 const nn = (v: unknown) => (v === null || v === undefined ? null : Number(v))
 async function loadImpRef() {
   if (dutyRef.value && cardFees.value) return
-  const [r, f] = await Promise.all([db.rpc('car_duty_reference'), db.rpc('import_fees')])
+  const [r, f] = await Promise.all([db.rpc('car_duty_reference'), db.rpc(feesRpc())])
   if (r.error) throw r.error
   const d = r.data
   dutyRef.value = { dockets: (d.dockets || []).map((x: any) => ({ ...x, amt_12m_24m: nn(x.amt_12m_24m), amt_24m_36m: nn(x.amt_24m_36m), amt_36m_48m: nn(x.amt_36m_48m), amt_48m_60m: nn(x.amt_48m_60m), amt_60m_plus: nn(x.amt_60m_plus) })), rates: (d.rates || []).map((x: any) => ({ ...x, multiplier: Number(x.multiplier) })), currencies: d.currencies || [] }
@@ -342,7 +343,7 @@ onMounted(async () => {
 .filters { display: flex; flex-wrap: wrap; gap: 10px; }
 .sbox { position: relative; flex: 1; min-width: 180px; display: flex; } .sbox input { width: 100%; padding-right: 36px; }
 .clr { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 24px; height: 24px; border-radius: 50%; border: 0; background: var(--s3); color: var(--mu); cursor: pointer; display: grid; place-items: center; padding: 0; }
-.clr svg { width: 11px; height: 11px; display: block; } .clr:hover, .clr:focus-visible { background: var(--ac); color: #1a0b05; }
+.clr svg { width: 11px; height: 11px; display: block; } .clr:hover, .clr:focus-visible { background: var(--ac); color: var(--onac, #1a0b05); }
 .cars { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); row-gap: 0; }
 .car { padding: 0; overflow: hidden; color: inherit; text-decoration: none; transition: border-color .2s; display: grid; grid-template-rows: subgrid; grid-row: span 6; row-gap: 0; margin-bottom: 16px; }
 .car:hover { border-color: var(--ac); }
@@ -370,7 +371,7 @@ onMounted(async () => {
 .gl.loc { top: 8px; color: #fff; }
 .gl.tm { bottom: 8px; color: var(--ac2); } .gl.tm.warn { color: #ff6b6b; } .gl.tm.off { color: var(--mu); }
 /* Est. import price: an orange wipe over the whole photo on hover, the same motion as the sidebar pill (fast leading edge, slower trailing edge) */
-.estov { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-align: center; pointer-events: none; color: #1a0b05; background: linear-gradient(135deg, var(--ac2), var(--ac)); clip-path: inset(0 100% 0 0); transition: clip-path .55s cubic-bezier(.645, .045, .355, 1); }
+.estov { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-align: center; pointer-events: none; color: var(--onac, #1a0b05); background: linear-gradient(135deg, var(--ac2), var(--ac)); clip-path: inset(0 100% 0 0); transition: clip-path .55s cubic-bezier(.645, .045, .355, 1); }
 .estov > * { opacity: 0; transform: translateY(10px); transition: opacity .2s ease, transform .2s ease; }
 .estov .el { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; } .estov .ev { font-size: 28px; font-weight: 800; letter-spacing: -.5px; } .estov .es { font-size: 11.5px; font-weight: 600; }
 @media (hover: hover) {
@@ -381,10 +382,10 @@ onMounted(async () => {
 .estchip { display: none; }
 @media (hover: none) { .estov { display: none; } .estchip { display: block; left: auto; right: 8px; bottom: 8px; max-width: 52%; color: var(--ac2); font-weight: 700; } .gl.tm { max-width: 44%; } }
 .featbtn { display: inline-flex; align-items: center; gap: 6px; } .flock { display: inline-grid; place-items: center; color: var(--ac2); } .featbtn .flock :deep(svg) { width: 14px; height: 14px; } .featbtn svg { width: 15px; height: 15px; } .featbtn.on { border-color: var(--ac); color: var(--ac2); }
-.fx { display: none; background: var(--ac); color: #1a0b05; border-radius: 999px; width: 18px; height: 18px; font-size: 10px; font-weight: 800; place-items: center; line-height: 1; }
+.fx { display: none; background: var(--ac); color: var(--onac, #1a0b05); border-radius: 999px; width: 18px; height: 18px; font-size: 10px; font-weight: 800; place-items: center; line-height: 1; }
 .featbtn:hover .fx, .fx:focus { display: inline-grid; } .featbtn:hover .fcount, .featbtn:has(.fx:focus) .fcount { display: none; }
 @media (hover: none) { .fx { display: inline-grid; } .fcount { display: none; } }
-.fcount { background: var(--ac); color: #1a0b05; border-radius: 999px; font-size: 11px; font-weight: 700; padding: 1px 7px; }
+.fcount { background: var(--ac); color: var(--onac, #1a0b05); border-radius: 999px; font-size: 11px; font-weight: 700; padding: 1px 7px; }
 .lnkbtn { background: none; border: 0; padding: 0; color: var(--ac2); cursor: pointer; text-decoration: underline; font: inherit; }
 .mbg { position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, .62); display: grid; place-items: center; padding: 16px; }
 .modal { width: min(660px, 100%); max-height: 86vh; display: flex; flex-direction: column; gap: 10px; }

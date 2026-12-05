@@ -5,8 +5,8 @@ export default defineNuxtRouteMiddleware(async (to) => {
   // a walk-in buyer's introducer pages: no sign-in
   if (to.path.startsWith('/r/') || to.path.startsWith('/confirm-intro/')) return
   await init()
-  // the Terms and the Privacy Policy: open to everyone, signed in or not
-  if (to.path === '/terms' || to.path === '/privacy') return
+  // the Terms, the Privacy Policy and About PAW-J: open to everyone, signed in or not
+  if (to.path === '/terms' || to.path === '/privacy' || to.path === '/about') return
 
   if (!user.value) return to.path === '/login' || to.path === '/register' ? undefined : navigateTo({ path: '/login', query: to.fullPath === '/' ? {} : { next: to.fullPath } })
   // a walk-in customer: only their own cars, only for the time staff set
@@ -29,11 +29,18 @@ export default defineNuxtRouteMiddleware(async (to) => {
     if (lock.state.value === 'suspended') return to.path === '/pending' ? undefined : navigateTo('/pending')
     if (lock.state.value === 'verify') return to.path === '/verify' ? undefined : navigateTo('/verify')
   }
+  if (to.path.startsWith('/car/')) return navigateTo({ path: '/cars/' + to.path.slice(5), query: to.query })      // old Partner addresses
   if (to.path === '/verify') return navigateTo('/')
   if (to.path === '/pending') return navigateTo('/')
 
   if (['/review', '/bids', '/aps', '/status', '/market', '/lists', '/kpi', '/segments', '/customers', '/costing', '/offer', '/targets', '/membership', '/money', '/commission', '/my-commission', '/introducers', '/cif'].some((p) => to.path.startsWith(p)) && !isStaff.value) return navigateTo('/')
   if (to.path.startsWith('/payments') && isStaff.value) return navigateTo('/money')     // a dealer's own page
+  // screens the dealer's version does not have (hub > Membership > Versions)
+  if (profile.value.role === 'ap_holder') {
+    const { loadTools, toolOn } = useLook()
+    await loadTools()
+    if (TOOLS.some((t) => (to.path === t.path || to.path.startsWith(t.path + '/')) && !toolOn(t.key))) return navigateTo('/')
+  }
   // screens that belong to a plan feature (the database enforces the same ticks)
   if (['/today', '/margin', '/explorer'].some((p) => to.path.startsWith(p)) && !hasFeature('margin_tools')) return navigateTo('/upgrade?need=margin_tools')
   if (to.path.startsWith('/history') && !hasFeature('price_history')) return navigateTo('/upgrade?need=price_history')

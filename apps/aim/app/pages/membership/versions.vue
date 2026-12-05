@@ -18,18 +18,20 @@
               <tr class="group"><td colspan="3"><b>{{ g.title }}</b></td></tr>
               <tr v-for="row in g.rows" :key="row.key">
                 <td>{{ row.label }}<div v-if="row.note" class="muted small">{{ row.note }}</div></td>
-                <td v-for="(v, i) in VERSIONS" :key="v.key" :class="['c' + i, { differs: String(form.aim[row.key]) !== String(form.partner[row.key]) && v.key === 'partner' }]">
+                <td v-for="(v, i) in VERSIONS" :key="v.key" :class="['c' + i, { differs: v.key === 'partner' && differs(row) }]">
                   <input v-if="row.type === 'tick'" v-model="form[v.key][row.key]" type="checkbox" :aria-label="`${v.name}: ${row.label}`" />
+                  <input v-else-if="row.type === 'tool'" type="checkbox" :checked="form[v.key].tools.includes(row.tool)" :aria-label="`${v.name}: ${row.label}`" @change="flip(v.key, row.tool!)" />
+                  <span v-else-if="row.type === 'words'">{{ v.key === 'aim' ? row.aim : row.partner }}</span>
                   <select v-else-if="row.type === 'end'" v-model="form[v.key][row.key]" :aria-label="`${v.name}: ${row.label}`"><option value="free">Move to Free</option><option value="suspend">Suspend account</option></select>
                   <span v-else-if="row.type === 'plans'" class="plans"><label v-for="p in paid" :key="p.id" class="mcheck"><input type="checkbox" :checked="form[v.key].plans_for_sale.includes(p.id)" :aria-label="`${v.name} sells ${p.name}`" @change="sell(v.key, p.id)" />{{ p.name }}</label></span>
-                  <input v-else v-model="form[v.key][row.key]" :inputmode="row.type === 'money' ? 'decimal' : 'numeric'" :placeholder="row.empty" :aria-label="`${v.name}: ${row.label}`" />
+                  <input v-else v-model="form[v.key][row.key]" :inputmode="row.type === 'money' || row.type === 'fee' ? 'decimal' : 'numeric'" :placeholder="row.empty" :aria-label="`${v.name}: ${row.label}`" />
                 </td>
               </tr>
             </template>
           </tbody>
         </table>
       </fieldset>
-      <p class="muted small">The orange line marks where Partner differs from AIM. Plan names, list prices, features, the launch offer and the WhatsApp number stay in Plan settings.</p>
+      <p class="muted small">The orange line marks where Partner differs from AIM. Plan names, list prices, features, the launch offer and the WhatsApp number stay in Plan settings. The extra screens decide what a dealer is shown; a screen that needs a paid feature still needs the plan.</p>
       <div v-if="isAdmin"><button type="submit" class="btn mmain" style="max-width: 320px" :disabled="busy">{{ busy ? 'Saving ...' : 'Save settings' }}</button></div>
     </form>
   </div>
@@ -43,7 +45,8 @@ const loading = ref(true), busy = ref(false), err = ref(''), done = ref(''), for
 const appDays = ref('')
 const VERSIONS: { key: Key; name: string }[] = [{ key: 'aim', name: 'AIM' }, { key: 'partner', name: 'Partner' }]
 const paid = computed(() => plans.value.filter((p) => p.id !== 'free'))
-const GROUPS = computed(() => [
+interface Row { key: string; label: string; type: string; empty?: string; note?: string; tool?: string; aim?: string; partner?: string }
+const GROUPS = computed<{ title: string; rows: Row[] }[]>(() => [
   { title: 'Membership', rows: [
     { key: 'trial_on', label: 'Offer a free trial', type: 'tick' },
     { key: 'trial_days', label: 'Free trial (days)', type: 'whole', empty: '' },
@@ -62,18 +65,41 @@ const GROUPS = computed(() => [
     { key: 'no_car_action', label: 'If not met when the period ends', type: 'end' },
     { key: 'inactive_days', label: 'Suspend non-paying dealer after days with no order', type: 'whole', empty: appDays.value ? `${appDays.value} (app setting)` : 'App setting' },
   ] },
+  ...(hasTools.value ? [{ title: 'Extra screens', rows: TOOLS.map((t) => ({ key: 'tool_' + t.key, label: t.label, type: 'tool', tool: t.key })) }] : []),
+  { title: 'Fees and wording', rows: [
+    { key: 'port', label: 'Default port fee (RM)', type: 'fee' },
+    { key: 'inland', label: 'Default inland / carrier fee (RM)', type: 'fee' },
+    { key: 'apFee', label: 'Default AP fee (RM)', type: 'fee' },
+    { key: 'w1', label: 'Name for the agent fee', type: 'words', aim: 'Agent fee & shipping', partner: 'CIF' },
+    { key: 'w2', label: 'Name for the inland fee', type: 'words', aim: 'Inland transfer', partner: 'Carrier fee' },
+  ] },
 ])
+const hasTools = ref(false)
+const FEE: Record<string, string> = { port: 'port_myr', inland: 'inland_myr', apFee: 'ap_fee_myr' }
+const FEE_DEF: Record<Key, Record<string, number>> = { aim: { port: 2500, inland: 250, apFee: 10500 }, partner: { port: 0, inland: 0, apFee: 0 } }
+const preset = (v: Key, k: string) => (v === 'aim' ? 'offer_' : 'lite_') + FEE[k]
+let feesWere = ''
+const feeText = () => JSON.stringify(VERSIONS.map((v) => Object.keys(FEE).map((k) => String(form.value[v.key][k]).trim())))
+function differs(row: Row) {
+  if (row.type === 'words') return true
+  if (row.type === 'tool') return form.value.aim.tools.includes(row.tool) !== form.value.partner.tools.includes(row.tool)
+  return String(form.value.aim[row.key]) !== String(form.value.partner[row.key])
+}
+function flip(v: Key, t: string) { const l: string[] = form.value[v].tools; form.value[v].tools = l.includes(t) ? l.filter((x) => x !== t) : [...l, t] }
 function sell(v: Key, id: string) {
   const l: string[] = form.value[v].plans_for_sale
   form.value[v].plans_for_sale = l.includes(id) ? l.filter((x) => x !== id) : [...l, id]
 }
 const text = (x: unknown) => (x == null ? '' : String(Number(x)))
 async function load() {
-  const [v, s, a] = await Promise.all([
+  const [v, s, a, f] = await Promise.all([
     db.from('version_settings').select('*'),
     db.from('membership_settings').select('trial_on,trial_days').maybeSingle(),
     db.from('app_settings').select('inactive_suspend_days').maybeSingle(),
+    db.from('calc_presets').select('preset_key,amount').in('preset_key', ['offer_port_myr', 'offer_inland_myr', 'offer_ap_fee_myr', 'lite_port_myr', 'lite_inland_myr', 'lite_ap_fee_myr']),
   ])
+  if (f.error) throw f.error
+  const saved = Object.fromEntries(((f.data || []) as any[]).map((r) => [r.preset_key, Number(r.amount)]))
   if (v.error) throw v.error
   if (s.error) throw s.error
   appDays.value = String((a.data as any)?.inactive_suspend_days ?? '')
@@ -82,9 +108,13 @@ async function load() {
     const x: any = { ...r, plans_for_sale: [...r.plans_for_sale] }
     if (r.version === 'aim') { x.trial_on = (s.data as any).trial_on; x.trial_days = (s.data as any).trial_days }       // AIM's trial is kept in Plan settings
     for (const k of ['trial_days', 'first_months', 'first_price', 'month_price', 'cars_needed', 'window_months', 'inactive_days']) x[k] = text(x[k])
+    for (const k of Object.keys(FEE)) x[k] = String(saved[preset(r.version, k)] ?? FEE_DEF[r.version as Key][k])
+    hasTools.value = Array.isArray(r.tools)
+    x.tools = Array.isArray(r.tools) ? [...r.tools] : []
     out[r.version] = x
   }
   form.value = out
+  feesWere = feeText()
 }
 async function save() {
   err.value = ''; done.value = ''
@@ -100,13 +130,22 @@ async function save() {
       x[row.key] = Number(raw)
     }
     if (!x.plans_for_sale.length) { err.value = `${v.name}: sell at least one plan.`; return }
+    for (const k of Object.keys(FEE)) { if (!/^\d+(\.\d{1,2})?$/.test(String(x[k]).trim())) { err.value = `${v.name}: enter the three default fees as amounts (0 or more).`; return } delete x[k] }
+    if (!hasTools.value) delete x.tools
     p[v.key] = x
   }
   busy.value = true
   const { data, error } = await db.rpc('membership_versions_save', { p })
+  let feesChanged = false
+  if (!error && feeText() !== feesWere) {
+    const rows = VERSIONS.flatMap((v) => Object.keys(FEE).map((k) => ({ preset_key: preset(v.key, k), amount: Number(form.value[v.key][k]) })))
+    const f = await db.from('calc_presets').upsert(rows, { onConflict: 'preset_key' })
+    if (f.error) { busy.value = false; err.value = 'The other settings are saved, but the fees were not: ' + f.error.message; return }
+    feesChanged = true
+  }
   busy.value = false
   if (error) { err.value = error.message; return }
-  try { await load(); done.value = data ? 'Saved.' : 'Nothing has changed.' } catch (e: any) { err.value = e.message }
+  try { await load(); done.value = data || feesChanged ? 'Saved.' : 'Nothing has changed.' } catch (e: any) { err.value = e.message }
 }
 onMounted(async () => { try { await loadPlans(); await load() } catch (e: any) { err.value = isMissing(e) ? 'Versions are not set up yet: run database update 88 (supabase/migrations/88_versions.sql) in the Supabase SQL editor.' : e.message } finally { loading.value = false } })
 </script>

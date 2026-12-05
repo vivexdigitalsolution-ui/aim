@@ -1,6 +1,6 @@
 // The HUB (hub.paw-j.com): the staff app. No second copy of any screen: it is built on top of the AIM app (and through it the shared base layer),
 // and only brings its own menu, its own staff-only gate and its own sign-in page. Screens that are for outsiders are left out of the build's routes.
-const OUTSIDERS = ['/register', '/for-you', '/buylist', '/preferences', '/today', '/upgrade', '/my-plan', '/checkout', '/payments', '/orders', '/watchlist', '/t/', '/r/', '/confirm-intro/', '/terms', '/privacy', '/verify', '/search']
+const OUTSIDERS = ['/register', '/for-you', '/buylist', '/preferences', '/today', '/upgrade', '/my-plan', '/checkout', '/payments', '/orders', '/watchlist', '/t/', '/r/', '/confirm-intro/', '/terms', '/privacy', '/verify', '/search', '/about']
 
 export default defineNuxtConfig({
   extends: ['../aim'],
