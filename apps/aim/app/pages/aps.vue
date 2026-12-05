@@ -181,6 +181,8 @@
         <div v-if="msg" class="okmsg">{{ msg }}</div>
         <div><button class="btn" :disabled="busy" @click="save">Save</button></div>
 
+        <DealerCif :ap-id="sel.id" />
+
         <ApInvoiceDetails :ap="sel" />
 
         <ApDevices :ap-id="sel.id" :status="sel.status" />

@@ -1,5 +1,5 @@
 // Japan car file rules.   node tests/japan.test.mjs
-import { pipelineOf, dealerCarPrice, depositJpy, dealerBill, carMaxBidJpy, carCosts, exportEstimate, netCostJpy, pickRate } from '../packages/core/src/index.ts'
+import { pipelineOf, dealerCarPrice, depositJpy, dealerBill, carMaxBidJpy, carCosts, exportEstimate, netCostJpy, pickRate, cifGuide, carResult } from '../packages/core/src/index.ts'
 
 let fails = 0
 const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++ }
@@ -44,5 +44,16 @@ ok(q.companies.map((c) => c.party).join() === 'Beta,Alpha,Gamma' && q.companies[
 ok(q.fees.auction_fee === 25000 && q.fees.ocean_freight === 200000 && q.relistingJpy === 12000 && q.totalJpy === 43000 + 25000 + 200000 + 14000, 'total without relisting')
 ok(q.missing.join() === 'deregistration,inspection_attendance', 'what has no rate yet is named')
 ok(pickRate(rates, 'ocean_freight', null, '2026-12-05') === null, 'a rate for one port is not used when no port is chosen')
+const guide = [{ from_jpy: 0, to_jpy: 5000000, mode: 'fixed', value: 250000 }, { from_jpy: 5000000, to_jpy: null, mode: 'percent', value: 5 }, { from_jpy: 0, to_jpy: 1000, mode: 'fixed', value: 1, active: false }]
+ok(cifGuide(guide, 4999999).jpy === 250000 && cifGuide(guide, 500).jpy === 250000, 'CIF guideline: the active band for the price')
+ok(cifGuide(guide, 6000000).jpy === 300000 && cifGuide(guide, 6000000).pct === 5, 'CIF guideline: a percentage band')
+ok(cifGuide(guide, null) === null && cifGuide([], 100) === null, 'no price or no table: no guideline')
+const won = { result: 'won', offer_jpy: 5000000, deal_basis: 'bid_plus_fixed', sees_won_price: false, won_price_jpy: 4500000, cif_charge_jpy: 350000, inland_charge_jpy: 50000 }
+const cost = [{ amountJpy: 200000, refundableJpy: 0, refundStatus: 'waiting', confirmed: true }, { amountJpy: 450000, refundableJpy: 450000, refundStatus: 'waiting', confirmed: false }]
+let res = carResult(won, cost, null, 46000)
+ok(res.receivedJpy === 5400000 && res.costJpy === 4700000 && res.marginJpy === 700000 && res.finalJpy === 654000, 'a car: margin, then after commission ' + JSON.stringify(res))
+ok(carResult(won, cost, { total: 5300000, status: 'open' }, null).marginJpy === 600000 && carResult(won, cost, { total: 5300000, status: 'open' }, null).finalJpy === null, 'the invoice wins; no commission known: no final figure')
+ok(carResult(won, cost, { total: 1, status: 'cancelled' }, 0).receivedJpy === 5400000, 'a cancelled invoice is ignored')
+ok(carResult({ ...won, cif_charge_jpy: null }, cost, null, 5).finalJpy === null, 'CIF unknown: margin unknown')
 console.log(fails ? `\n${fails} FAILED` : '\nALL PASSED')
 process.exit(fails ? 1 : 0)

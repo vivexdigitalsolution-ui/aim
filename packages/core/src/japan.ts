@@ -142,3 +142,26 @@ export function exportEstimate(rates: Rate[], house: string | null, port: string
   const missing = [...(best?.complete ? [] : ['logistics']), ...Object.entries(fees).filter(([, v]) => v == null).map(([k]) => k)]
   return { companies, fees, relistingJpy: fee('relisting'), totalJpy: (best?.totalJpy || 0) + Object.values(fees).reduce<number>((t, v) => t + (v || 0), 0), missing }
 }
+
+export interface CifGuideRow { from_jpy?: number | null; to_jpy: number | null; mode: string; value: number; active?: boolean }
+/** The guideline CIF for a car at this price, from the CIF rates table. `pct` is set where the table charges a percentage. null: the table has nothing. */
+export function cifGuide(rows: CifGuideRow[], priceJpy: number | null): { jpy: number; pct: number | null } | null {
+  if (priceJpy == null || !(priceJpy > 0)) return null
+  const list = rows.filter((r) => r.active !== false).sort((a, b) => num(a.from_jpy) - num(b.from_jpy))
+  const r = list.find((x) => priceJpy >= num(x.from_jpy) && (x.to_jpy == null || priceJpy < num(x.to_jpy)))
+  if (!r) return null
+  return r.mode === 'percent' ? { jpy: Math.round((priceJpy * num(r.value)) / 100), pct: num(r.value) } : { jpy: num(r.value), pct: null }
+}
+
+export interface CarInvoice { total: number | string; status?: string | null }
+/**
+ * One car's result: what comes in (the invoice once there is one, else what the charges say), what it cost, the margin, and the margin after sales commission.
+ * commissionJpy null: not worked out (or not shown to this person), so there is no final margin yet.
+ */
+export function carResult(f: CarFileMoney, costs: CarCost[], invoice: CarInvoice | null, commissionJpy: number | null) {
+  const live = !!invoice && invoice.status !== 'cancelled' && invoice.status !== 'resold'
+  const receivedJpy = live ? num(invoice!.total) : f.result !== 'won' ? 0 : dealerBill(f).totalJpy
+  const c = carCosts(f.result === 'won' ? num(f.won_price_jpy) : null, costs)
+  const marginJpy = receivedJpy == null ? null : receivedJpy - c.costJpy
+  return { ...c, receivedJpy, fromInvoice: live, marginJpy, finalJpy: marginJpy == null || commissionJpy == null ? null : marginJpy - commissionJpy }
+}

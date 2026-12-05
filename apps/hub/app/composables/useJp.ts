@@ -24,6 +24,11 @@ export function useJp() {
   /** A cost line's name: Japanese for the standard ones, otherwise as it was typed. */
   const item = (key: string | null | undefined, label: string) => (lang.value === 'ja' && key && ITEM_JA[key] ? ITEM_JA[key]! : label)
   const pick = (m: Record<string, [string, string]>, k: string) => (m[k] ? t(m[k]![0], m[k]![1]) : k)
+  /** What still stops a car's sales commission from being worked out. */
+  const WHY: Record<string, [string, string]> = {
+    no_salesperson: ['no salesperson on the car', '営業担当が未設定'], no_rates: ['no commission rates for this salesperson', 'この営業担当のコミッション率が未設定'],
+    no_cif: ['CIF charge not set', 'CIF請求額が未設定'], no_freight_cost: ['ocean freight cost not entered', '海上運賃の費用が未入力'], no_inland_cost: ['inland transport cost not entered', '陸送費の費用が未入力'],
+  }
 
   /** One short line for where a car file stands. */
   function standing(f: { result: string; closed_at?: string | null }, now: PipelineStep | null) {
@@ -39,7 +44,8 @@ export function useJp() {
   }
 
   return {
-    lang, setLang, t, standing, item,
+    lang, setLang, t, standing, item, why: (k: string) => pick(WHY, k),
+    rm: (v: number) => (v < 0 ? '-' : '') + 'RM ' + Math.abs(Math.round(v)).toLocaleString('en-US'),
     yen: (v: unknown) => (v == null || v === '' ? '—' : (Number(v) < 0 ? '-¥' : '¥') + Math.abs(Math.round(Number(v))).toLocaleString('en-US')),
     today: () => new Date(Date.now() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 10),
     pipe: (k: string) => pick(PIPE, k), stage: (k: string) => t(ORDER_STAGE_LABELS[k as OrderStage] || k, STAGE_JA[k as OrderStage] || k), source: (k: string) => pick(SOURCE, k),

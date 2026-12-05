@@ -10,7 +10,9 @@
 <script setup lang="ts">
 const route = useRoute()
 const { t } = useJp()
-const links = computed(() => [{ to: '/japan', label: t('Car files', '車両ファイル') }, { to: '/japan/refunds', label: t('Refunds', '還付管理') }, { to: '/japan/estimate', label: t('Export estimate', '輸出費用見積') }, { to: '/japan/rates', label: t('Rates', '料金表') }])
+const { isAdmin } = useAuth()
+const links = computed(() => [{ to: '/japan', label: t('Car files', '車両ファイル') }, { to: '/japan/refunds', label: t('Refunds', '還付管理') }, { to: '/japan/estimate', label: t('Export estimate', '輸出費用見積') }, { to: '/japan/rates', label: t('Rates', '料金表') },
+  ...(isAdmin.value ? [{ to: '/japan/boss', label: t('Boss view', '経営ビュー') }, { to: '/japan/commission', label: t('Commission setup', 'コミッション設定') }] : [])])
 </script>
 
 <style scoped>

@@ -11,6 +11,7 @@
         <label class="f">{{ t('Discount given (¥)', '値引き (¥)') }}<NumInput v-model="c.giveback_jpy" :disabled="bidFieldsLocked" /></label>
       </div>
       <label v-if="file.sees_won_price" class="row small" style="justify-content: flex-start; gap: 8px; margin-top: 10px"><input v-model="c.body_on_top" type="checkbox" style="width: auto; height: auto" /> {{ t('Charge the body mark-up on top of the winning price', '落札価格に上乗せ分を加算して請求する') }}</label>
+      <p v-if="cifHint" class="small muted" style="margin: 8px 0 0">{{ cifHint }}</p>
       <p class="muted small" style="margin-top: 8px">
         <template v-if="bill.allIn">{{ t('The offer includes CIF and the winning price is hidden: the dealer pays the offer only. CIF and inland are kept here for the maximum bid.', 'CIF込みの上限額で落札価格は非開示のため、請求は上限額のみです。CIFと陸送費は入札上限の計算に使います。') }}</template>
         <template v-else-if="file.sees_won_price">{{ t('The dealer pays the winning price, CIF and inland. The mark-up only when ticked.', '請求は落札価格+CIF+陸送費です。上乗せはチェックした場合のみ。') }}</template>
@@ -78,29 +79,45 @@
     <!-- the result -->
     <div v-if="showResult" class="card" :aria-label="t('Result', '利益')">
       <h2>{{ t('Margin', '利益') }}</h2>
-      <div class="kv"><span>{{ received.fromInvoice ? t('Dealer pays (invoice)', '請求額(請求書)') : t('Dealer pays (expected)', '請求額(見込み)') }}</span><b>{{ yen(received.total) }}</b></div>
-      <div class="kv"><span>{{ t('Our cost', '当社の費用') }}</span><b>{{ yen(totals.costJpy) }}</b></div>
-      <div v-if="totals.lostJpy" class="kv sub2"><span>{{ t('including refunds that will not return', 'うち戻らない還付金') }}</span><b>{{ yen(totals.lostJpy) }}</b></div>
-      <div class="kv total"><span>{{ t('Margin before commission', 'コミッション控除前利益') }}</span><b :class="margin == null ? '' : margin >= 0 ? 'up' : 'down'">{{ yen(margin) }}</b></div>
-      <div v-if="margin != null && rate > 0" class="kv"><span>{{ t('In RM at today’s rate', '本日レートのRM換算') }}</span><b>{{ (margin < 0 ? '-' : '') + 'RM ' + Math.abs(Math.round(margin * rate)).toLocaleString('en-US') }}</b></div>
-      <div v-if="totals.waitingJpy" class="kv"><span>{{ t('Refunds still waiting (not a cost)', '還付待ち(費用に含まない)') }}</span><b>{{ yen(totals.waitingJpy) }}</b></div>
+      <div class="kv"><span>{{ result.fromInvoice ? t('Dealer pays (invoice)', '請求額(請求書)') : t('Dealer pays (expected)', '請求額(見込み)') }}</span><b>{{ yen(result.receivedJpy) }}</b></div>
+      <div class="kv"><span>{{ t('Our cost', '当社の費用') }}</span><b>{{ yen(result.costJpy) }}</b></div>
+      <div v-if="result.lostJpy" class="kv sub2"><span>{{ t('including refunds that will not return', 'うち戻らない還付金') }}</span><b>{{ yen(result.lostJpy) }}</b></div>
+      <div class="kv total"><span>{{ t('Margin before commission', 'コミッション控除前利益') }}</span><b :class="tone(result.marginJpy)">{{ yen(result.marginJpy) }}</b></div>
+      <div v-if="result.marginJpy != null && rate > 0 && result.finalJpy == null" class="kv"><span>{{ t('In RM at today’s rate', '本日レートのRM換算') }}</span><b>{{ rm(result.marginJpy * rate) }}</b></div>
+
+      <!-- sales commission: only an admin, or this car's own salesperson, is told -->
+      <div v-if="calc" :aria-label="t('Sales commission', '営業コミッション')">
+        <template v-if="commissionJpy != null">
+          <template v-if="!approval">
+            <div v-for="p in parts" :key="p.label" class="kv sub2"><span>{{ p.label }}</span><b>{{ yen(p.jpy) }}</b></div>
+          </template>
+          <div class="kv"><span>{{ t('Sales commission', '営業コミッション') }} <span class="chip" :class="approval ? 'ok' : 'warn'">{{ approval?.paid_on ? t('paid ', '支払済 ') + approval.paid_on : approval ? t('approved', '承認済') : t('not approved yet', '未承認') }}</span></span><b>{{ yen(commissionJpy) }}</b></div>
+          <div class="kv total"><span>{{ t('Final margin', '最終利益') }}</span><b :class="tone(result.finalJpy)">{{ yen(result.finalJpy) }}</b></div>
+          <div v-if="result.finalJpy != null && rate > 0" class="kv"><span>{{ t('In RM at today’s rate', '本日レートのRM換算') }}</span><b>{{ rm(result.finalJpy * rate) }}</b></div>
+          <p v-if="approval && calc.ok && Number(approval.amount_jpy) !== calc.total" class="err" style="margin: 8px 0 0">{{ t(`The car has changed since approval: today it would be ${yen(calc.total)}. The approved amount stays until the approval is taken back.`, `承認後に内容が変わりました。現在の計算では${yen(calc.total)}です。承認を取り消すまで承認額が適用されます。`) }}</p>
+        </template>
+        <p v-else class="small" style="color: var(--warn); margin: 8px 0 0">{{ t('Commission cannot be worked out yet: ', 'コミッションはまだ計算できません: ') }}{{ calc.why.map(why).join(t(', ', '、')) }}</p>
+      </div>
+
+      <div v-if="result.waitingJpy" class="kv"><span>{{ t('Refunds still waiting (not a cost)', '還付待ち(費用に含まない)') }}</span><b>{{ yen(result.waitingJpy) }}</b></div>
       <p class="muted small" style="margin: 8px 0 0">
-        <template v-if="margin == null">{{ t('Set the CIF charge to see the margin.', 'CIFを入力すると利益が表示されます。') }} </template>
-        <template v-if="totals.estimates">{{ t(`${totals.estimates} cost(s) are still estimates.`, `概算の費用が${totals.estimates}件あります。`) }} </template>
-        {{ t('Saved costs only. Commission comes in the next update.', '保存済みの費用で計算しています。コミッションは次回の更新で対応します。') }}
+        <template v-if="result.marginJpy == null">{{ t('Set the CIF charge to see the margin.', 'CIFを入力すると利益が表示されます。') }} </template>
+        <template v-if="result.estimates">{{ t(`${result.estimates} cost(s) are still estimates.`, `概算の費用が${result.estimates}件あります。`) }} </template>
+        {{ t('Saved costs only.', '保存済みの費用で計算しています。') }}
+        <NuxtLink v-if="isAdmin" to="/japan/boss" class="ac">{{ t('Approve in the boss view', '経営ビューで承認') }}</NuxtLink>
       </p>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { dealerBill, carMaxBidJpy, carCosts, exportEstimate, pickRate, type Rate } from '@aim/core'
+import { dealerBill, carMaxBidJpy, carResult, cifGuide, exportEstimate, pickRate, type Rate } from '@aim/core'
 
 const props = defineProps<{ file: any }>()
 const emit = defineEmits<{ changed: [] }>()
 const db = useDb()
-const { isStaff } = useAuth()
-const { t, item, yen, today } = useJp()
+const { isStaff, isAdmin } = useAuth()
+const { t, item, yen, today, why, rm } = useJp()
 const { rate, loadRate } = useRate()
 
 const lines = ref<any[]>([]), saved = ref<any[]>([]), items = ref<any[]>([]), rates = ref<Rate[]>([]), invoice = ref<any>(null)
@@ -174,7 +191,7 @@ async function saveCharges() {
     }
     const r = await db.from('car_files').update(own).eq('id', f.id)
     if (r.error) throw r.error
-    msgC.value = t('Saved', '保存しました'); emit('changed')
+    msgC.value = t('Saved', '保存しました'); emit('changed'); await loadCommission()
   } catch (e: any) { err.value = e.message } finally { busy.value = false }
 }
 
@@ -193,23 +210,48 @@ async function saveCosts() {
       if (!l.id && (r as any).data) l.id = (r as any).data.id
     }
     if ((port.value.trim() || null) !== (f.export_port || null)) { const p = await db.from('car_files').update({ export_port: port.value.trim() || null }).eq('id', f.id); if (p.error) throw p.error; emit('changed') }
-    await loadCosts()
+    await Promise.all([loadCosts(), loadCommission()])
     msgK.value = t('Saved', '保存しました')
   } catch (e: any) { err.value = e.message } finally { busy.value = false }
 }
 
 // ── the margin: what is saved, not what is being typed ──
-const received = computed(() => {
-  const i = invoice.value
-  if (i && i.status !== 'cancelled' && i.status !== 'resold') return { total: Number(i.total), fromInvoice: true }
-  if (props.file.result !== 'won') return { total: 0, fromInvoice: false }
-  return { total: bill.value.totalJpy, fromInvoice: false }
+const comm = ref<any>(null)
+const calc = computed(() => (props.file.result === 'won' ? comm.value?.calc || null : null))
+const approval = computed(() => comm.value?.approval || null)
+const commissionJpy = computed<number | null>(() => (approval.value ? Number(approval.value.amount_jpy) : calc.value?.ok ? Number(calc.value.total) : null))
+const result = computed(() => carResult(props.file, saved.value.map((l) => ({ amountJpy: l.amount, refundableJpy: l.refundable || 0, refundStatus: l.refund_status, confirmed: l.status === 'confirmed' })), invoice.value, calc.value ? commissionJpy.value : null))
+const parts = computed(() => {
+  const c2 = calc.value
+  if (!c2) return []
+  return [
+    { label: t(`on our body mark-up ${yen(c2.body_markup)}`, `車両上乗せ分 ${yen(c2.body_markup)}`), jpy: c2.body },
+    { label: t(`on the CIF mark-up ${yen(c2.cif_markup)}`, `CIF上乗せ分 ${yen(c2.cif_markup)}`), jpy: c2.cif },
+    { label: t(`on the inland mark-up ${yen(c2.inland_markup)}`, `陸送上乗せ分 ${yen(c2.inland_markup)}`), jpy: c2.inland },
+    { label: t('fixed amount per car', '1台あたり定額'), jpy: c2.extra },
+    ...(c2.kept_counts ? [{ label: t(`on the kept difference ${yen(c2.kept)}`, `差額分 ${yen(c2.kept)}`), jpy: c2.kept_com }] : []),
+  ]
 })
-const totals = computed(() => carCosts(props.file.result === 'won' ? Number(props.file.won_price_jpy) : null,
-  saved.value.map((l) => ({ amountJpy: l.amount, refundableJpy: l.refundable || 0, refundStatus: l.refund_status, confirmed: l.status === 'confirmed' }))))
-const margin = computed(() => (received.value.total == null ? null : received.value.total - totals.value.costJpy))
+const tone = (v: number | null) => (v == null ? '' : v >= 0 ? 'up' : 'down')
+
+// ── the CIF guideline and what was confirmed for this dealer ──
+const guideRows = ref<any[]>([]), dealerCif = ref<number | null>(null)
+const cifHint = computed(() => {
+  const g = cifGuide(guideRows.value, Number(props.file.result === 'won' && props.file.sees_won_price ? props.file.won_price_jpy : props.file.offer_jpy) || null)
+  return [g ? t('CIF guideline ', 'CIF目安 ') + yen(g.jpy) + (g.pct != null ? ` (${g.pct}%)` : '') : '',
+    dealerCif.value != null ? t('confirmed for this dealer ', 'このディーラーの確定額 ') + yen(dealerCif.value) : ''].filter(Boolean).join(' · ')
+})
 const showResult = computed(() => props.file.result === 'won' || (props.file.result !== 'bidding' && saved.value.length > 0))
 const differs = computed(() => !!invoice.value && invoice.value.status === 'open' && props.file.result === 'won' && bill.value.totalJpy != null && Number(invoice.value.total) !== bill.value.totalJpy)
+async function loadCommission() {
+  const r = await db.rpc('jp_comm_for', { p_file: props.file.id })
+  comm.value = r.error ? null : r.data || null      // before database update 94 there is nothing to show
+}
+async function loadCif() {
+  const [g, d] = await Promise.all([db.from('cif_rates').select('from_jpy,to_jpy,mode,value,active').order('from_jpy'),
+    props.file.ap_id ? db.from('dealer_cif').select('cif_jpy').eq('ap_id', props.file.ap_id).maybeSingle() : Promise.resolve({ data: null })])
+  guideRows.value = (g.data || []) as any[]; dealerCif.value = (d.data as any)?.cif_jpy == null ? null : Number((d.data as any).cif_jpy)
+}
 
 async function makeInvoice() {
   err.value = ''
@@ -235,13 +277,14 @@ async function loadInvoice() {
 }
 // only when what is saved changes: another save on the page must not wipe what is being typed here
 watch(() => JSON.stringify(['cif_charge_jpy', 'inland_charge_jpy', 'body_markup_jpy', 'giveback_jpy', 'body_on_top', 'export_port'].map((k) => props.file[k])), resetCharges)
+watch(() => JSON.stringify(['result', 'won_price_jpy', 'offer_jpy', 'deal_basis', 'sees_won_price', 'salesperson_id'].map((k) => props.file[k])), loadCommission)
 onMounted(async () => {
   err.value = ''; resetCharges()
   loadRate().catch(() => {})
   const [i, r] = await Promise.all([db.from('cost_items').select('*').order('sort'), db.from('rate_card').select('*').limit(2000)])
   if (i.error || r.error) err.value = (i.error || r.error)!.message
   items.value = i.data || []; rates.value = ((r.data || []) as any[]).map((x) => ({ ...x, amount_jpy: Number(x.amount_jpy) }))
-  await Promise.all([loadCosts(), loadInvoice()])
+  await Promise.all([loadCosts(), loadInvoice(), loadCommission(), loadCif()])
 })
 </script>
 
