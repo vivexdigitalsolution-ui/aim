@@ -16,6 +16,8 @@ export default defineNuxtRouteMiddleware(async (to) => {
     if (customerExpired() || profile.value.status !== 'active') { await signOut(); return navigateTo({ path: '/login', query: { ended: '1' } }) }
     return to.path === '/' || to.path.startsWith('/for-you') || to.path === '/account' || to.path === '/referrals' ? undefined : navigateTo('/')
   }
+  // staff and admin work in the hub only
+  if (isStaff.value) { await signOut(); return navigateTo({ path: '/login', query: { staff: '1' } }, { replace: true }) }
   if (to.path === '/login' || to.path === '/register') return navigateTo('/')
 
   // a suspended Partner dealer still has their payments and invoices
@@ -33,8 +35,8 @@ export default defineNuxtRouteMiddleware(async (to) => {
   if (to.path === '/verify') return navigateTo('/')
   if (to.path === '/pending') return navigateTo('/')
 
-  if (['/review', '/bids', '/aps', '/status', '/market', '/lists', '/kpi', '/segments', '/customers', '/costing', '/offer', '/targets', '/membership', '/money', '/commission', '/my-commission', '/introducers', '/cif'].some((p) => to.path.startsWith(p)) && !isStaff.value) return navigateTo('/')
-  if (to.path.startsWith('/payments') && isStaff.value) return navigateTo('/money')     // a dealer's own page
+  // old addresses of staff screens (they are in the hub)
+  if (['/review', '/bids', '/aps', '/status', '/market', '/lists', '/kpi', '/segments', '/customers', '/costing', '/offer', '/targets', '/membership', '/money', '/commission', '/my-commission', '/introducers', '/cif'].some((p) => to.path === p || to.path.startsWith(p + '/'))) return navigateTo('/')
   // screens the dealer's version does not have (hub > Membership > Versions)
   if (profile.value.role === 'ap_holder') {
     const { loadTools, toolOn } = useLook()

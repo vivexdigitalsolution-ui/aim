@@ -3,6 +3,7 @@
     <nav class="atabs" aria-label="Sign in or register"><NuxtLink to="/login" class="on" aria-current="page">Sign in</NuxtLink><NuxtLink to="/register">New dealer</NuxtLink></nav>
     <form class="aform" novalidate @submit.prevent="submit">
       <div><h1>Welcome back</h1><p class="intro">{{ isPartner ? 'Sign in to see the cars and place bid orders.' : 'Sign in to your AIM account.' }}</p></div>
+      <div v-if="route.query.staff" class="err" role="alert">That is a staff account. Staff sign in at <a href="https://hub.paw-j.com">hub.paw-j.com</a>.</div>
       <div v-if="route.query.ended" class="okmsg">Your viewing time has ended. Thank you for visiting: ask us in the shop if you want to look again.</div>
       <label class="afield">Email<input v-model="email" type="email" autocomplete="email" placeholder="you@company.com" /></label>
       <div class="afield">

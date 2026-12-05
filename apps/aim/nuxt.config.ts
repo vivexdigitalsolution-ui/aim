@@ -2,7 +2,18 @@
 // Capacitor Android app both serve. The logic comes from the shared @aim/core package (also used by the lite app and the scraper).
 import { fileURLToPath } from 'node:url'
 
+// Screens for staff and admin. They live in the hub (apps/hub, built on top of this app) and are left out of the dealer app.
+const STAFF = ['/aps', '/bids', '/review', '/status', '/market', '/lists', '/kpi', '/segments', '/customers', '/costing', '/offer', '/targets', '/membership', '/money', '/commission', '/my-commission', '/introducers', '/cif']
+
 export default defineNuxtConfig({
+  modules: [
+    (_options, nuxt) => {
+      if (nuxt.options.runtimeConfig.public.hub) return
+      nuxt.hook('pages:extend', (pages) => {
+        for (let i = pages.length - 1; i >= 0; i--) if (STAFF.some((s) => pages[i]!.path === s || pages[i]!.path.startsWith(s + '/'))) pages.splice(i, 1)
+      })
+    },
+  ],
   extends: ['../../packages/base'],    // Supabase client, useAuth, useDb / useNow
   compatibilityDate: '2026-01-01',
   ssr: false,

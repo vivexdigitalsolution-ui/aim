@@ -36,7 +36,7 @@
 const db = useDb()
 const { user, profile, isStaff, isAdmin, signOut } = useAuth()
 const route = useRoute()
-const showShell = computed(() => !!user.value && isStaff.value && profile.value?.status === 'active' && route.path !== '/login' && route.path !== '/pending' && route.path !== '/reset')
+const showShell = computed(() => !!user.value && isStaff.value && profile.value?.status === 'active' && route.path !== '/login' && route.path !== '/pending' && route.path !== '/reset' && route.path !== '/two-step')
 const { level: sysLevel, label: sysLabel, load: loadStatus } = useSystemStatus()
 const reviewCount = useState<number | null>('review-count', () => null)
 const bidCount = useState<number | null>('bid-count', () => null)
@@ -51,7 +51,7 @@ const groups = computed<{ title: string; items: Item[] }[]>(() => [
   { title: 'Dealers', items: [{ to: '/aps', label: 'Dealers', icon: 'users', badge: pendingAps.value || null }, { to: '/membership', label: 'Membership', icon: 'upgrade' }, { to: '/introducers', label: 'Introducers', icon: 'users' }, { to: '/lists', label: 'Dealer lists', icon: 'lists' }] },
   { title: 'Cars', items: [{ to: '/cars', label: 'Cars', icon: 'cars' }, { to: '/calculator', label: 'Calculator', icon: 'calc' }, { to: '/history', label: 'History price', icon: 'history' }, { to: '/margin', label: 'Margin analysis', icon: 'margin' }, { to: '/explorer', label: 'Market explorer', icon: 'explorer' }, { to: '/offer', label: 'Offer report', icon: 'offer' }, { to: '/cif', label: 'CIF rates', icon: 'prices' }, { to: '/review', label: 'Docket review', icon: 'review', badge: reviewCount.value || null }, { to: '/targets', label: 'Scrape targets', icon: 'targets' }] },
   { title: 'Money', items: [{ to: '/costing', label: 'Order costing', icon: 'costing' }, ...(isAdmin.value ? [{ to: '/commission', label: 'Commission', icon: 'costing' }] : []), { to: '/my-commission', label: 'My commission', icon: 'costing' }, { to: '/referrals', label: 'My referrals', icon: 'users' }, { to: '/money/company', label: 'Japan company', icon: 'orders' }] },
-  { title: 'Office', items: [{ to: '/kpi', label: 'KPIs', icon: 'chart' }, { to: '/segments', label: 'Segments', icon: 'segments' }, { to: '/market', label: 'Market prices', icon: 'prices' }, { to: '/status', label: 'System status', icon: 'review' }] },
+  { title: 'Office', items: [{ to: '/kpi', label: 'KPIs', icon: 'chart' }, { to: '/segments', label: 'Segments', icon: 'segments' }, { to: '/market', label: 'Market prices', icon: 'prices' }, { to: '/status', label: 'System status', icon: 'review' }, { to: '/security', label: 'Security', icon: 'lock' }] },
 ])
 const all = computed(() => groups.value.flatMap((g) => g.items))
 const bar = computed(() => ['/', '/bids', '/money', '/aps'].map((t) => all.value.find((i) => i.to === t)!).filter(Boolean))

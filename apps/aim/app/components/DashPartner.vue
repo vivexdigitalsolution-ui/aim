@@ -17,8 +17,7 @@
 
     <div class="home">
       <div class="pmain">
-        <MoneyDue v-if="isStaff" />
-        <MoneyWarning v-else />
+        <MoneyWarning />
         <!-- banner -->
         <div class="banner" :style="{ background: slides[si]!.bg }">
           <div class="bt">
@@ -36,7 +35,7 @@
         <div class="two">
           <!-- my tasks -->
           <div class="card">
-            <div class="sect">{{ isStaff ? 'Bid orders' : 'My tasks' }}</div>
+            <div class="sect">My tasks</div>
             <div class="tiles">
               <NuxtLink v-for="t in tasks" :key="t.key" :to="t.to" class="tile">
                 <small>{{ t.label }}</small>
@@ -62,7 +61,7 @@
           <div class="strip">
             <NuxtLink v-for="c in soon" :key="c.id" :to="`/cars/${c.id}`" class="mini">
               <div class="ph"><img v-if="c.photos?.[0] && !broken.has(c.id)" :src="c.photos[0]" loading="lazy" alt="" @error="broken.add(c.id)" /><span v-else>no photo</span>
-                <button v-if="!isStaff" class="star" :class="{ on: watch.has(c.id) }" @click.prevent.stop="star(c.id)"><RailIcon name="heart" :filled="watch.has(c.id)" /></button></div>
+                <button class="star" :class="{ on: watch.has(c.id) }" @click.prevent.stop="star(c.id)"><RailIcon name="heart" :filled="watch.has(c.id)" /></button></div>
               <div class="mb">
                 <b class="nm">{{ c.brand }} {{ c.model }}</b>
                 <div class="muted small ln">{{ [c.mfg_year, c.mileage_km != null ? c.mileage_km.toLocaleString('en-US') + ' km' : null].filter(Boolean).join(' · ') }}</div>
@@ -74,7 +73,7 @@
         </div>
 
         <!-- favourites -->
-        <div v-if="!isStaff" class="card">
+        <div class="card">
           <div class="row"><div class="sect">Recently favourited cars</div><NuxtLink to="/watchlist" class="small">View all</NuxtLink></div>
           <div v-if="!favs.length" class="empty">Your favourite cars will be added here. Go to the marketplace and press the heart on a car.<br /><NuxtLink to="/cars" class="btn yellow" style="margin-top: 10px">Browse cars</NuxtLink></div>
           <div class="strip">
@@ -94,10 +93,10 @@
       <aside class="pside">
         <NuxtLink to="/account" class="member">
           <div class="av">{{ initial }}</div>
-          <div><small>{{ isStaff ? (profile?.role === 'admin' ? 'Admin' : 'Staff') : 'Dealer' }}<template v-if="!isStaff"> · {{ planName }} plan</template></small><b>{{ profile?.company_name || profile?.contact_name || profile?.email }}</b></div>
+          <div><small>Dealer · {{ planName }} plan</small><b>{{ profile?.company_name || profile?.contact_name || profile?.email }}</b></div>
           <span class="chev">›</span>
         </NuxtLink>
-        <div v-if="!isStaff" class="card limits">
+        <div class="card limits">
           <div class="row"><span class="muted small">Bid limit per car</span><b>{{ profile?.bid_limit_jpy ? yen(profile.bid_limit_jpy) + ' · ' + rm(profile.bid_limit_jpy) : 'Not set yet' }}</b></div>
           <div class="row"><span class="muted small">Open orders</span><b>{{ yen(openJpy) }}<template v-if="profile?.open_limit_jpy"> / {{ yen(profile.open_limit_jpy) }}</template></b></div>
           <p v-if="!profile?.bid_limit_jpy" class="small muted" style="margin: 6px 0 0">Our team sets your bid limit. Contact us to start bidding.</p>
@@ -125,7 +124,7 @@ import { fmtMyt, closesInfo, isPlaceholderDeadline } from '@aim/core'
 
 const db = useDb()
 const now = useNow()
-const { user, profile, planNow, planLabel, isStaff } = useAuth()
+const { user, profile, planNow, planLabel } = useAuth()
 const { loadRate, loadCur, left, money, yen, rm } = useLite()
 const watch = useWatch()
 const broken = reactive(new Set<string>())      // photos that no longer load: show the grey box instead of a broken-image icon
@@ -180,22 +179,13 @@ const countdown = computed(() => {
 // tasks
 const counts = reactive<Record<string, number>>({ pending: 0, placed: 0, won: 0, lost: 0 })
 const openJpy = ref(0)
-const tasks = computed(() => isStaff.value
-  ? [
-      { key: 'pending', label: 'To place', n: counts.pending, to: '/bids', hint: counts.pending ? 'Action needed' : '', warn: true, icon: 'clock' },
-      { key: 'placed', label: 'Placed', n: counts.placed, to: '/bids', icon: 'gavel' },
-      { key: 'won', label: 'Won', n: counts.won, to: '/bids', icon: 'trophy' },
-      { key: 'lost', label: 'Not won', n: counts.lost, to: '/bids', icon: 'cross' },
-    ]
-  : [
+const tasks = computed(() => [
       { key: 'pending', label: 'Waiting to be placed', n: counts.pending, to: '/orders', hint: counts.pending ? 'Can still edit' : '', icon: 'clock' },
       { key: 'placed', label: 'Placed, result pending', n: counts.placed, to: '/orders', icon: 'gavel' },
       { key: 'won', label: 'Won', n: counts.won, to: '/orders', icon: 'trophy' },
       { key: 'lost', label: 'Not won', n: counts.lost, to: '/orders', icon: 'cross' },
     ])
-const quick = computed(() => isStaff.value
-  ? [{ to: '/cars', label: 'Marketplace', icon: 'cars' }, { to: '/calculator', label: 'Calculator', icon: 'calc' }, { to: '/bids', label: 'Bid queue', icon: 'queue' }, { to: '/aps', label: 'AP holders', icon: 'users' }, { to: '/offer', label: 'Offer report', icon: 'offer' }, { to: '/targets', label: 'Scrape targets', icon: 'target' }, { to: '/aps?tab=fees', label: 'Settings', icon: 'settings' }]
-  : [{ to: '/cars', label: 'Marketplace', icon: 'cars' }, { to: '/watchlist', label: 'Favourites', icon: 'heart' }, { to: '/orders', label: 'My orders', icon: 'orders' }, { to: '/calculator', label: 'Calculator', icon: 'calc' }])
+const quick = computed(() => [{ to: '/cars', label: 'Marketplace', icon: 'cars' }, { to: '/watchlist', label: 'Favourites', icon: 'heart' }, { to: '/orders', label: 'My orders', icon: 'orders' }, { to: '/calculator', label: 'Calculator', icon: 'calc' }])
 
 // cars
 const soon = ref<any[]>([]), favs = ref<any[]>([]), loading = ref(true)
@@ -234,7 +224,7 @@ onMounted(async () => {
       db.from('notifications').select('id,title,body,link,created_at,read_at').eq('user_id', user.value.id).order('created_at', { ascending: false }).limit(30),
     ])
     soon.value = closing.data || []
-    for (const b of bids.data || []) { if (b.status in counts) counts[b.status]!++; if (!isStaff.value && (b.status === 'pending' || b.status === 'placed')) openJpy.value += Number(b.max_bid_jpy) }
+    for (const b of bids.data || []) { if (b.status in counts) counts[b.status]!++; if (b.status === 'pending' || b.status === 'placed') openJpy.value += Number(b.max_bid_jpy) }
     notes.value = nt.data || []
     await loadFavs()
   } finally { loading.value = false }

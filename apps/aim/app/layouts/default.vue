@@ -3,12 +3,11 @@
   <PartnerShell v-else-if="isPartner"><slot /></PartnerShell>
   <div v-else class="shell">
     <aside class="side">
-      <div class="brand"><div class="logo">AIM</div><div><b>Auction Import Margin</b><small>{{ isStaff ? 'Staff' : profile?.role === 'customer' ? 'Guest' : 'AP holder' }}</small></div></div>
+      <div class="brand"><div class="logo">AIM</div><div><b>Auction Import Margin</b><small>{{ profile?.role === 'customer' ? 'Guest' : 'AP holder' }}</small></div></div>
       <NavPill :items="items" />
       <div class="sidefoot">
         <NuxtLink to="/account" class="acctlink"><b>{{ profile?.company_name || profile?.contact_name || profile?.email }}</b><small>My account</small></NuxtLink>
-        {{ isStaff ? 'Staff access' : profile?.role === 'customer' ? 'Viewing access' : planLabel(planNow) + ' plan' }}
-        <NuxtLink v-if="isStaff && sysLabel" to="/status" class="sysline"><span class="sdot" :class="sysLevel" />{{ sysLabel }}</NuxtLink>
+        {{ profile?.role === 'customer' ? 'Viewing access' : planLabel(planNow) + ' plan' }}
         <div style="margin-top: 8px"><button class="btn ghost sm" @click="logout">Sign out</button></div>
       </div>
     </aside>
@@ -31,66 +30,45 @@
 
 <script setup lang="ts">
 import type { NavItem } from '~/components/NavPill.vue'
-const { user, profile, isStaff, isAdmin, hasTier, hasFeature, planNow, planLabel, signOut } = useAuth()
+const { user, profile, hasTier, hasFeature, planNow, planLabel, signOut } = useAuth()
 const route = useRoute()
 const { isPartner, toolOn } = useLook()
 const showShell = computed(() => !!user.value && profile.value?.status === 'active' && route.path !== '/login' && route.path !== '/pending' && route.path !== '/verify')
-const reviewCount = useState<number | null>('review-count', () => null)
-const bidCount = useState<number | null>('bid-count', () => null)
 const alertCount = useState<number | null>('alert-count', () => null)
-const pendingAps = useState<number | null>('pending-aps', () => null)
-const openRequests = useState<number | null>('open-requests', () => null)
 const db = useDb()
-const { level: sysLevel, label: sysLabel, load: loadStatus } = useSystemStatus()
 const allItems = computed<NavItem[]>(() => profile.value?.role === 'customer' ? [{ to: '/', label: 'Home', short: 'Home', icon: 'home' }, { to: '/for-you', label: 'Cars for you', short: 'Cars', icon: 'cars' }, { to: '/referrals', label: 'My referrals', short: 'Referrals', icon: 'users' }] : [
   { to: '/', label: 'Dashboard', short: 'Home', icon: 'home' },
   { to: '/cars', label: 'Cars', short: 'Cars', icon: 'cars' },
   ...[{ to: '/today', label: 'Today for you', short: 'Today', icon: 'today', locked: !hasFeature('margin_tools') }, { to: '/margin', label: 'Margin analysis', short: 'Margin', icon: 'margin', locked: !hasFeature('margin_tools') }, { to: '/explorer', label: 'Market explorer', short: 'Explorer', icon: 'explorer', locked: !hasFeature('margin_tools') }],
   { to: '/history', label: 'History price', short: 'History', icon: 'history', locked: !hasFeature('price_history') },
-  ...(isStaff.value ? [{ to: '/market', label: 'Market prices', short: 'Prices', icon: 'prices' }] : []),
-  ...(!isStaff.value ? [{ to: '/upgrade', label: 'Plans', short: 'Plans', icon: 'upgrade' }, { to: '/my-plan', label: 'My membership', short: 'Member', icon: 'orders' }] : []),
-  ...(isStaff.value ? [{ to: '/bids', label: 'Bid pipeline', short: 'Bids', icon: 'bids', badge: bidCount.value || null }, { to: '/lists', label: 'Dealer lists', short: 'Lists', icon: 'lists' }, { to: '/kpi', label: 'KPIs', short: 'KPIs', icon: 'chart' }, { to: '/segments', label: 'Segments', short: 'Segments', icon: 'segments' }, { to: '/customers', label: 'Walk-in customers', short: 'Customers', icon: 'customers' }, { to: '/costing', label: 'Order costing', short: 'Costing', icon: 'costing' }, { to: '/offer', label: 'Offer report', short: 'Offer', icon: 'offer' }, { to: '/targets', label: 'Scrape targets', short: 'Targets', icon: 'targets' }] : []),
+  { to: '/upgrade', label: 'Plans', short: 'Plans', icon: 'upgrade' },
+  { to: '/my-plan', label: 'My membership', short: 'Member', icon: 'orders' },
   { to: '/calculator', label: 'Import calculator', short: 'Calc', icon: 'calc' },
-  ...(!isStaff.value ? [{ to: '/buylist', label: 'My buy list', short: 'Buy list', icon: 'buylist', locked: !hasFeature('buy_list') }] : []),
-  ...(isStaff.value ? [{ to: '/review', label: 'Docket review', short: 'Review', icon: 'review', badge: reviewCount.value || null }] : []),
+  { to: '/buylist', label: 'My buy list', short: 'Buy list', icon: 'buylist', locked: !hasFeature('buy_list') },
   { to: '/watchlist', label: 'Watchlist', short: 'Watch', icon: 'star' },
   { to: '/preferences', label: 'My preferences', short: 'Prefs', icon: 'prefs' },
-  { to: '/requests', label: isStaff.value ? 'Sourcing requests' : 'Find me a car', short: isStaff.value ? 'Requests' : 'Request', icon: 'request', badge: isStaff.value ? openRequests.value || null : null },
-  ...(!isStaff.value && hasTier('member') ? [{ to: '/orders', label: 'My bid orders', short: 'Orders', icon: 'orders' }] : []),
-  ...(!isStaff.value ? [{ to: '/payments', label: 'My payments', short: 'Payments', icon: 'costing' }] : [{ to: '/money', label: 'Orders & money', short: 'Money', icon: 'costing' }]),
-  ...(isAdmin.value ? [{ to: '/commission', label: 'Commission', short: 'Comm.', icon: 'costing' }] : []),
-  ...(isStaff.value ? [{ to: '/my-commission', label: 'My commission', short: 'Mine', icon: 'costing' }, { to: '/introducers', label: 'Introducers', short: 'Introducers', icon: 'users' }] : []),
+  { to: '/requests', label: 'Find me a car', short: 'Request', icon: 'request' },
+  ...(hasTier('member') ? [{ to: '/orders', label: 'My bid orders', short: 'Orders', icon: 'orders' }] : []),
+  { to: '/payments', label: 'My payments', short: 'Payments', icon: 'costing' },
   { to: '/referrals', label: 'My referrals', short: 'Referrals', icon: 'users' },
   { to: '/alerts', label: 'Alerts', short: 'Alerts', icon: 'bell', badge: alertCount.value || null },
-  ...(isStaff.value ? [{ to: '/aps', label: 'AP holders', short: 'APs', icon: 'users', badge: pendingAps.value || null }, { to: '/membership', label: 'Membership', short: 'Members', icon: 'upgrade' }] : []),
 ])
 // phone bottom bar: 4 main pages + a More button that opens the rest
 const moreOpen = ref(false)
 watch(() => route.path, () => { moreOpen.value = false })
 // a dealer's version may not have every extra screen (hub > Membership > Versions)
-const items = computed(() => allItems.value.filter((i) => isStaff.value || TOOLS.every((t) => t.path !== i.to || toolOn(t.key))))
-const mainTo = computed(() => profile.value?.role === 'customer' ? ['/', '/for-you'] : isStaff.value ? ['/', '/cars', '/bids', '/review'] : ['/', '/cars', '/watchlist', hasTier('member') ? '/orders' : '/calculator'])
+const items = computed(() => allItems.value.filter((i) => TOOLS.every((t) => t.path !== i.to || toolOn(t.key))))
+const mainTo = computed(() => profile.value?.role === 'customer' ? ['/', '/for-you'] : ['/', '/cars', '/watchlist', hasTier('member') ? '/orders' : '/calculator'])
 const barItems = computed(() => mainTo.value.map((t) => items.value.find((i) => i.to === t)).filter(Boolean) as NavItem[])
 const moreItems = computed(() => (profile.value?.role === 'customer' ? [] : items.value.filter((i) => !mainTo.value.includes(i.to))))
-// badge counts for staff: bid orders waiting to be placed, dockets waiting for a decision (refreshed every minute)
+// the number on Alerts, refreshed every minute
 async function loadCounts() {
   if (profile.value?.role === 'customer') return
   const a = await db.from('notifications').select('id', { count: 'exact', head: true }).is('read_at', null)
   if (a.count != null) alertCount.value = a.count
-  if (!isStaff.value) return
-  const [b, r, p, q] = await Promise.all([
-    db.from('bids').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
-    db.from('lot_docket_decisions').select('lot_id', { count: 'exact', head: true }).eq('status', 'review'),
-    db.from('profiles').select('id', { count: 'exact', head: true }).eq('role', 'ap_holder').eq('status', 'pending'),
-    db.from('sourcing_requests').select('id', { count: 'exact', head: true }).eq('status', 'open'),
-  ])
-  if (q.count != null) openRequests.value = q.count
-  if (b.count != null) bidCount.value = b.count
-  if (r.count != null) reviewCount.value = r.count
-  if (p.count != null) pendingAps.value = p.count
 }
 let timer: ReturnType<typeof setInterval> | null = null
-onMounted(() => { loadCounts(); loadStatus().catch(() => {}); timer = setInterval(() => { loadCounts(); loadStatus().catch(() => {}) }, 60_000) })
+onMounted(() => { loadCounts(); timer = setInterval(loadCounts, 60_000) })
 onBeforeUnmount(() => { if (timer) clearInterval(timer) })
 async function logout() { await signOut(); await navigateTo('/login') }
 </script>
@@ -115,7 +93,4 @@ async function logout() { await signOut(); await navigateTo('/login') }
 }
 .acctlink { display: block; text-decoration: none; color: inherit; }
 .acctlink small { display: block; color: var(--mu); font-size: 11px; }
-.sysline { display: flex; align-items: center; gap: 7px; margin-top: 8px; color: var(--mu); font-size: 12px; text-decoration: none; }
-.sdot { width: 8px; height: 8px; border-radius: 50%; background: var(--mu2); flex: none; }
-.sdot.ok { background: var(--ok); } .sdot.warn { background: var(--warn); } .sdot.bad { background: var(--bad); }
 </style>

@@ -10,7 +10,7 @@
       <p class="sub">{{ car.brand }} {{ car.model }} · {{ [car.grade, car.mfg_year, car.mileage_km != null ? car.mileage_km.toLocaleString('en-US') + ' km' : null].filter(Boolean).join(' · ') }}</p>
 
       <div v-if="!ev.market" class="card muted">No market price yet for this car ({{ car.level === 'none' ? 'it is not linked to the catalog' : 'CarzNexus has no linked listing for it' }}). Nothing to compare against, so no margin is shown.</div>
-      <div v-else-if="car.dutyMyr == null" class="card muted">No docket is used for this car yet (see Docket review), so the duty and the margin are unknown.</div>
+      <div v-else-if="car.dutyMyr == null" class="card muted">No customs docket is chosen for this car yet, so the duty and the margin are unknown.</div>
       <template v-else>
       <div class="grid kpis6">
         <div class="card kpi"><small>Landed cost</small><b>RM {{ myr(m.landedMyr) }}</b><span class="muted small">at ¥{{ Number(bid || 0).toLocaleString('en-US') }}</span></div>
