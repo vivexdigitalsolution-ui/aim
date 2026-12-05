@@ -1,5 +1,5 @@
 // Japan car file rules.   node tests/japan.test.mjs
-import { pipelineOf, dealerCarPrice, depositJpy } from '../packages/core/src/index.ts'
+import { pipelineOf, dealerCarPrice, depositJpy, dealerBill, carMaxBidJpy, carCosts, exportEstimate, netCostJpy, pickRate } from '../packages/core/src/index.ts'
 
 let fails = 0
 const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++ }
@@ -20,5 +20,29 @@ ok(dealerCarPrice({ ...d, won_price_jpy: 5800000 }).overOffer, 'won above the of
 ok(dealerCarPrice({ ...d, result: 'bidding' }) === null, 'not won: no price yet')
 ok(depositJpy('percent', 20, 5700000) === 1140000 && depositJpy('fixed', 500000, null) === 500000, 'deposit: percent or fixed')
 ok(depositJpy('percent', 20, null) === null && depositJpy('percent', 120, 1000) === null && depositJpy('fixed', null, 1) === null, 'deposit: nothing to work out')
+const m = { ...d, cif_charge_jpy: 350000, inland_charge_jpy: 50000, body_markup_jpy: 100000, body_on_top: false, giveback_jpy: 0 }
+ok(dealerBill(m).totalJpy === 6100000 && dealerBill(m).bodyJpy === 0, 'bill, price hidden: offer + CIF + inland; the mark-up is inside the offer')
+ok(dealerBill({ ...m, deal_basis: 'cif' }).totalJpy === 5700000, 'bill, offer including CIF: the offer is everything')
+ok(dealerBill({ ...m, sees_won_price: true }).totalJpy === 5315000, 'bill, price shown: winning price + CIF + inland, mark-up off')
+ok(dealerBill({ ...m, sees_won_price: true, body_on_top: true, giveback_jpy: 15000 }).totalJpy === 5400000, 'mark-up switched on, discount off')
+ok(dealerBill({ ...m, cif_charge_jpy: null }).totalJpy === null && dealerBill({ ...m, cif_charge_jpy: null }).cifMissing, 'no CIF set: no total')
+ok(dealerBill({ ...m, result: 'bidding' }).totalJpy === 6100000 && dealerBill({ ...m, result: 'bidding', sees_won_price: true }).totalJpy === null, 'before winning only a hidden-price deal has a total')
+ok(carMaxBidJpy(m) === 5600000, 'most to bid, hidden: offer less our mark-up')
+ok(carMaxBidJpy({ ...m, deal_basis: 'cif' }) === 5200000, 'including CIF: CIF and inland come out too')
+ok(carMaxBidJpy({ ...m, sees_won_price: true }) === 5700000 && carMaxBidJpy({ ...m, sees_won_price: true, body_on_top: true }) === 5600000, 'shown: the mark-up only when charged')
+ok(carMaxBidJpy({ ...m, deal_basis: 'cif', cif_charge_jpy: null }) === null && carMaxBidJpy({ ...m, offer_jpy: 5702000, body_markup_jpy: 0 }) === 5700000, 'unknown CIF: nothing; rounded to ¥5,000')
+const line = (amountJpy, refundableJpy = 0, refundStatus = 'waiting', confirmed = true) => ({ amountJpy, refundableJpy, refundStatus, confirmed })
+let k = carCosts(4915000, [line(25000), line(491500, 491500), line(12000, 12000, 'returned'), line(8000, 8000, 'lost', false)])
+ok(k.costJpy === 4915000 + 25000 + 8000 && k.waitingJpy === 491500 && k.returnedJpy === 12000 && k.lostJpy === 8000 && k.estimates === 1, 'refunds are not cost unless they will not return')
+ok(carCosts(100, [line(50, 30)]).costJpy === 120, 'only the part that comes back is left out')
+ok(netCostJpy(100, [{ amountJpy: 50, refundableJpy: 50, lost: true }]) === 150, 'Order costing counts a lost refund too')
+const R = (item_key, amount_jpy, party = null, venue = null, port = null, valid_from = '2026-01-01') => ({ item_key, amount_jpy, party, venue, port, valid_from })
+const rates = [R('land_transport', 20000, 'Alpha', 'USS Tokyo', 'Yokohama'), R('port_charges', 30000, 'Alpha', null, 'Yokohama'), R('land_transport', 15000, 'Beta', 'USS Tokyo'), R('port_charges', 28000, 'Beta'),
+  R('land_transport', 1000, 'Gamma'), R('auction_fee', 25000, null, 'USS Tokyo'), R('auction_fee', 18000), R('relisting', 12000, null, 'USS Tokyo'), R('ocean_freight', 200000, null, null, 'Yokohama'), R('ocean_freight', 150000, null, null, 'Nagoya'), R('insurance', 14000)]
+let q = exportEstimate(rates, 'uss tokyo', 'yokohama', '2026-12-05')
+ok(q.companies.map((c) => c.party).join() === 'Beta,Alpha,Gamma' && q.companies[0].totalJpy === 43000 && !q.companies[2].complete, 'logistics companies side by side, cheapest complete one first')
+ok(q.fees.auction_fee === 25000 && q.fees.ocean_freight === 200000 && q.relistingJpy === 12000 && q.totalJpy === 43000 + 25000 + 200000 + 14000, 'total without relisting')
+ok(q.missing.join() === 'deregistration,inspection_attendance', 'what has no rate yet is named')
+ok(pickRate(rates, 'ocean_freight', null, '2026-12-05') === null, 'a rate for one port is not used when no port is chosen')
 console.log(fails ? `\n${fails} FAILED` : '\nALL PASSED')
 process.exit(fails ? 1 : 0)

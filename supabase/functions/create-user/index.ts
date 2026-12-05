@@ -1,5 +1,5 @@
 // create-user: staff add an AP holder (or an admin adds a staff member) from AP holders > Add user.
-// 1. checks the caller is active staff (only an admin may create staff or admins), 2. sends Supabase's invitation email,
+// 1. checks the caller is active staff (only an admin may create staff, Japan staff or admins), 2. sends Supabase's invitation email,
 // 3. makes the new profile active with the chosen role and bid limit. A dealer starts on Free: plans are given in AIM > Membership.
 // Deploy:  supabase functions deploy create-user   (project: Japan Auction).  The service key never leaves this function.
 import { createClient } from 'npm:@supabase/supabase-js@2'
@@ -22,7 +22,7 @@ Deno.serve(async (req) => {
 
     const b = await req.json()
     const email = String(b.email || '').trim().toLowerCase()
-    const role = ['ap_holder', 'staff', 'admin'].includes(b.role) ? b.role : 'ap_holder'
+    const role = ['ap_holder', 'staff', 'admin', 'japan'].includes(b.role) ? b.role : 'ap_holder'
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return reply(400, { error: 'Type a valid email address' })
     if (!b.redirect_to) return reply(400, { error: 'redirect_to is needed' })
     if (role !== 'ap_holder') {
@@ -47,7 +47,7 @@ Deno.serve(async (req) => {
     }
     const up = await admin.from('profiles').update(patch).eq('id', inv.data.user.id)
     if (up.error) return reply(400, { error: 'The invitation was sent but the account could not be set up: ' + up.error.message })
-    return reply(200, { ok: true, email })
+    return reply(200, { ok: true, email, role })
   } catch (e) {
     return reply(500, { error: (e as Error).message })
   }

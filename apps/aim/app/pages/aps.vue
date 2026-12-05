@@ -132,7 +132,7 @@
         <div class="grid2">
           <label class="f">Email *<input v-model="nu.email" type="email" autocomplete="off" /></label>
           <label class="f">Role
-            <select v-model="nu.role"><option value="ap_holder">AP holder</option><option v-if="isAdmin" value="staff">Staff</option><option v-if="isAdmin" value="admin">Admin</option></select>
+            <select v-model="nu.role"><option value="ap_holder">AP holder</option><option v-if="isAdmin" value="staff">Staff</option><option v-if="isAdmin" value="japan">Japan staff (Japan screens only)</option><option v-if="isAdmin" value="admin">Admin</option></select>
           </label>
           <label class="f">Company<input v-model="nu.company_name" /></label>
           <label class="f">Contact name<input v-model="nu.contact_name" /></label>
@@ -266,6 +266,8 @@ async function addUser() {
     const { data, error } = await db.functions.invoke('create-user', { body: { ...nu.value, redirect_to: (nu.value.role === 'ap_holder' ? outsiderUrl(nu.value.app_version) : location.origin) + '/reset' } })      // a dealer chooses the password on the dealers' site, staff on this one
     if (error) { let m = error.message; try { const b = await (error as any).context?.json?.(); if (b?.error) m = b.error } catch { /* keep */ } throw new Error(m) }
     if (data?.error) throw new Error(data.error)
+    // an older copy of the account function does not know the Japan role and would make a dealer instead
+    if (nu.value.role === 'japan' && data.role !== 'japan') throw new Error('The invitation went out, but the account function is an old copy: this account was made as a dealer. Deploy create-user again, then delete that account and invite once more.')
     nuOk.value = `Invitation sent to ${data.email}.`
     await load()
   } catch (e: any) { nuErr.value = e.message } finally { busy.value = false }

@@ -1,9 +1,7 @@
 <template>
   <div>
-    <div class="row wrap" style="justify-content: space-between; gap: 10px">
-      <h1>{{ t('Japan car files', '日本輸出 車両ファイル') }}</h1>
-      <JpLang />
-    </div>
+    <JpNav />
+    <h1>{{ t('Japan car files', '日本輸出 車両ファイル') }}</h1>
     <p class="sub">{{ t('One file for each car, from our system or typed in by hand. A won bid gets its file by itself.', '車両1台につき1ファイル。システムの入札でも手入力でも管理できます。落札した入札は自動でファイルになります。') }}</p>
 
     <div class="row wrap" style="gap: 8px; margin-bottom: 14px; justify-content: flex-start">
@@ -63,8 +61,8 @@
 
         <div class="grid2">
           <label class="f">{{ t('Order came from', '受注経路') }}<select v-model="form.source"><option v-for="k in ['whatsapp', 'phone', 'other']" :key="k" :value="k">{{ source(k) }}</option></select></label>
-          <label class="f">{{ t('Salesperson', '営業担当') }}<select v-model="form.salesperson_id"><option :value="null">—</option><option v-for="s in staff" :key="s.id" :value="s.id">{{ personName(s) }}</option></select></label>
-          <label class="f" style="grid-column: 1 / -1">{{ t('Dealer', 'ディーラー') }}<select v-model="form.ap_id" @change="pickDealer"><option :value="null">{{ t('Not in our system', 'システム未登録') }}</option><option v-for="d in dealers" :key="d.id" :value="d.id">{{ personName(d, true) }}</option></select></label>
+          <label class="f">{{ t('Salesperson', '営業担当') }}<select v-model="form.salesperson_id"><option :value="null">—</option><option v-for="s in staff" :key="s.id" :value="s.id">{{ s.name }}</option></select></label>
+          <label class="f" style="grid-column: 1 / -1">{{ t('Dealer', 'ディーラー') }}<select v-model="form.ap_id" @change="pickDealer"><option :value="null">{{ t('Not in our system', 'システム未登録') }}</option><option v-for="d in dealers" :key="d.id" :value="d.id">{{ d.name }}</option></select></label>
           <template v-if="!form.ap_id">
             <label class="f">{{ t('Name', '名前') }}<input v-model="form.party_name" /></label>
             <label class="f">{{ t('Phone', '電話番号') }}<input v-model="form.party_phone" inputmode="tel" /></label>
@@ -89,12 +87,10 @@ import { pipelineOf, depositJpy } from '@aim/core'
 
 const db = useDb()
 const { user } = useAuth()
-const { t, source, standing } = useJp()
+const { t, source, standing, yen } = useJp()
 const files = ref<any[]>([]), steps = ref<any[]>([]), staff = ref<any[]>([]), dealers = ref<any[]>([])
 const loading = ref(true), err = ref(''), tab = ref('open'), q = ref('')
-const yen = (v: unknown) => (v == null || v === '' ? '—' : '¥' + Math.round(Number(v)).toLocaleString('en-US'))
-const personName = (p: any, company = false) => (company ? p.company_name || p.contact_name : p.contact_name || p.company_name) || p.email
-const nameOf = (id: string | null) => { const p = staff.value.find((s) => s.id === id); return p ? personName(p) : '' }
+const nameOf = (id: string | null) => staff.value.find((s) => s.id === id)?.name || ''
 
 const stagesOf = (f: any) => steps.value.filter((s) => s.file_id === f.id).map((s) => s.stage)
 const where = (f: any) => standing(f, pipelineOf(f, stagesOf(f)).now)
@@ -112,14 +108,13 @@ async function load() {
   const [f, u, p] = await Promise.all([
     db.from('car_files').select('*').order('created_at', { ascending: false }).limit(1000),
     db.from('order_updates').select('file_id,stage').not('file_id', 'is', null).limit(20000),
-    db.from('profiles').select('id,role,status,company_name,contact_name,email,phone').in('role', ['admin', 'staff', 'ap_holder']).limit(5000),
+    db.rpc('japan_people'),
   ])
   const bad = [f, u, p].find((x) => x.error)
   if (bad) err.value = bad.error!.message
   files.value = f.data || []; steps.value = u.data || []
-  const people = (p.data || []).filter((x: any) => x.status === 'active')
-  staff.value = people.filter((x: any) => x.role === 'admin' || x.role === 'staff')
-  dealers.value = people.filter((x: any) => x.role === 'ap_holder').sort((a: any, b: any) => personName(a, true).localeCompare(personName(b, true)))
+  staff.value = (p.data as any)?.staff || []
+  dealers.value = (p.data as any)?.dealers || []
   loading.value = false
 }
 
@@ -129,7 +124,7 @@ const lotQ = ref(''), found = ref<any[]>([]), searched = ref(false)
 const deposit = computed(() => (form.value ? depositJpy(form.value.dep_mode, form.value.dep_value, form.value.offer_jpy) : null))
 function openNew() {
   form.value = { lot_id: null, brand: '', model: '', mfg_year: '', chassis_no: '', auction_house: '', lot_no: '', auction_date: '', grade: '', color: '', mileage_km: null,
-    source: 'whatsapp', salesperson_id: user.value?.id || null, ap_id: null, party_name: '', party_phone: '', offer_jpy: null, deal_basis: 'bid_plus_fixed', sees_won_price: false, dep_mode: 'percent', dep_value: null, note: '' }
+    source: 'whatsapp', salesperson_id: staff.value.some((s) => s.id === user.value?.id) ? user.value!.id : null, ap_id: null, party_name: '', party_phone: '', offer_jpy: null, deal_basis: 'bid_plus_fixed', sees_won_price: false, dep_mode: 'percent', dep_value: null, note: '' }
   formErr.value = ''; byHand.value = true; lotQ.value = ''; found.value = []; searched.value = false
 }
 function typeByHand() { byHand.value = true; form.value.lot_id = null }
@@ -154,22 +149,15 @@ function useLot(l: any) {
   found.value = []; lotQ.value = ''; searched.value = false
 }
 // a registered dealer brings their own agreement: do they see the winning price, and their deposit percentage
-async function pickDealer() {
-  const id = form.value.ap_id
-  form.value.sees_won_price = false; form.value.dep_value = null
-  if (!id) return
-  const [a, b] = await Promise.all([
-    db.from('dealer_terms').select('sees_won_price').eq('ap_id', id).maybeSingle(),
-    db.from('dealer_money').select('deposit_pct').eq('ap_id', id).maybeSingle(),
-  ])
-  if (!form.value || form.value.ap_id !== id) return
-  form.value.sees_won_price = a.data?.sees_won_price === true
-  if (b.data?.deposit_pct != null) { form.value.dep_mode = 'percent'; form.value.dep_value = Number(b.data.deposit_pct) }
+function pickDealer() {
+  const d = dealers.value.find((x) => x.id === form.value.ap_id)
+  form.value.sees_won_price = d?.sees_won_price === true; form.value.dep_value = null
+  if (d?.deposit_pct != null) { form.value.dep_mode = 'percent'; form.value.dep_value = Number(d.deposit_pct) }
 }
 async function save() {
   const v = form.value
   const d = dealers.value.find((x) => x.id === v.ap_id)
-  const name = d ? personName(d, true) : v.party_name.trim()
+  const name = d ? d.name : v.party_name.trim()
   const year = String(v.mfg_year || '').trim()
   formErr.value = !v.brand.trim() || !v.model.trim() ? t('Type the make and model', 'メーカーと車種を入力してください')
     : year && !(/^\d{4}$/.test(year) && +year >= 1950 && +year <= 2100) ? t('The year should be 4 digits', '年式は4桁で入力してください')

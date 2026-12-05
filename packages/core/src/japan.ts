@@ -1,4 +1,5 @@
-// Japan car files: where a car stands, and what the dealer pays for it. Pure rules, no database.
+// Japan car files: where a car stands, what the dealer pays, what it cost us. Pure rules, no database.
+import { pickRate, type Rate } from './costing.ts'
 
 export const ORDER_STAGES = ['deposit_paid', 'payment_due', 'paid', 'deregistered', 'at_port', 'shipped', 'documents_sent', 'arrived', 'cleared', 'delivered'] as const
 export type OrderStage = (typeof ORDER_STAGES)[number]
@@ -61,4 +62,83 @@ export function depositJpy(mode: 'percent' | 'fixed', value: number | null, offe
   if (value == null || value < 0) return null
   if (mode === 'fixed') return Math.round(value)
   return offerJpy == null || value > 100 ? null : Math.round((offerJpy * value) / 100)
+}
+
+// ── money on one car ──
+export interface CarFileMoney extends CarFileDeal {
+  cif_charge_jpy?: number | null       // CIF and shipping charged to the dealer; null: not set yet
+  inland_charge_jpy?: number | null
+  body_markup_jpy?: number | null      // our mark-up on the car
+  body_on_top?: boolean                // for a dealer who sees the winning price: charge the mark-up as well
+  giveback_jpy?: number | null
+}
+
+const num = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0)
+const has = (v: unknown) => v != null && v !== ''
+
+/**
+ * What the dealer is charged for this car. The same rules the invoice follows in the database.
+ *   offer including CIF, winning price hidden: their offer is everything.
+ *   otherwise: the car (winning price if they see it, else their offer) + CIF + inland; the body mark-up only for a dealer who sees the price, and only when switched on.
+ * Before the car is won only a hidden-price deal has a known car price. totalJpy is null while anything needed is unknown.
+ */
+export function dealerBill(f: CarFileMoney) {
+  const allIn = !f.sees_won_price && f.deal_basis === 'cif'
+  const car = f.sees_won_price ? (f.result === 'won' && has(f.won_price_jpy) ? num(f.won_price_jpy) : null) : has(f.offer_jpy) ? num(f.offer_jpy) : null
+  const cif = allIn ? 0 : has(f.cif_charge_jpy) ? num(f.cif_charge_jpy) : null
+  const inland = allIn ? 0 : num(f.inland_charge_jpy)
+  const body = f.sees_won_price && f.body_on_top ? num(f.body_markup_jpy) : 0
+  const discount = car == null ? 0 : Math.min(num(f.giveback_jpy), car)
+  return { carJpy: car, cifJpy: cif, inlandJpy: inland, bodyJpy: body, discountJpy: discount, allIn, cifMissing: cif == null,
+    totalJpy: car == null || cif == null ? null : car + cif + inland + body - discount }
+}
+
+/**
+ * The most to bid at auction so that the dealer's offer still covers what comes out of it.
+ * Hidden price: our body mark-up is inside their offer. An offer including CIF also has to cover CIF and inland.
+ * Rounded down to the auction's ¥5,000 step. null while it cannot be known.
+ */
+export function carMaxBidJpy(f: CarFileMoney): number | null {
+  if (!has(f.offer_jpy)) return null
+  let room = num(f.offer_jpy)
+  if (!f.sees_won_price || f.body_on_top) room -= num(f.body_markup_jpy)
+  if (f.deal_basis === 'cif') {
+    if (!has(f.cif_charge_jpy)) return null
+    room -= num(f.cif_charge_jpy) + num(f.inland_charge_jpy)
+  }
+  return room > 0 ? Math.floor(room / 5000) * 5000 : 0
+}
+
+export type RefundStatus = 'waiting' | 'returned' | 'lost'
+export interface CarCost { amountJpy: number; refundableJpy: number; refundStatus: RefundStatus; confirmed: boolean }
+
+/**
+ * The costs of one car. Money that should come back (consumption tax, recycle fee, automobile tax) is not a cost while we wait for it or once it is back.
+ * Only what is marked "will not return" counts against the margin.
+ */
+export function carCosts(wonJpy: number | null, lines: CarCost[]) {
+  const back = (s: RefundStatus) => lines.filter((l) => l.refundStatus === s).reduce((t, l) => t + num(l.refundableJpy), 0)
+  const waitingJpy = back('waiting'), returnedJpy = back('returned'), lostJpy = back('lost')
+  const paidJpy = num(wonJpy) + lines.reduce((t, l) => t + num(l.amountJpy), 0)
+  return { paidJpy, costJpy: paidJpy - waitingJpy - returnedJpy, waitingJpy, returnedJpy, lostJpy, estimates: lines.filter((l) => !l.confirmed).length }
+}
+
+export interface LogisticsQuote { party: string; inlandJpy: number | null; portJpy: number | null; totalJpy: number; complete: boolean }
+
+/** What it should cost to export a car bought at this auction house through this port: each logistics company side by side (cheapest complete one first), then the fees that do not depend on the company. */
+export function exportEstimate(rates: Rate[], house: string | null, port: string | null, today: string) {
+  const parties = new Map<string, string>()
+  for (const r of rates) if ((r.item_key === 'land_transport' || r.item_key === 'port_charges') && String(r.party || '').trim()) parties.set(String(r.party).trim().toUpperCase(), String(r.party).trim())
+  const companies: LogisticsQuote[] = []
+  for (const party of parties.values()) {
+    const i = pickRate(rates, 'land_transport', house, today, party, port), p = pickRate(rates, 'port_charges', house, today, party, port)
+    if (!i && !p) continue
+    companies.push({ party, inlandJpy: i ? num(i.amount_jpy) : null, portJpy: p ? num(p.amount_jpy) : null, totalJpy: num(i?.amount_jpy) + num(p?.amount_jpy), complete: !!i && !!p })
+  }
+  companies.sort((a, b) => Number(b.complete) - Number(a.complete) || a.totalJpy - b.totalJpy || a.party.localeCompare(b.party))
+  const fee = (key: string) => { const r = pickRate(rates, key, house, today, null, port); return r ? num(r.amount_jpy) : null }
+  const fees = { auction_fee: fee('auction_fee'), deregistration: fee('deregistration'), inspection_attendance: fee('inspection_attendance'), ocean_freight: fee('ocean_freight'), insurance: fee('insurance') }
+  const best = companies[0] || null
+  const missing = [...(best?.complete ? [] : ['logistics']), ...Object.entries(fees).filter(([, v]) => v == null).map(([k]) => k)]
+  return { companies, fees, relistingJpy: fee('relisting'), totalJpy: (best?.totalJpy || 0) + Object.values(fees).reduce<number>((t, v) => t + (v || 0), 0), missing }
 }

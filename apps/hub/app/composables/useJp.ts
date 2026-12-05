@@ -15,6 +15,14 @@ export function useJp() {
     shipped: '船積み完了', documents_sent: '書類送付済み', arrived: 'マレーシア到着', cleared: '通関完了', delivered: '納車完了',
   }
   const SOURCE: Record<string, [string, string]> = { system: ['Our system', '自社システム'], whatsapp: ['WhatsApp', 'WhatsApp'], phone: ['Phone call', '電話'], other: ['Other source', 'その他'] }
+  const ITEM_JA: Record<string, string> = {
+    auction_fee: 'オークション手数料', land_transport: '陸送費', port_charges: '港湾費用', export_handling: '輸出手続手数料', deregistration: '抹消登録費用', customs_inspection: '通関検査料',
+    inspection_attendance: '検査立会料', insurance: '保険料', handling: '取扱手数料', vessel_loading: '船積料', radiation: '放射線検査', accessories_transfer: '付属品移送費', ocean_freight: '海上運賃',
+    plate_postage: '打刻確認・プレート郵送', bank_my: '銀行手数料(マレーシア)', bank_jp: '銀行手数料(日本)', document: '書類費用', relisting: '再出品料',
+    sst: '消費税(還付)', recycling: 'リサイクル預託金(還付)', auto_tax: '自動車税(還付)',
+  }
+  /** A cost line's name: Japanese for the standard ones, otherwise as it was typed. */
+  const item = (key: string | null | undefined, label: string) => (lang.value === 'ja' && key && ITEM_JA[key] ? ITEM_JA[key]! : label)
   const pick = (m: Record<string, [string, string]>, k: string) => (m[k] ? t(m[k]![0], m[k]![1]) : k)
 
   /** One short line for where a car file stands. */
@@ -31,7 +39,9 @@ export function useJp() {
   }
 
   return {
-    lang, setLang, t, standing,
+    lang, setLang, t, standing, item,
+    yen: (v: unknown) => (v == null || v === '' ? '—' : (Number(v) < 0 ? '-¥' : '¥') + Math.abs(Math.round(Number(v))).toLocaleString('en-US')),
+    today: () => new Date(Date.now() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 10),
     pipe: (k: string) => pick(PIPE, k), stage: (k: string) => t(ORDER_STAGE_LABELS[k as OrderStage] || k, STAGE_JA[k as OrderStage] || k), source: (k: string) => pick(SOURCE, k),
   }
 }

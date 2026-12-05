@@ -1,5 +1,5 @@
 export default defineNuxtRouteMiddleware(async (to) => {
-  const { init, user, profile, isStaff, customerExpired, startCustomerAccess, checkDevice, hasFeature, signOut } = useAuth()
+  const { init, user, profile, isStaff, isJapan, customerExpired, startCustomerAccess, checkDevice, hasFeature, signOut } = useAuth()
   // a personal list link opens without a login (the long random token is the key)
   if (to.path.startsWith('/t/') || to.path === '/reset') return
   // a walk-in buyer's introducer pages: no sign-in
@@ -17,7 +17,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
     return to.path === '/' || to.path.startsWith('/for-you') || to.path === '/account' || to.path === '/referrals' ? undefined : navigateTo('/')
   }
   // staff and admin work in the hub only
-  if (isStaff.value) { await signOut(); return navigateTo({ path: '/login', query: { staff: '1' } }, { replace: true }) }
+  if (isStaff.value || isJapan.value) { await signOut(); return navigateTo({ path: '/login', query: { staff: '1' } }, { replace: true }) }
   if (to.path === '/login' || to.path === '/register') return navigateTo('/')
 
   // a suspended Partner dealer still has their payments and invoices

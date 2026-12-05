@@ -1,9 +1,7 @@
 <template>
   <div>
-    <div class="row wrap" style="justify-content: space-between; gap: 10px">
-      <BackLink to="/japan">{{ t('Car files', '車両ファイル') }}</BackLink>
-      <JpLang />
-    </div>
+    <JpNav />
+    <BackLink to="/japan">{{ t('Car files', '車両ファイル') }}</BackLink>
     <div v-if="err" class="err" style="margin-bottom: 10px">{{ err }}</div>
     <div v-if="loading" class="muted">{{ t('Loading ...', '読み込み中 ...') }}</div>
     <div v-else-if="!f" class="card muted">{{ t('This file was not found.', 'ファイルが見つかりません。') }}</div>
@@ -32,11 +30,7 @@
             </template>
 
             <template v-if="f.bid_id">
-              <p class="muted small" style="margin-top: 10px">{{ t('These come from the bid order.', 'この内容は入札データから反映されます。') }} <NuxtLink to="/bids" class="ac">{{ t('Bid orders', '入札一覧') }}</NuxtLink></p>
-              <div v-if="f.result === 'won'" style="margin-top: 8px">
-                <NuxtLink v-if="invoice" :to="`/money/${invoice.id}`" class="btn ghost sm link">{{ t('Open the invoice', '請求を開く') }} {{ invoice.no }}</NuxtLink>
-                <button v-else class="btn sm" :disabled="busy" @click="makeInvoice">{{ t('Make the invoice', '請求を作成') }}</button>
-              </div>
+              <p class="muted small" style="margin-top: 10px">{{ t('These come from the bid order.', 'この内容は入札データから反映されます。') }} <NuxtLink v-if="isStaff" to="/bids" class="ac">{{ t('Bid orders', '入札一覧') }}</NuxtLink></p>
             </template>
             <template v-else-if="!f.closed_at">
               <div v-if="f.result === 'bidding'" class="row wrap act">
@@ -46,9 +40,10 @@
                 <button class="btn ghost sm down" :disabled="busy" @click="cancelOrder">{{ t('Cancel order', '注文をキャンセル') }}</button>
               </div>
               <div v-else class="act"><button class="btn ghost sm" :disabled="busy" @click="backToBidding">{{ t('Back to bidding', '入札中に戻す') }}</button></div>
-              <p class="muted small" style="margin-top: 8px">{{ t('Invoices for orders typed in by hand come in the next update.', '手入力の注文の請求書は次回の更新で対応します。') }}</p>
             </template>
           </div>
+
+          <JpMoney :key="f.id" :file="f" @changed="load(true)" />
 
           <div class="card">
             <h2>{{ t('Order steps', '進捗') }}</h2>
@@ -79,7 +74,7 @@
             <label class="f">{{ t('Grade', '評価点') }}<input v-model="e.grade" /></label>
             <label class="f">{{ t('Colour', '色') }}<input v-model="e.color" /></label>
             <label class="f">{{ t('Mileage (km)', '走行距離 (km)') }}<NumInput v-model="e.mileage_km" /></label>
-            <label class="f">{{ t('Salesperson', '営業担当') }}<select v-model="e.salesperson_id"><option :value="null">—</option><option v-for="s in staff" :key="s.id" :value="s.id">{{ s.contact_name || s.company_name || s.email }}</option></select></label>
+            <label class="f">{{ t('Salesperson', '営業担当') }}<select v-model="e.salesperson_id"><option :value="null">—</option><option v-for="s in staff" :key="s.id" :value="s.id">{{ s.name }}</option></select></label>
             <label class="f">{{ t('Deposit asked (¥)', '手付金額 (¥)') }}<NumInput v-model="e.deposit_jpy" /></label>
             <template v-if="!f.bid_id">
               <label class="f">{{ t('Dealer name', 'ディーラー名') }}<input v-model="e.party_name" /></label>
@@ -107,11 +102,11 @@ import { PIPELINE, ORDER_STAGES, pipelineOf, dealerCarPrice, fmtMytDateTime } fr
 
 const db = useDb()
 const route = useRoute()
-const { t, pipe, stage, source, standing } = useJp()
-const f = ref<any>(null), steps = ref<any[]>([]), staff = ref<any[]>([]), invoice = ref<any>(null)
+const { t, pipe, stage, source, standing, yen } = useJp()
+const { isStaff } = useAuth()
+const f = ref<any>(null), steps = ref<any[]>([]), staff = ref<any[]>([])
 const loading = ref(true), busy = ref(false), err = ref(''), msg = ref('')
 const e = reactive<any>({}), wonPrice = ref<number | null>(null), newStage = ref(''), newNote = ref('')
-const yen = (v: unknown) => (v == null || v === '' ? '—' : '¥' + Math.round(Number(v)).toLocaleString('en-US'))
 const line = computed(() => pipelineOf(f.value, steps.value.map((s) => s.stage)))
 const where = computed(() => standing(f.value, line.value.now))
 const price = computed(() => dealerCarPrice(f.value))
@@ -126,13 +121,12 @@ async function load(keepForm = false) {
   if (r.error) { err.value = r.error.message; loading.value = false; return }
   f.value = r.data
   if (f.value) {
-    const [u, p, m] = await Promise.all([
+    const [u, p] = await Promise.all([
       db.from('order_updates').select('*').eq('file_id', id).order('created_at'),
-      db.from('profiles').select('id,contact_name,company_name,email').in('role', ['admin', 'staff']),
-      f.value.bid_id ? db.from('money_orders').select('id,no').eq('bid_id', f.value.bid_id).maybeSingle() : Promise.resolve({ data: null, error: null }),
+      db.rpc('japan_people'),
     ])
-    if (u.error) err.value = u.error.message
-    steps.value = u.data || []; staff.value = p.data || []; invoice.value = m.data || null
+    if (u.error || p.error) err.value = (u.error || p.error)!.message
+    steps.value = u.data || []; staff.value = (p.data as any)?.staff || []
     if (!keepForm) for (const k of [...EDIT, ...EDIT_HAND]) e[k] = NUMBERS.includes(k) && f.value[k] != null ? Number(f.value[k]) : f.value[k]
   }
   loading.value = false
@@ -191,13 +185,6 @@ async function removeStep(u: any) {
   else await load(true)
   busy.value = false
 }
-async function makeInvoice() {
-  busy.value = true; err.value = ''
-  const { data, error } = await db.rpc('money_order_from_bid', { p_bid: f.value.bid_id })
-  busy.value = false
-  if (error) { err.value = error.message; return }
-  await navigateTo(`/money/${data}`)
-}
 
 onMounted(() => load())
 </script>
@@ -214,7 +201,6 @@ onMounted(() => load())
 .act { gap: 8px; margin-top: 12px; justify-content: flex-start; align-items: flex-end; }
 .act > input { flex: 1; min-width: 150px; }
 .step { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; padding: 8px 0; border-bottom: 1px solid var(--line); }
-.link { display: inline-flex; align-items: center; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
 .grid2 .f { margin-top: 0; }
 .down { color: var(--bad); }

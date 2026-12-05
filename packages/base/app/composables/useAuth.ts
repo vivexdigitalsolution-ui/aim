@@ -1,5 +1,5 @@
 export interface Profile {
-  id: string; role: 'admin' | 'staff' | 'ap_holder' | 'customer'; status: 'pending' | 'active' | 'suspended'
+  id: string; role: 'admin' | 'staff' | 'ap_holder' | 'customer' | 'japan'; status: 'pending' | 'active' | 'suspended'
   expires_at?: string | null
   company_name: string | null; contact_name: string | null; phone: string | null; whatsapp: string | null
   email: string | null; address: string | null
@@ -29,6 +29,8 @@ export function useAuth() {
 
   const isStaff = computed(() => profile.value?.role === 'admin' || profile.value?.role === 'staff')
   const isAdmin = computed(() => profile.value?.role === 'admin')
+  /** Japan staff: the Japan screens in the hub and the margin, nothing else (the database enforces it). */
+  const isJapan = computed(() => profile.value?.role === 'japan')
   const RANK: Record<string, number> = { free: 0, member: 1, partner: 2 }
   /** The plan that counts today: a plan with an end date in the past is Free (the database applies the same rule). */
   const planNow = computed<'free' | 'member' | 'partner'>(() => {
@@ -146,5 +148,5 @@ export function useAuth() {
     profile.value = null
   }
 
-  return { user, profile, ready, isStaff, isAdmin, isCustomer, customerExpired, planNow, hasTier, hasFeature, plans, planOf, planLabel, loadPlans, hasHistory, init, loadProfile, signIn, signUp, startCustomerAccess, resetPassword, checkDevice, sendDeviceCode, confirmDeviceCode, signOut }
+  return { user, profile, ready, isStaff, isAdmin, isJapan, isCustomer, customerExpired, planNow, hasTier, hasFeature, plans, planOf, planLabel, loadPlans, hasHistory, init, loadProfile, signIn, signUp, startCustomerAccess, resetPassword, checkDevice, sendDeviceCode, confirmDeviceCode, signOut }
 }

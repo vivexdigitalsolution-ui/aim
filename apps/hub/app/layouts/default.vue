@@ -2,7 +2,7 @@
   <div v-if="!showShell" class="authshell"><slot /></div>
   <div v-else class="shell">
     <aside class="side hubside">
-      <div class="brand"><div class="logo">HUB</div><div><b>PAW-J Hub</b><small>{{ isAdmin ? 'Admin' : 'Staff' }}</small></div></div>
+      <div class="brand"><div class="logo">HUB</div><div><b>PAW-J Hub</b><small>{{ isAdmin ? 'Admin' : isJapan ? 'Japan staff' : 'Staff' }}</small></div></div>
       <nav class="groups" aria-label="Hub menu">
         <template v-for="g in groups" :key="g.title">
           <div v-if="g.title" class="gt">{{ g.title }}</div>
@@ -34,9 +34,9 @@
 
 <script setup lang="ts">
 const db = useDb()
-const { user, profile, isStaff, isAdmin, signOut } = useAuth()
+const { user, profile, isStaff, isAdmin, isJapan, signOut } = useAuth()
 const route = useRoute()
-const showShell = computed(() => !!user.value && isStaff.value && profile.value?.status === 'active' && route.path !== '/login' && route.path !== '/pending' && route.path !== '/reset' && route.path !== '/two-step')
+const showShell = computed(() => !!user.value && (isStaff.value || isJapan.value) && profile.value?.status === 'active' && route.path !== '/login' && route.path !== '/pending' && route.path !== '/reset' && route.path !== '/two-step')
 const { level: sysLevel, label: sysLabel, load: loadStatus } = useSystemStatus()
 const reviewCount = useState<number | null>('review-count', () => null)
 const bidCount = useState<number | null>('bid-count', () => null)
@@ -45,7 +45,9 @@ const pendingAps = useState<number | null>('pending-aps', () => null)
 const openRequests = useState<number | null>('open-requests', () => null)
 
 interface Item { to: string; label: string; short?: string; icon: string; badge?: number | null }
-const groups = computed<{ title: string; items: Item[] }[]>(() => [
+// Japan staff see the Japan screens only
+const JAPAN: Item[] = [{ to: '/japan', label: 'Car files', short: 'Files', icon: 'orders' }, { to: '/japan/refunds', label: 'Refunds', icon: 'costing' }, { to: '/japan/estimate', label: 'Export estimate', short: 'Estimate', icon: 'calc' }, { to: '/japan/rates', label: 'Export rates', short: 'Rates', icon: 'prices' }]
+const groups = computed<{ title: string; items: Item[] }[]>(() => isJapan.value ? [{ title: 'Japan', items: JAPAN }] : [
   { title: '', items: [{ to: '/', label: 'Home', icon: 'home' }, { to: '/alerts', label: 'Alerts', icon: 'bell', badge: alertCount.value || null }] },
   { title: 'Orders', items: [{ to: '/bids', label: 'Bid pipeline', short: 'Bids', icon: 'bids', badge: bidCount.value || null }, { to: '/japan', label: 'Japan car files', short: 'Files', icon: 'orders' }, { to: '/money', label: 'Orders & money', short: 'Money', icon: 'costing' }, { to: '/requests', label: 'Sourcing requests', icon: 'request', badge: openRequests.value || null }, { to: '/customers', label: 'Walk-in customers', icon: 'customers' }] },
   { title: 'Dealers', items: [{ to: '/aps', label: 'Dealers', icon: 'users', badge: pendingAps.value || null }, { to: '/membership', label: 'Membership', icon: 'upgrade' }, { to: '/introducers', label: 'Introducers', icon: 'users' }, { to: '/lists', label: 'Dealer lists', icon: 'lists' }] },
@@ -54,7 +56,7 @@ const groups = computed<{ title: string; items: Item[] }[]>(() => [
   { title: 'Office', items: [{ to: '/kpi', label: 'KPIs', icon: 'chart' }, { to: '/segments', label: 'Segments', icon: 'segments' }, { to: '/market', label: 'Market prices', icon: 'prices' }, { to: '/status', label: 'System status', icon: 'review' }, { to: '/security', label: 'Security', icon: 'lock' }] },
 ])
 const all = computed(() => groups.value.flatMap((g) => g.items))
-const bar = computed(() => ['/', '/bids', '/money', '/aps'].map((t) => all.value.find((i) => i.to === t)!).filter(Boolean))
+const bar = computed(() => (isJapan.value ? JAPAN.map((i) => i.to) : ['/', '/bids', '/money', '/aps']).map((t) => all.value.find((i) => i.to === t)!).filter(Boolean))
 // the longest menu address that fits wins, so Japan company does not also light up Orders & money
 const current = computed(() => all.value.map((i) => i.to).filter((t) => (t === '/' ? route.path === '/' : route.path === t || route.path.startsWith(t + '/'))).sort((a, b) => b.length - a.length)[0] || '')
 const isOn = (it: Item) => it.to === current.value
@@ -62,7 +64,7 @@ const moreOpen = ref(false)
 watch(() => route.path, () => { moreOpen.value = false })
 
 async function loadCounts() {
-  if (!showShell.value) return
+  if (!showShell.value || !isStaff.value) return
   const [a, b, r, p, q] = await Promise.all([
     db.from('notifications').select('id', { count: 'exact', head: true }).is('read_at', null),
     db.from('bids').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
@@ -77,7 +79,7 @@ async function loadCounts() {
   if (q.count != null) openRequests.value = q.count
 }
 let timer: ReturnType<typeof setInterval> | null = null
-const tick = () => { if (!showShell.value) return; loadCounts(); loadStatus().catch(() => {}) }
+const tick = () => { if (!showShell.value || !isStaff.value) return; loadCounts(); loadStatus().catch(() => {}) }
 watch(showShell, tick)
 onMounted(() => { tick(); timer = setInterval(tick, 60_000) })
 onBeforeUnmount(() => { if (timer) clearInterval(timer) })

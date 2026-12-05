@@ -1,7 +1,7 @@
 <template>
   <div class="acct">
     <h1>My account</h1>
-    <p class="sub muted">Your details and your password. {{ isStaff ? 'Staff access' : 'Plan: ' + planLabel(planNow) }}</p>
+    <p class="sub muted">Your details and your password. {{ isStaff ? 'Staff access' : isJapan ? 'Japan staff access' : 'Plan: ' + planLabel(planNow) }}</p>
 
     <div class="card" style="margin-bottom: 16px">
       <h2>Contact details</h2>
@@ -89,7 +89,7 @@
 
 <script setup lang="ts">
 const db = useDb()
-const { profile, isStaff, loadProfile, checkDevice, planNow, planLabel } = useAuth()
+const { profile, isStaff, isJapan, loadProfile, checkDevice, planNow, planLabel } = useAuth()
 const useFeeTableState = useFeeTable()
 const push = useFcm()
 const pushBusy = ref(false), pushErr = ref('')

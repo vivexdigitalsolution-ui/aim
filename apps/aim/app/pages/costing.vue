@@ -35,6 +35,7 @@
             </div>
 
             <h2 style="margin-top: 16px">Cost lines</h2>
+            <p v-if="extra" class="muted small">The invoice figure below includes {{ yen(extra) }} for inland transport or our mark-up from the Japan car file.</p>
             <table class="t">
               <thead><tr><th>Line</th><th class="r">Amount ¥</th><th class="r">Comes back ¥</th><th>Status</th><th>Party</th><th></th></tr></thead>
               <tr v-for="(l, i) in lines" :key="l.uid">
@@ -115,8 +116,11 @@ const rmOf = (v: number | null) => (v != null && rate.value > 0 ? 'RM ' + n(v * 
 const labelOf = (k: string) => items.value.find((i) => i.key === k)?.label || k
 const shownBids = computed(() => bids.value.filter((b) => (tab.value === 'won' ? b.status === 'won' : ['pending', 'placed'].includes(b.status))))
 
-const dealObj = (b: any): Deal => ({ basis: deal.basis, offerJpy: deal.offer, fixedChargeJpy: deal.fixed ?? (b?.agent_fee_jpy != null ? Number(b.agent_fee_jpy) : null), showWonPrice: deal.show, givebackJpy: Number(deal.giveback) || 0, wonJpy: b?.final_price_jpy != null ? Number(b.final_price_jpy) : null })
-const costs = computed(() => lines.value.map((l) => ({ amountJpy: Number(l.amount) || 0, refundableJpy: Number(l.refundable) || 0 })))
+// inland transport and our mark-up are kept on the Japan car file and are charged on top as well
+const extra = ref(0)
+const withExtra = (v: number | null) => (v == null && !extra.value ? null : (v || 0) + extra.value)
+const dealObj = (b: any): Deal => ({ basis: deal.basis, offerJpy: deal.offer, fixedChargeJpy: withExtra(deal.fixed ?? (b?.agent_fee_jpy != null ? Number(b.agent_fee_jpy) : null)), showWonPrice: deal.show, givebackJpy: Number(deal.giveback) || 0, wonJpy: b?.final_price_jpy != null ? Number(b.final_price_jpy) : null })
+const costs = computed(() => lines.value.map((l) => ({ amountJpy: Number(l.amount) || 0, refundableJpy: Number(l.refundable) || 0, lost: l.refundStatus === 'lost' })))
 const money = computed(() => {
   const b = sel.value, d = dealObj(b), p = b ? profitOf(d, costs.value) : null
   return { invoice: b ? invoiceJpy(d) : null, cost: b?.final_price_jpy != null ? netCostJpy(d.wonJpy, costs.value) : null, cash: b?.final_price_jpy != null ? cashOutlayJpy(d.wonJpy, costs.value) : null, profit: p?.profitJpy ?? null, margin: p?.marginPct ?? null }
@@ -130,9 +134,12 @@ async function open(b: any) {
   msg.value = ''; err.value = ''
   const { data, error } = await db.from('order_costs').select('*').eq('bid_id', b.id).order('updated_at')
   if (error) { err.value = error.message; return }
+  const file = (await db.from('car_files').select('inland_charge_jpy,body_markup_jpy,body_on_top').eq('bid_id', b.id).maybeSingle()).data as any
+  const allIn = b.show_won_price === false && b.deal_basis === 'cif'
+  extra.value = !file || allIn ? 0 : (Number(file.inland_charge_jpy) || 0) + (b.show_won_price !== false && file.body_on_top ? Number(file.body_markup_jpy) || 0 : 0)
   sel.value = b
   Object.assign(deal, { basis: b.deal_basis || 'bid_plus_fixed', offer: b.offer_jpy != null ? Number(b.offer_jpy) : (b.deal_basis === 'cif' ? null : Number(b.max_bid_jpy) || null), fixed: b.fixed_charge_jpy != null ? Number(b.fixed_charge_jpy) : null, giveback: Number(b.giveback_jpy) || 0, show: b.show_won_price !== false })
-  lines.value = (data || []).map((r: any) => newLine({ id: r.id, item_key: r.item_key, label: r.label, amount: Number(r.amount_jpy), refundable: Number(r.refundable_jpy), status: r.status, party: r.party || '' }))
+  lines.value = (data || []).map((r: any) => newLine({ id: r.id, item_key: r.item_key, label: r.label, amount: Number(r.amount_jpy), refundable: Number(r.refundable_jpy), status: r.status, party: r.party || '', refundStatus: r.refund_status }))
 }
 function fillFromRates(b: any) {
   const have = new Set(lines.value.map((l) => l.item_key).filter(Boolean))

@@ -136,7 +136,7 @@
         </div>
 
         <div style="min-width: 0">
-          <div v-if="isDealer" class="card" aria-label="Dealer deposit and rating">
+          <div v-if="isDealer && o.ap_id" class="card" aria-label="Dealer deposit and rating">
             <h2>Dealer deposit and rating</h2>
             <template v-if="d.rating"><span class="chip" :class="omRating[d.rating.rating]?.cls">{{ omRating[d.rating.rating]?.label }}</span>
               <p class="small">{{ d.rating.lates }} late in 12 months · longest {{ d.rating.longest }} days<template v-if="d.rating.late_now"> · {{ d.rating.late_now }} days late now</template></p></template>

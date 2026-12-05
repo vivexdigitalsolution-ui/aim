@@ -12,7 +12,7 @@ export interface Deal {
   wonJpy: number | null            // the winning price (null until the car is won)
 }
 
-export interface CostLine { amountJpy: number; refundableJpy: number }
+export interface CostLine { amountJpy: number; refundableJpy: number; lost?: boolean }      // lost: the part that should come back will not
 
 const n = (v: number | null | undefined) => (Number.isFinite(Number(v)) ? Number(v) : 0)
 
@@ -34,9 +34,9 @@ export function invoiceJpy(d: Deal): number | null {
   return base == null ? null : Math.max(0, base - n(d.givebackJpy))
 }
 
-/** What the car really cost you: the winning price plus every line, less the part that comes back. */
+/** What the car really cost you: the winning price plus every line, less the part that comes back (unless it is marked as never coming back). */
 export function netCostJpy(wonJpy: number | null, lines: CostLine[]): number {
-  return n(wonJpy) + lines.reduce((s, l) => s + n(l.amountJpy) - n(l.refundableJpy), 0)
+  return n(wonJpy) + lines.reduce((s, l) => s + n(l.amountJpy) - (l.lost ? 0 : n(l.refundableJpy)), 0)
 }
 
 /** What you spend in cash before refunds come back (the "Total Cash Outlay" of your sheet). */
@@ -67,16 +67,18 @@ export function bidCeilingJpy(d: Pick<Deal, 'basis' | 'offerJpy' | 'givebackJpy'
   return room > 0 ? Math.floor(room / 5000) * 5000 : 0
 }
 
-export interface Rate { item_key: string; venue: string | null; party: string | null; amount_jpy: number; valid_from: string }
+export interface Rate { item_key: string; venue: string | null; party: string | null; port?: string | null; amount_jpy: number; valid_from: string }
 /**
  * The estimate for one cost line: among the rate-card lines that have started (valid_from <= today), a line for this venue beats a line for every venue;
- * then the newest start date wins. A party can be asked for to narrow it. null when the card has nothing for it: the amount is then left for staff to type.
+ * then a line for this port beats a line for every port; then the newest start date wins. A line for another port is never used.
+ * A party can be asked for to narrow it. null when the card has nothing for it: the amount is then left for staff to type.
  */
-export function pickRate(rates: Rate[], itemKey: string, venue: string | null, today: string, party?: string | null): Rate | null {
-  const v = String(venue || '').trim().toUpperCase()
+export function pickRate(rates: Rate[], itemKey: string, venue: string | null, today: string, party?: string | null, port?: string | null): Rate | null {
+  const up = (x: unknown) => String(x || '').trim().toUpperCase()
+  const v = up(venue), p = up(port)
   const ok = rates.filter((r) => r.item_key === itemKey && r.valid_from <= today && (!party || String(r.party || '').toUpperCase() === party.toUpperCase()))
-  const rank = (r: Rate) => (r.venue && String(r.venue).trim().toUpperCase() === v ? 2 : !r.venue ? 1 : 0)
-  const fit = ok.filter((r) => rank(r) > 0)
+  const rank = (r: Rate) => (r.venue && up(r.venue) === v ? 4 : !r.venue ? 2 : 0) + (r.port && up(r.port) === p ? 1 : 0)
+  const fit = ok.filter((r) => rank(r) >= 2 && (!r.port || up(r.port) === p))
   fit.sort((a, b) => rank(b) - rank(a) || b.valid_from.localeCompare(a.valid_from))
   return fit[0] || null
 }

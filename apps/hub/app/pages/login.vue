@@ -16,7 +16,7 @@
 
 <script setup lang="ts">
 definePageMeta({ layout: false })
-const { signIn, signOut, resetPassword, isStaff } = useAuth()
+const { signIn, signOut, resetPassword, isStaff, isJapan } = useAuth()
 const route = useRoute()
 const email = ref(''), password = ref(''), busy = ref(false), error = ref(''), info = ref('')
 async function forgot() {
@@ -30,7 +30,7 @@ async function submit() {
   busy.value = true
   try {
     await signIn(email.value.trim(), password.value)
-    if (!isStaff.value) { await signOut(); error.value = 'That account is not a staff account. Dealers use the AIM site.'; return }
+    if (!isStaff.value && !isJapan.value) { await signOut(); error.value = 'That account is not a staff account. Dealers use the AIM site.'; return }
     const next = String(route.query.next || ''); await navigateTo(next.startsWith('/') && !next.startsWith('//') ? next : '/')
   } catch (e: any) { error.value = e.message || 'Something went wrong' } finally { busy.value = false }
 }
