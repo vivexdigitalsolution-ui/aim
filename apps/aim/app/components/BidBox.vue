@@ -12,7 +12,7 @@
         <NumInput v-model="bidInput" :placeholder="'e.g. ' + examples" />
       </label>
       <div class="muted small" style="margin: 6px 0 10px">
-        <template v-if="bidJpy > 0">We bid in yen steps of ¥5,000: your order will be <b>{{ yen(bidJpy) }}</b> (about {{ rm(bidJpy) }}). It is the most we will bid; the car is bought for the lowest price that wins.</template>
+        <template v-if="bidJpy > 0">We bid in yen steps of ¥5,000: your order will be <b>{{ yen(bidJpy) }}</b> (about {{ rm(bidJpy) }}). {{ bidMeaning(sees) }}</template>
         <template v-else>Type the most you want to pay, in {{ unit }}.</template>
       </div>
       <textarea v-model="note" rows="2" placeholder="Note for our team (optional)" style="width: 100%"></textarea>
@@ -32,6 +32,8 @@ import { BID_STEP } from '@aim/core'
 // A dealer's bid order on one auction car: typed in RM or yen, always saved in yen steps of 5,000. The database checks the limits.
 const props = defineProps<{ car: any; suggest?: number | null }>()
 const db = useDb()
+const { myBids, openOn, seesWonPrice } = useMyBids()
+const sees = ref(false)
 const now = useNow()
 const { rate, loadRate, rm, yen, rmToBidJpy, cur, loadCur, setCur } = useLite()
 const open = ref<any>(null), bidInput = ref<number | null>(null), note = ref(''), busy = ref(false), msg = ref(''), msgOk = ref(false), mwOk = ref(false)
@@ -48,8 +50,9 @@ watch(cur, (n, was) => {
   bidInput.value = n === 'JPY' ? Math.round(jpy / BID_STEP) * BID_STEP : Math.round((jpy * rate.value) / 1000) * 1000
 })
 async function loadOpen() {
-  const { data } = await db.from('bids').select('id,max_bid_jpy,status').eq('lot_id', props.car.id).in('status', ['pending', 'placed']).maybeSingle()
-  open.value = data || null
+  const [rows, mine] = await Promise.all([myBids().catch(() => []), seesWonPrice()])
+  open.value = openOn(rows, props.car.id)
+  sees.value = open.value ? open.value.sees_won_price === true : mine
 }
 async function submit() {
   msg.value = ''; busy.value = true

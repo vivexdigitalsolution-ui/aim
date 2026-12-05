@@ -29,9 +29,9 @@
                 <select v-model="deal.basis"><option value="bid_plus_fixed">Bid amount + fixed freight and insurance</option><option value="cif">All in (CIF): freight and insurance included</option></select>
               </label>
               <label class="f">{{ deal.basis === 'cif' ? 'Dealer all-in amount (¥)' : 'Dealer bid amount (¥)' }}<NumInput v-model="deal.offer" /></label>
-              <label v-if="deal.basis === 'bid_plus_fixed'" class="f">Fixed freight + insurance (¥)<NumInput v-model="deal.fixed" :placeholder="b.agent_fee_jpy ? 'agent fee on file: ' + b.agent_fee_jpy : ''" /></label>
+              <label v-if="deal.basis === 'bid_plus_fixed' || deal.show" class="f">Fixed freight + insurance (¥)<NumInput v-model="deal.fixed" :placeholder="b.agent_fee_jpy ? 'agent fee on file: ' + b.agent_fee_jpy : ''" /></label>
               <label class="f">Give back to the dealer (¥)<NumInput v-model="deal.giveback" /></label>
-              <label class="f" style="grid-column: 1 / -1"><span class="row" style="justify-content: flex-start; gap: 8px; color: var(--tx)"><input v-model="deal.show" type="checkbox" style="width: auto; height: auto" /> The dealer asked to see the winning price (unticked: we invoice their amount, even if we won lower)</span></label>
+              <label class="f" style="grid-column: 1 / -1"><span class="row" style="justify-content: flex-start; gap: 8px; color: var(--tx)"><input v-model="deal.show" type="checkbox" style="width: auto; height: auto" /> The dealer sees the winning price and pays it, plus charges (unticked: we invoice their amount, even if we won lower)</span></label>
             </div>
 
             <h2 style="margin-top: 16px">Cost lines</h2>
@@ -148,7 +148,7 @@ function fillFromRates(b: any) {
 async function save(b: any) {
   busy.value = true; err.value = ''; msg.value = ''
   try {
-    const up = await db.from('bids').update({ deal_basis: deal.basis, offer_jpy: deal.offer, fixed_charge_jpy: deal.basis === 'bid_plus_fixed' ? deal.fixed : null, show_won_price: deal.show, giveback_jpy: Number(deal.giveback) || 0 }).eq('id', b.id)
+    const up = await db.from('bids').update({ deal_basis: deal.basis, offer_jpy: deal.offer, fixed_charge_jpy: deal.basis === 'bid_plus_fixed' || deal.show ? deal.fixed : null, show_won_price: deal.show, giveback_jpy: Number(deal.giveback) || 0 }).eq('id', b.id)
     if (up.error) throw up.error
     const keep = lines.value.filter((l) => l.id).map((l) => l.id)
     const old = await db.from('order_costs').select('id').eq('bid_id', b.id)

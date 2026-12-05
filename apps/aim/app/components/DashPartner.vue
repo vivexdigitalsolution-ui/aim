@@ -220,11 +220,11 @@ onMounted(async () => {
     const [, closing, bids, nt] = await Promise.all([
       loadStrip(),
       db.from('lots').select(COLS).gt('bid_deadline', nowIso).eq('my_eligible', true).order('bid_deadline').limit(12),
-      db.from('bids').select('status,max_bid_jpy').limit(5000),
+      useMyBids().myBids().catch(() => []),
       db.from('notifications').select('id,title,body,link,created_at,read_at').eq('user_id', user.value.id).order('created_at', { ascending: false }).limit(30),
     ])
     soon.value = closing.data || []
-    for (const b of bids.data || []) { if (b.status in counts) counts[b.status]!++; if (b.status === 'pending' || b.status === 'placed') openJpy.value += Number(b.max_bid_jpy) }
+    for (const b of bids) { if (b.status in counts) counts[b.status]!++; if (b.status === 'pending' || b.status === 'placed') openJpy.value += Number(b.max_bid_jpy) }
     notes.value = nt.data || []
     await loadFavs()
   } finally { loading.value = false }

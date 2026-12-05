@@ -5,8 +5,8 @@ export type DealBasis = 'bid_plus_fixed' | 'cif'
 
 export interface Deal {
   basis: DealBasis
-  offerJpy: number | null          // the dealer's agreed amount: for bidding (bid_plus_fixed) or all in (cif)
-  fixedChargeJpy: number | null    // freight + insurance you add on top (bid_plus_fixed only)
+  offerJpy: number | null          // the dealer's agreed amount: for the car (bid_plus_fixed) or all in (cif)
+  fixedChargeJpy: number | null    // freight + insurance you add on top (not for an all-in amount)
   showWonPrice: boolean            // false: the dealer did not ask for the winning price, so their amount is what is invoiced
   givebackJpy: number              // what you hand back to show you are honest (reduces the invoice)
   wonJpy: number | null            // the winning price (null until the car is won)
@@ -18,13 +18,14 @@ const n = (v: number | null | undefined) => (Number.isFinite(Number(v)) ? Number
 
 /**
  * What the dealer pays in total.
- *   cif:            their all-in amount.
- *   bid_plus_fixed: (the winning price, or their amount when they did not ask to see it) + the fixed charge.
+ *   asked to see the winning price: the winning price + the fixed charge, whichever way the amount was given.
+ *   otherwise, cif:            their all-in amount.
+ *   otherwise, bid_plus_fixed: their amount + the fixed charge.
  * Minus whatever you give back. null while it cannot be known yet (not won, or no amount agreed).
  */
 export function invoiceJpy(d: Deal): number | null {
   let base: number | null
-  if (d.basis === 'cif') base = d.offerJpy == null ? null : n(d.offerJpy)
+  if (d.basis === 'cif' && !d.showWonPrice) base = d.offerJpy == null ? null : n(d.offerJpy)
   else {
     if (d.wonJpy == null) return null
     base = d.showWonPrice || d.offerJpy == null ? n(d.wonJpy) : n(d.offerJpy)

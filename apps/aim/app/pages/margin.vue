@@ -52,7 +52,7 @@
               {{ open.status === 'placed' ? 'placed by our team at the auction; it can no longer be changed.' : 'waiting for our team. You can change or cancel it until it is placed.' }}
             </div>
             <template v-if="!open || open.status === 'pending'">
-              <p class="muted small" style="margin: 6px 0">The bid above (<b>¥{{ Number(bid || 0).toLocaleString('en-US') }}</b>) is the most we will bid for you; the car is bought for the lowest price that wins.
+              <p class="muted small" style="margin: 6px 0">The bid above (<b>¥{{ Number(bid || 0).toLocaleString('en-US') }}</b>) is your offer. {{ bidMeaning(sees) }}
                 <span v-if="m.marginPct < targetPct" class="down"> At this bid your margin is {{ m.marginPct }}%, below your {{ targetPct }}% target.</span></p>
               <textarea v-model="bidNote" rows="2" placeholder="Note for our team (optional)" style="width: 100%" />
               <MoneyWarning v-model:ok="mwOk" order />
@@ -144,12 +144,15 @@ const span = computed(() => { const r = ev.value.market?.row; if (!r) return { l
 const pos = (v: number) => Math.max(0, Math.min(100, ((v - span.value.lo) / (span.value.hi - span.value.lo)) * 100))
 
 // the dealer's bid order on this car (staff do not bid)
+const { myBids, openOn, seesWonPrice } = useMyBids()
+const sees = ref(false)
 const open = ref<any>(null), bidNote = ref(''), bidMsg = ref(''), bidOk = ref(false), bidBusy = ref(false), mwOk = ref(false)
 const isClosed = computed(() => !car.value || new Date(car.value.bid_deadline).getTime() <= now.value)
 async function loadOpen() {
   if (isStaff.value || !car.value) return
-  const { data } = await db.from('bids').select('id,max_bid_jpy,status').eq('lot_id', car.value.id).in('status', ['pending', 'placed']).maybeSingle()
-  open.value = data || null
+  const [rows, mine] = await Promise.all([myBids().catch(() => []), seesWonPrice()])
+  open.value = openOn(rows, car.value.id)
+  sees.value = open.value ? open.value.sees_won_price === true : mine
 }
 async function placeBid() {
   bidBusy.value = true; bidMsg.value = ''

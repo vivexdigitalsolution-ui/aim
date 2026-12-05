@@ -29,6 +29,7 @@
             <b>{{ b.ap?.company_name || b.ap?.contact_name || 'AP holder' }}</b>
             <div class="muted small">{{ [b.ap?.contact_name !== b.ap?.company_name ? b.ap?.contact_name : null, b.ap?.phone || b.ap?.whatsapp].filter(Boolean).join(' · ') }}</div>
             <div v-if="b.ap_note" class="small" style="margin-top: 3px">“{{ b.ap_note }}”</div>
+            <label v-if="['pending', 'placed', 'won'].includes(b.status)" class="small see"><input type="checkbox" :checked="b.show_won_price" :disabled="busy === b.id" @change="setSees(b, $event)" /> Dealer sees the winning price</label>
             <div v-if="exposure(b.ap)" class="small muted" style="margin-top: 3px" :class="{ down: exposure(b.ap)!.over }">Open orders ¥{{ exposure(b.ap)!.open.toLocaleString('en-US') }} of ¥{{ b.ap.open_limit_jpy.toLocaleString('en-US') }}</div>
           </div>
           <div class="amt">
@@ -55,6 +56,7 @@
             <template v-if="wonFor === b.id">
               <NumInput v-model="wonPrice" placeholder="Winning price ¥" style="width: 150px" />
               <span class="muted small">{{ wonPrice ? rm(wonPrice) : '' }}</span>
+              <span v-if="overOffer(b, wonPrice)" class="small down">Above the dealer's ¥{{ theirs(b).toLocaleString('en-US') }}. They do not see the price and will still pay their amount.</span>
               <button class="btn sm" :disabled="!wonPrice || busy === b.id" @click="set(b, 'won', wonPrice)">Save win</button>
               <button class="btn ghost sm" @click="wonFor = null">Cancel</button>
             </template>
@@ -130,7 +132,7 @@ async function load() {
   try {
     await loadRate()
     const { data, error } = await db.from('bids')
-      .select('id,ap_id,lot_id,max_bid_jpy,status,ap_note,team_note,final_price_jpy,agent_fee_jpy,rebate_pct,rebate_jpy,created_at,decided_at,ap:profiles!ap_id(id,company_name,contact_name,phone,whatsapp,open_limit_jpy),lots(id,brand,model,grade,mfg_year,mileage_km,venue,auction_date,lot_no,start_price_jpy,bid_deadline)')
+      .select('id,ap_id,lot_id,max_bid_jpy,offer_jpy,show_won_price,status,ap_note,team_note,final_price_jpy,agent_fee_jpy,rebate_pct,rebate_jpy,created_at,decided_at,ap:profiles!ap_id(id,company_name,contact_name,phone,whatsapp,open_limit_jpy),lots(id,brand,model,grade,mfg_year,mileage_km,venue,auction_date,lot_no,start_price_jpy,bid_deadline)')
       .order('created_at', { ascending: false }).limit(1000)
     if (error) throw error
     bids.value = data || []
@@ -155,7 +157,19 @@ async function addStep(b: any) {
   } catch (e: any) { err.value = e.message } finally { busy.value = '' }
 }
 
+// a dealer who does not see the winning price pays their own amount, whatever the car cost
+const theirs = (b: any) => Number(b.offer_jpy ?? b.max_bid_jpy)
+const overOffer = (b: any, price?: number | null) => !b.show_won_price && !!price && Number(price) > theirs(b)
+async function setSees(b: any, e: Event) {
+  const box = e.target as HTMLInputElement
+  busy.value = b.id; err.value = ''
+  const { error } = await db.from('bids').update({ show_won_price: box.checked }).eq('id', b.id)
+  if (error) { err.value = error.message; box.checked = b.show_won_price } else b.show_won_price = box.checked
+  busy.value = ''
+}
+
 async function set(b: any, status: string, final?: number | null) {
+  if (status === 'won' && overOffer(b, final) && !await askYes(`The winning price is above the dealer's ¥${theirs(b).toLocaleString('en-US')}. They will still pay their amount, so check the price.`, { title: 'Price above the offer', ok: 'Save the win', cancel: 'Go back', danger: true })) return
   if (status === 'rejected' && !await askYes('Reject this order? The dealer will see it as rejected.', { title: 'Reject order', ok: 'Reject', danger: true })) return
   busy.value = b.id; err.value = ''
   try {
@@ -173,6 +187,7 @@ onMounted(load)
 .bid { display: grid; grid-template-columns: minmax(0, 1.3fr) 110px minmax(0, 1fr) minmax(0, 1.5fr); gap: 14px; align-items: start; padding: 12px 0 2px; margin-top: 12px; border-top: 1px solid var(--line); }
 .stepsrow { grid-column: 1 / -1; background: var(--s2); border-radius: 10px; padding: 10px 12px; }
 .amt { text-align: right; } .amt b { font-size: 16px; }
+.see { display: flex; align-items: center; gap: 6px; margin-top: 6px; cursor: pointer; color: var(--mu); }
 .act { display: grid; gap: 8px; justify-items: start; }
 .note { width: 100%; height: 34px; font-size: 13px; }
 .btn.sm { height: 32px; padding: 0 12px; font-size: 13px; }

@@ -2,7 +2,7 @@
 <template>
   <div>
     <h1>My bid orders</h1>
-    <p class="sub">Your orders and what happened to them. Won cars show the price paid at the auction.</p>
+    <p class="sub">Your orders and what happened to them.</p>
     <div v-if="err" class="err">{{ err }}</div>
     <div v-if="loading" class="muted">Loading ...</div>
     <div v-else-if="!orders.length" class="card muted">No bid orders yet. Open a car in <NuxtLink to="/today" class="ac">Today for you</NuxtLink> and place one.</div>
@@ -15,6 +15,7 @@
           <div class="muted small">{{ [o.lots?.mfg_year, o.lots?.venue, 'lot ' + o.lots?.lot_no].filter(Boolean).join(' · ') }}</div>
           <div style="margin-top: 8px">Your highest bid <b>¥{{ Number(o.max_bid_jpy).toLocaleString('en-US') }}</b></div>
           <div v-if="o.status === 'won' && o.final_price_jpy" class="up">Won at ¥{{ Number(o.final_price_jpy).toLocaleString('en-US') }}</div>
+          <div v-else-if="o.status === 'won' && o.your_price_jpy != null" class="up">Your price ¥{{ Number(o.your_price_jpy).toLocaleString('en-US') }} <span class="muted small">{{ o.cif_included ? 'CIF and shipping included' : 'plus CIF and shipping' }}</span></div>
           <div v-if="o.team_note" class="small" style="margin-top: 6px"><span class="muted">Our team:</span> {{ o.team_note }}</div>
           <div v-if="o.status === 'won'" class="tl">
             <div v-for="u in (steps[o.id] || [])" :key="u.id" class="tlrow"><span class="tdot" /><div><b>{{ STAGE[u.stage] }}</b> <span class="muted small">{{ fmtMytDateTime(u.created_at).slice(0, 10) }}</span><div v-if="u.note" class="small muted">{{ u.note }}</div></div></div>
@@ -35,6 +36,7 @@
 import { timeLeft, fmtMytDateTime } from '@aim/core'
 
 const db = useDb()
+const { myBids } = useMyBids()
 const now = useNow()
 const STAGE: Record<string, string> = { payment_due: 'Payment due', paid: 'Payment received', deregistered: 'Deregistered in Japan', shipped: 'Shipped', arrived: 'Arrived in Malaysia', cleared: 'Cleared customs', delivered: 'Delivered' }
 const steps = reactive<Record<string, any[]>>({})
@@ -47,9 +49,7 @@ const isOpen = (o: any) => new Date(o.lots.bid_deadline).getTime() > now.value
 const left = (iso: string) => timeLeft(iso, now.value).label
 
 async function load() {
-  const { data, error } = await db.from('bids').select('id,lot_id,max_bid_jpy,status,team_note,final_price_jpy,created_at,lots(brand,model,mfg_year,venue,lot_no,photos,bid_deadline)').order('created_at', { ascending: false }).limit(200)
-  if (error) throw error
-  orders.value = data || []
+  orders.value = await myBids()
   const won = orders.value.filter((o) => o.status === 'won').map((o) => o.id)
   for (const k of Object.keys(steps)) delete steps[k]
   if (won.length) {

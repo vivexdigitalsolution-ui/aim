@@ -176,6 +176,7 @@
           </label>
         </div>
         <div class="small muted">{{ stat(sel).open }} open order{{ stat(sel).open === 1 ? '' : 's' }} · {{ stat(sel).won }} won · {{ stat(sel).total }} in total</div>
+        <label class="row small" style="justify-content: flex-start; gap: 8px"><input v-model="edit.sees_won_price" type="checkbox" style="width: auto; height: auto" /> This dealer sees the final winning price and pays it (off: they pay the amount they offer)</label>
         <label class="f">Internal notes (never shown to the dealer)<textarea v-model="edit.notes" rows="2" /></label>
         <div v-if="msg" class="okmsg">{{ msg }}</div>
         <div><button class="btn" :disabled="busy" @click="save">Save</button></div>
@@ -313,6 +314,8 @@ async function select(a: any | null) {
   sel.value = a; msg.value = ''
   if (!a) return
   const n = await db.from('ap_notes').select('notes').eq('ap_id', a.id).maybeSingle()   // staff-only table: a dealer can read their own profile row, never this
+  const tm = await db.from('dealer_terms').select('sees_won_price').eq('ap_id', a.id).maybeSingle()
+  edit.sees_before = edit.sees_won_price = tm.data?.sees_won_price === true
   Object.assign(edit, { bid_limit_jpy: a.bid_limit_jpy, open_limit_jpy: a.open_limit_jpy, fee_rule_id: a.fee_rule_id, service_level_id: a.service_level_id || null, history_until: a.history_until, notes: n.data?.notes || '' })
   const { data } = await db.from('ap_contacts').select('*').eq('ap_id', a.id).order('created_at')
   contacts.value = data || []
@@ -324,9 +327,11 @@ async function save() {
     fee_rule_id: edit.fee_rule_id || null, service_level_id: edit.service_level_id || null, history_until: edit.history_until || null,
   }).eq('id', sel.value.id)
   const nt = error ? null : await db.from('ap_notes').upsert({ ap_id: sel.value.id, notes: edit.notes || null, updated_at: new Date().toISOString() }, { onConflict: 'ap_id' })
+  // saved only when it changed: it also changes this dealer's orders that have no result yet
+  const tm = error || nt?.error || edit.sees_won_price === edit.sees_before ? null : await db.rpc('dealer_won_price_set', { p_ap: sel.value.id, p_sees: edit.sees_won_price })
   busy.value = false
-  if (error || nt?.error) { err.value = (error || nt!.error)!.message; return }
-  msg.value = 'Saved'; await load()
+  if (error || nt?.error || tm?.error) { err.value = (error || nt?.error || tm!.error)!.message; return }
+  await load(); msg.value = 'Saved'
 }
 async function setStatus(status: string, reason: string | null = null) {
   busy.value = true; err.value = ''

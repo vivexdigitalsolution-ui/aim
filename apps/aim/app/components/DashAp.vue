@@ -127,9 +127,7 @@ const kpis = computed(() => {
 
 async function loadOrders() {
   const since = Date.now() - 30 * 86400_000
-  const { data, error } = await db.from('bids').select('id,status,max_bid_jpy,created_at,decided_at,lots(brand,model)').order('created_at', { ascending: false }).limit(300)
-  if (error) throw error
-  const rows = data || []
+  const rows = await useMyBids().myBids()
   const openRows = rows.filter((b: any) => b.status === 'pending' || b.status === 'placed')
   Object.assign(o, {
     open: openRows.length, pending: openRows.filter((b: any) => b.status === 'pending').length, placed: openRows.filter((b: any) => b.status === 'placed').length,

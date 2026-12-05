@@ -9,7 +9,7 @@ const L = (amountJpy, refundableJpy = 0) => ({ amountJpy, refundableJpy })
 const ap3 = [L(491500, 491500), L(12000, 12000), L(29700), L(16500, 16500), L(16500), L(0), L(20000), L(15000), L(13131.5), L(3500), L(1000), L(1650), L(22000), L(76898), L(1455), L(1800)]
 ok(netCostJpy(4915000, ap3) === 5117634.5, 'AP 003: net actual cost 5,117,634.5, as in the sheet')
 ok(cashOutlayJpy(4915000, ap3) === 5637634.5, 'AP 003: total cash outlay 5,637,634.5, as in the sheet')
-const d3 = { basis: 'cif', offerJpy: 5700000, fixedChargeJpy: null, showWonPrice: true, givebackJpy: 0, wonJpy: 4915000 }
+const d3 = { basis: 'cif', offerJpy: 5700000, fixedChargeJpy: null, showWonPrice: false, givebackJpy: 0, wonJpy: 4915000 }
 const p3 = profitOf(d3, ap3)
 ok(p3.invoiceJpy === 5700000 && p3.profitJpy === 582365.5, 'AP 003: profit 582,365.5 (the sheet: 582,365.5)')
 ok(p3.marginPct === 10.2, 'AP 003: margin on the invoice is 10.2% (the sheet shows 0.04% because its formula divides the document cost)')
@@ -24,10 +24,11 @@ const base = { basis: 'bid_plus_fixed', offerJpy: 6900000, fixedChargeJpy: 25000
 ok(invoiceJpy(base) === 6950000, 'bid + fixed, the dealer sees the price: won price + the fixed charge (6.7M + 250k)')
 ok(invoiceJpy({ ...base, showWonPrice: false }) === 7150000, 'bid + fixed, price not asked for: their 6.9M + the fixed 250k = 7.15M, the 200k difference is yours')
 ok(invoiceJpy({ ...base, showWonPrice: false, givebackJpy: 50000 }) === 7100000, 'a 50k give-back lowers the invoice')
-ok(invoiceJpy({ ...base, basis: 'cif', offerJpy: 7200000, fixedChargeJpy: null }) === 7200000, 'CIF 7.2M all in: the invoice is 7.2M whatever the car cost')
+ok(invoiceJpy({ ...base, basis: 'cif', showWonPrice: false, offerJpy: 7200000, fixedChargeJpy: null }) === 7200000, 'CIF 7.2M all in: the invoice is 7.2M whatever the car cost')
 ok(invoiceJpy({ ...base, wonJpy: null }) === null, 'not won yet: no invoice figure (bid + fixed)')
-ok(invoiceJpy({ ...base, basis: 'cif', wonJpy: null }) === 7200000 || invoiceJpy({ ...base, basis: 'cif', wonJpy: null }) === 6900000, 'CIF is known before the win')
-ok(invoiceJpy({ ...base, basis: 'cif', offerJpy: null }) === null, 'CIF with no amount agreed: unknown')
+ok(invoiceJpy({ ...base, basis: 'cif', showWonPrice: false, wonJpy: null }) === 6900000, 'CIF is known before the win')
+ok(invoiceJpy({ ...base, basis: 'cif' }) === 6950000, 'CIF, but the dealer sees the price: won price + the charge')
+ok(invoiceJpy({ ...base, basis: 'cif', showWonPrice: false, offerJpy: null }) === null, 'CIF with no amount agreed: unknown')
 ok(invoiceJpy({ ...base, givebackJpy: 99999999 }) === 0, 'a give-back can never make the invoice negative')
 ok(profitOf({ ...base, wonJpy: null }, []) === null, 'no profit before the win')
 
