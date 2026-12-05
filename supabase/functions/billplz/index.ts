@@ -55,7 +55,7 @@ interface Admin {
 type Fetch = (url: string, init?: any) => Promise<{ ok: boolean; status: number; json: () => Promise<any> }>
 
 /** The apps a payment may come from, and where the dealer returns to. */
-const RETURN_ORIGINS = ['https://aim.carznexus.com', 'https://partner.paw-j.com']
+const RETURN_ORIGINS = ['https://aim.paw-j.com', 'https://partner.paw-j.com']
 
 const clean = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '')
 

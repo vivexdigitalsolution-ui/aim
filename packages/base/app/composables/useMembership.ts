@@ -12,6 +12,7 @@ export interface TaxRule { name: string; rate: number; mode: 'add' | 'included' 
 export function useMembership() {
   const db = useDb()
   const { profile, user, planNow, planLabel, planOf, plans } = useAuth()
+  const { isPartner } = useLook()
   const source = useState<string | null>('mship-source', () => null)
   const payments = useState<MyPayment[]>('mship-payments', () => [])
   const whatsapp = useState<string | null>('mship-wa', () => null)
@@ -67,8 +68,8 @@ export function useMembership() {
     return `https://wa.me/${whatsapp.value}?text=${encodeURIComponent(lines.filter(Boolean).join(' '))}`
   }
 
-  /** Which app this is, for the payment (each app can belong to a different company's Billplz account). */
-  const appName = () => (typeof location !== 'undefined' && /paw-j/i.test(location.hostname) ? 'lite' : 'aim')
+  /** Which version is paying: AIM or Partner (lite). It follows the dealer's account, not the address of the site. */
+  const appName = () => (isPartner.value ? 'lite' : 'aim')
 
   /** What the dealer would pay and from when, worked out by the database. */
   async function quote(plan: string, period: 'month' | 'year'): Promise<Quote> {

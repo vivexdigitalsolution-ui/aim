@@ -1,0 +1,10 @@
+{
+  // The outsider app at aim.paw-j.com (AIM and Partner dealers): plain static files served by Cloudflare. Every unknown address opens the app (single-page app).
+  // No Access lock: dealers and buyers must reach it. wrangler.jsonc beside this file belongs to the old address and goes when that is switched off.
+  "name": "paw-j-aim",
+  "compatibility_date": "2026-01-01",
+  "assets": { "directory": ".output/public", "not_found_handling": "single-page-application" },
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "aim.paw-j.com", "custom_domain": true }]
+}

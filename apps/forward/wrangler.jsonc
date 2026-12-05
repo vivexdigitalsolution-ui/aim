@@ -1,0 +1,8 @@
+{
+  // Deploy this over the Worker that serves partner.paw-j.com, only AFTER aim.paw-j.com works:
+  //   deploy command: npx wrangler deploy --config apps/forward/wrangler.jsonc
+  // To undo, put the old deploy command back and deploy again.
+  "name": "dealer-publicgo",
+  "compatibility_date": "2026-01-01",
+  "main": "worker.js"
+}
