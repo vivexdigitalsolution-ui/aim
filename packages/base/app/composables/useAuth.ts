@@ -119,7 +119,7 @@ export function useAuth() {
   }
 
   async function signUp(email: string, password: string, meta: Record<string, string>) {
-    const { data, error } = await db.auth.signUp({ email, password, options: { data: meta } })
+    const { data, error } = await db.auth.signUp({ email, password, options: { data: meta, emailRedirectTo: location.origin } })      // a confirmation e-mail returns to the address they signed up on
     if (error) throw error
     return data
   }
