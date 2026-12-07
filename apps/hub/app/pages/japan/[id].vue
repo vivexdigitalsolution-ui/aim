@@ -43,11 +43,19 @@
             </template>
           </div>
 
-          <JpMoney :key="f.id" :file="f" @changed="load(true)" />
+          <JpMoney :key="f.id" :file="f" @changed="stamp++; load(true)" />
+
+          <JpPayments :key="'pay' + f.id" :file="f" :stamp="stamp" @changed="stamp++; load(true)" />
+
+          <JpShipment :key="'ship' + f.id" :file="f" :stamp="stamp" @changed="stamp++; load(true)" />
+
+          <JpDocs :key="'docs' + f.id" :file="f" :stamp="stamp" />
+
+          <JpDealer v-if="!f.bid_id && isStaff" :key="'dealer' + f.id" :file="f" :people="dealers" @changed="stamp++; load(true)" />
 
           <div class="card">
             <h2>{{ t('Order steps', '進捗') }}</h2>
-            <p class="muted small" style="margin: 4px 0 8px">{{ f.bid_id ? t('The dealer sees each step and gets an alert.', '各ステップはディーラーに表示され、通知されます。') : t('The dealer is not told: this order was typed in by hand.', '手入力の注文のため、ディーラーには通知されません。') }}</p>
+            <p class="muted small" style="margin: 4px 0 8px">{{ f.bid_id || f.ap_id ? t('The dealer sees each step and gets an alert.', '各ステップはディーラーに表示され、通知されます。') : t('The dealer is not told: this order was typed in by hand.', '手入力の注文のため、ディーラーには通知されません。') }}</p>
             <div v-for="u in steps" :key="u.id" class="step">
               <div style="min-width: 0"><b>{{ stage(u.stage) }}</b> <span class="muted small">{{ fmtMytDateTime(u.created_at).slice(0, 11) }}</span><div v-if="u.note" class="small muted">{{ u.note }}</div></div>
               <button class="btn ghost sm" :disabled="busy" @click="removeStep(u)">{{ t('Remove', '削除') }}</button>
@@ -55,7 +63,7 @@
             <div v-if="!steps.length" class="muted small">{{ t('No steps yet.', 'まだありません。') }}</div>
             <div class="row wrap act">
               <select v-model="newStage" :aria-label="t('Add a step', 'ステップを追加')"><option value="">{{ t('Add a step ...', 'ステップを追加 ...') }}</option><option v-for="k in ORDER_STAGES" :key="k" :value="k">{{ stage(k) }}</option></select>
-              <input v-model="newNote" :placeholder="f.bid_id ? t('Note to the dealer (optional)', 'ディーラーへのメモ(任意)') : t('Note (optional)', 'メモ(任意)')" />
+              <input v-model="newNote" :placeholder="f.bid_id || f.ap_id ? t('Note to the dealer (optional)', 'ディーラーへのメモ(任意)') : t('Note (optional)', 'メモ(任意)')" />
               <button class="btn sm" :disabled="busy || !newStage" @click="addStep">{{ t('Add', '追加') }}</button>
             </div>
           </div>
@@ -104,7 +112,8 @@ const db = useDb()
 const route = useRoute()
 const { t, pipe, stage, source, standing, yen } = useJp()
 const { isStaff } = useAuth()
-const f = ref<any>(null), steps = ref<any[]>([]), staff = ref<any[]>([])
+const f = ref<any>(null), steps = ref<any[]>([]), staff = ref<any[]>([]), dealers = ref<any[]>([])
+const stamp = ref(0)      // goes up when something changes that the money and shipment cards read
 const loading = ref(true), busy = ref(false), err = ref(''), msg = ref('')
 const e = reactive<any>({}), wonPrice = ref<number | null>(null), newStage = ref(''), newNote = ref('')
 const line = computed(() => pipelineOf(f.value, steps.value.map((s) => s.stage)))
@@ -126,7 +135,7 @@ async function load(keepForm = false) {
       db.rpc('japan_people'),
     ])
     if (u.error || p.error) err.value = (u.error || p.error)!.message
-    steps.value = u.data || []; staff.value = (p.data as any)?.staff || []
+    steps.value = u.data || []; staff.value = (p.data as any)?.staff || []; dealers.value = (p.data as any)?.dealers || []
     if (!keepForm) for (const k of [...EDIT, ...EDIT_HAND]) e[k] = NUMBERS.includes(k) && f.value[k] != null ? Number(f.value[k]) : f.value[k]
   }
   loading.value = false

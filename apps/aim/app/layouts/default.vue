@@ -36,6 +36,7 @@ const { isPartner, toolOn } = useLook()
 const showShell = computed(() => !!user.value && profile.value?.status === 'active' && route.path !== '/login' && route.path !== '/pending' && route.path !== '/verify')
 const alertCount = useState<number | null>('alert-count', () => null)
 const db = useDb()
+const { cars: myCars, load: loadMyCars } = useMyCars()
 const allItems = computed<NavItem[]>(() => profile.value?.role === 'customer' ? [{ to: '/', label: 'Home', short: 'Home', icon: 'home' }, { to: '/for-you', label: 'Cars for you', short: 'Cars', icon: 'cars' }, { to: '/referrals', label: 'My referrals', short: 'Referrals', icon: 'users' }] : [
   { to: '/', label: 'Dashboard', short: 'Home', icon: 'home' },
   { to: '/cars', label: 'Cars', short: 'Cars', icon: 'cars' },
@@ -48,7 +49,7 @@ const allItems = computed<NavItem[]>(() => profile.value?.role === 'customer' ? 
   { to: '/watchlist', label: 'Watchlist', short: 'Watch', icon: 'star' },
   { to: '/preferences', label: 'My preferences', short: 'Prefs', icon: 'prefs' },
   { to: '/requests', label: 'Find me a car', short: 'Request', icon: 'request' },
-  ...(hasTier('member') ? [{ to: '/orders', label: 'My bid orders', short: 'Orders', icon: 'orders' }] : []),
+  ...(hasTier('member') || myCars.value.length ? [{ to: '/orders', label: 'My bid orders', short: 'Orders', icon: 'orders' }] : []),      // also a car we arranged for them
   { to: '/payments', label: 'My payments', short: 'Payments', icon: 'costing' },
   { to: '/referrals', label: 'My referrals', short: 'Referrals', icon: 'users' },
   { to: '/alerts', label: 'Alerts', short: 'Alerts', icon: 'bell', badge: alertCount.value || null },
@@ -68,7 +69,7 @@ async function loadCounts() {
   if (a.count != null) alertCount.value = a.count
 }
 let timer: ReturnType<typeof setInterval> | null = null
-onMounted(() => { loadCounts(); timer = setInterval(loadCounts, 60_000) })
+onMounted(() => { loadCounts(); if (profile.value?.role === 'ap_holder') loadMyCars(); timer = setInterval(loadCounts, 60_000) })
 onBeforeUnmount(() => { if (timer) clearInterval(timer) })
 async function logout() { await signOut(); await navigateTo('/login') }
 </script>

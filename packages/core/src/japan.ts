@@ -165,3 +165,44 @@ export function carResult(f: CarFileMoney, costs: CarCost[], invoice: CarInvoice
   const marginJpy = receivedJpy == null ? null : receivedJpy - c.costJpy
   return { ...c, receivedJpy, fromInvoice: live, marginJpy, finalJpy: marginJpy == null || commissionJpy == null ? null : marginJpy - commissionJpy }
 }
+
+// ── cash flow ──
+export interface CashRow {
+  kind: 'car' | 'cost' | 'refund' | 'dealer' | 'received'
+  dir: 'in' | 'out'
+  amount: number
+  due: string | null        // YYYY-MM-DD
+  paid_on: string | null
+}
+export type CashBucket = 'overdue' | 'week' | 'next' | 'later' | 'nodate' | 'paid'
+export const CASH_BUCKETS: CashBucket[] = ['overdue', 'week', 'next', 'later', 'nodate', 'paid']
+const addDays = (day: string, n: number) => new Date(Date.parse(day + 'T00:00:00Z') + n * 86_400_000).toISOString().slice(0, 10)
+
+/** Where one payment belongs: weeks run Monday to Sunday. */
+export function cashBucket(r: CashRow, today: string): CashBucket {
+  if (r.paid_on) return 'paid'
+  if (!r.due) return 'nodate'
+  if (r.due < today) return 'overdue'
+  const sunday = addDays(today, (7 - new Date(today + 'T00:00:00Z').getUTCDay()) % 7)
+  return r.due <= sunday ? 'week' : r.due <= addDays(sunday, 7) ? 'next' : 'later'
+}
+
+/** The tiles: expected in and out from today to 30 days ahead, what is overdue, and what has no date yet. */
+export function cashTotals(rows: CashRow[], today: string) {
+  const t = { in30: 0, out30: 0, overdue: 0, overdueIn: 0, overdueOut: 0, noDateIn: 0, noDateOut: 0 }
+  const end = addDays(today, 30)
+  for (const r of rows) {
+    if (r.paid_on) continue
+    const a = num(r.amount)
+    if (!r.due) { if (r.dir === 'in') t.noDateIn += a; else t.noDateOut += a }
+    else if (r.due < today) { t.overdue++; if (r.dir === 'in') t.overdueIn += a; else t.overdueOut += a }
+    else if (r.due <= end) { if (r.dir === 'in') t.in30 += a; else t.out30 += a }
+  }
+  return t
+}
+
+/** A shipment date: exact, only the month, or not known. */
+export function shipDate(day: string | null | undefined, monthOnly: boolean | undefined, locale = 'en-GB') {
+  if (!day) return null
+  return new Date(day + 'T00:00:00Z').toLocaleDateString(locale, monthOnly ? { month: 'long', year: 'numeric', timeZone: 'UTC' } : { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+}

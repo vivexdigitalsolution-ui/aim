@@ -1,5 +1,5 @@
 // Japan car file rules.   node tests/japan.test.mjs
-import { pipelineOf, dealerCarPrice, depositJpy, dealerBill, carMaxBidJpy, carCosts, exportEstimate, netCostJpy, pickRate, cifGuide, carResult, setFeeTable, agentFeeJpy, typedCif, maxBidJpy, landedMyr } from '../packages/core/src/index.ts'
+import { pipelineOf, dealerCarPrice, depositJpy, dealerBill, carMaxBidJpy, carCosts, exportEstimate, netCostJpy, pickRate, cifGuide, carResult, setFeeTable, agentFeeJpy, typedCif, maxBidJpy, landedMyr, cashBucket, cashTotals, shipDate } from '../packages/core/src/index.ts'
 
 let fails = 0
 const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++ }
@@ -66,5 +66,12 @@ ok(agentFeeJpy(3000000) === 300000 && agentFeeJpy(6000000) === 350000, 'estimate
 const costs = { rate: 0.03, dutyMyr: 1000, reconMyr: 0, portMyr: 0, inlandMyr: 0, apFeeMyr: 0 }
 ok(landedMyr(1000000, { ...costs, agentTiers: typedCif(100000) }) === 34000 && maxBidJpy({ sellMyr: 100000, targetPct: 0, ...costs, agentTiers: typedCif(0) }) > maxBidJpy({ sellMyr: 100000, targetPct: 0, ...costs }), 'a typed CIF counts in the landed price and the highest price')
 setFeeTable(null)
+const today = '2026-12-05'      // a Saturday
+const row = (due, paid_on = null, dir = 'out', amount = 100) => ({ kind: 'cost', dir, amount, due, paid_on })
+ok(['overdue', 'week', 'week', 'next', 'next', 'later', 'nodate', 'paid'].join() === [row('2026-12-04'), row('2026-12-05'), row('2026-12-06'), row('2026-12-07'), row('2026-12-13'), row('2026-12-14'), row(null), row('2026-01-01', '2026-12-01')].map((r) => cashBucket(r, today)).join(), 'cash: weeks run Monday to Sunday')
+ok(cashBucket(row('2026-12-13'), '2026-12-06') === 'next' && cashBucket(row('2026-12-06'), '2026-12-06') === 'week', 'cash: on a Sunday this week ends that day')
+const tt = cashTotals([row('2026-12-04', null, 'in', 5), row('2026-12-05', null, 'in', 7), row('2027-01-04', null, 'out', 11), row('2027-01-05', null, 'out', 13), row(null, null, 'out', 17), row('2026-12-06', '2026-12-05', 'out', 19)], today)
+ok(JSON.stringify(tt) === JSON.stringify({ in30: 7, out30: 11, overdue: 1, overdueIn: 5, overdueOut: 0, noDateIn: 0, noDateOut: 17 }), 'cash: 30 days, overdue apart, no date apart, paid left out ' + JSON.stringify(tt))
+ok(shipDate('2027-01-01', true) === 'January 2027' && shipDate('2027-01-04', false) === '4 Jan 2027' && shipDate(null, false) === null, 'shipment date: exact or month only')
 console.log(fails ? `\n${fails} FAILED` : '\nALL PASSED')
 process.exit(fails ? 1 : 0)
