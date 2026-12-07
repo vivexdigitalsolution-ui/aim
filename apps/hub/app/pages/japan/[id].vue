@@ -76,6 +76,8 @@
             <label class="f">{{ t('Model', '車種') }}<input v-model="e.model" /></label>
             <label class="f">{{ t('Year', '年式') }}<input v-model="e.mfg_year" inputmode="numeric" /></label>
             <label class="f">{{ t('Chassis number', '車台番号') }}<input v-model="e.chassis_no" /></label>
+            <label v-if="'engine_no' in f" class="f">{{ t('Engine number', 'エンジン番号') }}<input v-model="e.engine_no" /></label>
+            <label v-if="'invoice_name' in f" class="f">{{ t('Invoice name', '請求書の宛名') }}<input v-model="e.invoice_name" :placeholder="t('Empty: the dealer’s company', '空欄:ディーラーの会社名')" /><span class="muted small">{{ t('Printed as the buyer on the invoice, when it is not the dealer’s company.', 'ディーラーの会社名と異なる場合、請求書の買主として印字されます。') }}</span></label>
             <label class="f">{{ t('Auction house or seller', 'オークション会場・仕入先') }}<input v-model="e.auction_house" /></label>
             <label class="f">{{ t('Lot number', '出品番号') }}<input v-model="e.lot_no" /></label>
             <label class="f">{{ t('Auction date', '開催日') }}<input v-model="e.auction_date" type="date" /></label>
@@ -120,7 +122,7 @@ const line = computed(() => pipelineOf(f.value, steps.value.map((s) => s.stage))
 const where = computed(() => standing(f.value, line.value.now))
 const price = computed(() => dealerCarPrice(f.value))
 
-const EDIT = ['brand', 'model', 'mfg_year', 'chassis_no', 'auction_house', 'lot_no', 'auction_date', 'grade', 'color', 'mileage_km', 'salesperson_id', 'deposit_jpy', 'note']
+const EDIT = ['brand', 'model', 'mfg_year', 'chassis_no', 'engine_no', 'invoice_name', 'auction_house', 'lot_no', 'auction_date', 'grade', 'color', 'mileage_km', 'salesperson_id', 'deposit_jpy', 'note']
 const EDIT_HAND = ['party_name', 'party_phone', 'offer_jpy', 'deal_basis', 'sees_won_price']      // on a file made from a bid these belong to the bid
 const NUMBERS = ['mileage_km', 'deposit_jpy', 'offer_jpy']
 
@@ -136,7 +138,7 @@ async function load(keepForm = false) {
     ])
     if (u.error || p.error) err.value = (u.error || p.error)!.message
     steps.value = u.data || []; staff.value = (p.data as any)?.staff || []; dealers.value = (p.data as any)?.dealers || []
-    if (!keepForm) for (const k of [...EDIT, ...EDIT_HAND]) e[k] = NUMBERS.includes(k) && f.value[k] != null ? Number(f.value[k]) : f.value[k]
+    if (!keepForm) for (const k of [...EDIT, ...EDIT_HAND]) if (k in f.value) e[k] = NUMBERS.includes(k) && f.value[k] != null ? Number(f.value[k]) : f.value[k]
   }
   loading.value = false
 }
@@ -157,7 +159,7 @@ async function save() {
   if (year && !(/^\d{4}$/.test(year) && +year >= 1950 && +year <= 2100)) { err.value = t('The year should be 4 digits', '年式は4桁で入力してください'); return }
   if (!f.value.bid_id && (!String(e.party_name || '').trim() || !e.offer_jpy)) { err.value = t('The dealer name and offer are needed', 'ディーラー名と上限額が必要です'); return }
   const row: Record<string, unknown> = {}
-  for (const k of f.value.bid_id ? EDIT : [...EDIT, ...EDIT_HAND]) row[k] = typeof e[k] === 'string' ? e[k].trim() || null : e[k]
+  for (const k of (f.value.bid_id ? EDIT : [...EDIT, ...EDIT_HAND]).filter((x) => x in f.value)) row[k] = typeof e[k] === 'string' ? e[k].trim() || null : e[k]
   row.mfg_year = year ? +year : null
   if (await patch(row, false)) msg.value = t('Saved', '保存しました')
 }

@@ -51,6 +51,7 @@
           <label class="f">{{ t('Model', '車種') }}<input v-model="form.model" /></label>
           <label class="f">{{ t('Year', '年式') }}<input v-model="form.mfg_year" inputmode="numeric" /></label>
           <label class="f">{{ t('Chassis number', '車台番号') }}<input v-model="form.chassis_no" /></label>
+          <label class="f">{{ t('Engine number', 'エンジン番号') }}<input v-model="form.engine_no" /></label>
           <label class="f">{{ t('Auction house or seller', 'オークション会場・仕入先') }}<input v-model="form.auction_house" /></label>
           <label class="f">{{ t('Lot number', '出品番号') }}<input v-model="form.lot_no" /></label>
           <label class="f">{{ t('Auction date', '開催日') }}<input v-model="form.auction_date" type="date" /></label>
@@ -150,7 +151,7 @@ watch(() => [form.value?.ap_id, guide.value?.pct] as const, () => {
 })
 function openNew() {
   filled = null
-  form.value = { lot_id: null, brand: '', model: '', mfg_year: '', chassis_no: '', auction_house: '', lot_no: '', auction_date: '', grade: '', color: '', mileage_km: null,
+  form.value = { lot_id: null, brand: '', model: '', mfg_year: '', chassis_no: '', engine_no: '', auction_house: '', lot_no: '', auction_date: '', grade: '', color: '', mileage_km: null,
     source: 'whatsapp', salesperson_id: staff.value.some((s) => s.id === user.value?.id) ? user.value!.id : null, ap_id: null, party_name: '', party_phone: '', offer_jpy: null, deal_basis: 'bid_plus_fixed', sees_won_price: false, dep_mode: 'percent', dep_value: null, cif_jpy: null, keep_cif: true, note: '' }
   formErr.value = ''; byHand.value = true; lotQ.value = ''; found.value = []; searched.value = false
 }
@@ -197,7 +198,7 @@ async function save() {
   const text = (x: string) => x.trim() || null
   const r = await db.from('car_files').insert({
     source: v.source, lot_id: v.lot_id, ap_id: v.ap_id, party_name: name, party_phone: d ? d.phone || null : text(v.party_phone), salesperson_id: v.salesperson_id,
-    brand: v.brand.trim(), model: v.model.trim(), mfg_year: year ? +year : null, grade: text(v.grade), color: text(v.color), chassis_no: text(v.chassis_no), mileage_km: v.mileage_km,
+    brand: v.brand.trim(), model: v.model.trim(), mfg_year: year ? +year : null, grade: text(v.grade), color: text(v.color), chassis_no: text(v.chassis_no), ...(text(v.engine_no || '') ? { engine_no: text(v.engine_no) } : {}), mileage_km: v.mileage_km,
     auction_house: text(v.auction_house), lot_no: text(v.lot_no), auction_date: v.auction_date || null,
     offer_jpy: v.offer_jpy, deal_basis: v.deal_basis, sees_won_price: v.sees_won_price, deposit_jpy: deposit.value, cif_charge_jpy: v.cif_jpy, note: text(v.note),
   }).select('id').single()

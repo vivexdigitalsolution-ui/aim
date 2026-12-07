@@ -109,7 +109,7 @@ const rows = computed(() => {
   const engine = [c.engine_cc ? `${withCommas(c.engine_cc)} cc` : '', c.fuel].filter(Boolean).join(' / ')
   const list = ([
     [`USED ${c.make || ''}`.trim()], [c.model && `MODEL: ${c.model}`], [c.grade && `GRADE: ${c.grade}`], [c.first_reg && `FIRST REGISTRATION: ${c.first_reg}`],
-    [c.chassis && `CHASSIS NUMBER: ${c.chassis}`, true], [c.model_code && `MODEL CODE: ${c.model_code}`], [engine && `ENGINE SIZE / FUEL: ${engine}`],
+    [c.chassis && `CHASSIS NUMBER: ${c.chassis}`, true], [c.engine_no && `ENGINE NUMBER: ${c.engine_no}`], [c.model_code && `MODEL CODE: ${c.model_code}`], [engine && `ENGINE SIZE / FUEL: ${engine}`],
     [(c.color || c.color_code) && `COLOR: ${[c.color, c.color_code].filter(Boolean).join(' / ')}`], [c.mileage_km && `MILEAGE (AT AUCTION): ${withCommas(c.mileage_km)} km`], [c.seats && `SEATS: ${c.seats}`],
   ] as [string, boolean?][]).filter((x) => x[0]).map((x) => ({ text: x[0], strong: !!x[1] }))
   while (list.length < 12) list.push({ text: '', strong: false })

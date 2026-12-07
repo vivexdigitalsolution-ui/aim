@@ -24,7 +24,7 @@
 <script setup lang="ts">
 const props = defineProps<{ order: any; info: any; isAdmin: boolean; busy?: boolean }>()
 const emit = defineEmits<{ save: [args: { p: Record<string, string>; latest: boolean }] }>()
-const FIELDS: [string, string][] = [['make', 'Make'], ['model', 'Model'], ['grade', 'Grade'], ['first_reg', 'First registration (e.g. DEC 2023)'], ['chassis', 'Chassis number'], ['model_code', 'Model code'], ['engine_cc', 'Engine size (cc)'], ['fuel', 'Fuel'], ['color', 'Colour'], ['color_code', 'Colour code'], ['mileage_km', 'Mileage at auction (km)'], ['seats', 'Seats']]
+const FIELDS: [string, string][] = [['make', 'Make'], ['model', 'Model'], ['grade', 'Grade'], ['first_reg', 'First registration (e.g. DEC 2023)'], ['chassis', 'Chassis number'], ['engine_no', 'Engine number'], ['model_code', 'Model code'], ['engine_cc', 'Engine size (cc)'], ['fuel', 'Fuel'], ['color', 'Colour'], ['color_code', 'Colour code'], ['mileage_km', 'Mileage at auction (km)'], ['seats', 'Seats']]
 const f = reactive<Record<string, string>>({}), latest = ref(false)
 watch(() => props.info, () => { for (const [k, val] of Object.entries(props.info.car || {})) f[k] = String(val ?? ''); latest.value = false }, { immediate: true })
 const locked = computed(() => props.order.status !== 'open' || (!!props.order.invoiced_on && !props.isAdmin))
