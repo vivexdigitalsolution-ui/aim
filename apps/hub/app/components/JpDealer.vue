@@ -26,7 +26,7 @@ const emit = defineEmits<{ changed: [] }>()
 const db = useDb()
 const { t } = useJp()
 const email = ref(''), version = ref('aim'), busy = ref(false), err = ref(''), msg = ref('')
-const who = computed(() => props.people.find((p) => p.id === props.file.ap_id)?.name || '')
+const who = computed(() => props.people.find((p) => p.ap_id === props.file.ap_id)?.name || props.file.party_name || '')
 async function rpcLink(p: string | null) {
   const r = await db.rpc('jp_link_dealer', { p_file: props.file.id, p_email: p })
   if (r.error) throw r.error

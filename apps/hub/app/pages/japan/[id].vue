@@ -87,8 +87,16 @@
             <label class="f">{{ t('Salesperson', '営業担当') }}<select v-model="e.salesperson_id"><option :value="null">—</option><option v-for="s in staff" :key="s.id" :value="s.id">{{ s.name }}</option></select></label>
             <label class="f">{{ t('Deposit asked (¥)', '手付金額 (¥)') }}<NumInput v-model="e.deposit_jpy" /></label>
             <template v-if="!f.bid_id">
-              <label class="f">{{ t('Dealer name', 'ディーラー名') }}<input v-model="e.party_name" /></label>
-              <label class="f">{{ t('Phone', '電話番号') }}<input v-model="e.party_phone" inputmode="tel" /></label>
+              <label class="f">{{ t('Order came from', '受注経路') }}<select v-model="e.source"><option v-for="k in ['whatsapp', 'phone', 'stock']" :key="k" :value="k">{{ source(k) }}</option></select></label>
+              <template v-if="'dealer_id' in f">
+                <label v-if="e.source !== 'stock'" class="f" style="grid-column: 1 / -1">{{ t('Dealer', 'ディーラー') }}<select v-model="e.dealer_id"><option :value="null">{{ t('Choose the dealer', 'ディーラーを選択') }}</option><option v-for="d in dealers" :key="d.id" :value="d.id">{{ d.name }}</option></select>
+                  <span v-if="!e.dealer_id && e.party_name" class="small" style="color: var(--warn)">{{ t('Typed before: ', '以前の入力: ') }}{{ e.party_name }}. {{ t('Pick the dealer from the list.', '一覧からディーラーを選んでください。') }}</span>
+                  <span class="muted small">{{ t('Not in the list? ', '一覧にない場合: ') }}<NuxtLink v-if="isStaff" to="/aps?tab=dealers" class="ac">{{ t('Add the dealer first', '先にディーラーを登録') }}</NuxtLink><template v-else>{{ t('ask the sales staff to add the dealer', '営業担当にディーラー登録を依頼してください') }}</template></span></label>
+              </template>
+              <template v-else>
+                <label class="f">{{ t('Dealer name', 'ディーラー名') }}<input v-model="e.party_name" /></label>
+                <label class="f">{{ t('Phone', '電話番号') }}<input v-model="e.party_phone" inputmode="tel" /></label>
+              </template>
               <label class="f">{{ t('Dealer’s highest offer (¥)', 'ディーラー上限額 (¥)') }}<NumInput v-model="e.offer_jpy" /></label>
               <label class="f">{{ t('The offer is', '上限額の条件') }}<select v-model="e.deal_basis"><option value="bid_plus_fixed">{{ t('Excluding CIF', 'CIF別') }}</option><option value="cif">{{ t('Including CIF', 'CIF込み') }}</option></select></label>
             </template>
@@ -123,7 +131,7 @@ const where = computed(() => standing(f.value, line.value.now))
 const price = computed(() => dealerCarPrice(f.value))
 
 const EDIT = ['brand', 'model', 'mfg_year', 'chassis_no', 'engine_no', 'invoice_name', 'auction_house', 'lot_no', 'auction_date', 'grade', 'color', 'mileage_km', 'salesperson_id', 'deposit_jpy', 'note']
-const EDIT_HAND = ['party_name', 'party_phone', 'offer_jpy', 'deal_basis', 'sees_won_price']      // on a file made from a bid these belong to the bid
+const EDIT_HAND = ['source', 'dealer_id', 'party_name', 'party_phone', 'offer_jpy', 'deal_basis', 'sees_won_price']      // on a file made from a bid these belong to the bid
 const NUMBERS = ['mileage_km', 'deposit_jpy', 'offer_jpy']
 
 async function load(keepForm = false) {
@@ -132,12 +140,13 @@ async function load(keepForm = false) {
   if (r.error) { err.value = r.error.message; loading.value = false; return }
   f.value = r.data
   if (f.value) {
-    const [u, p] = await Promise.all([
+    const [u, p, dl] = await Promise.all([
       db.from('order_updates').select('*').eq('file_id', id).order('created_at'),
       db.rpc('japan_people'),
+      db.rpc('jp_dealers'),
     ])
     if (u.error || p.error) err.value = (u.error || p.error)!.message
-    steps.value = u.data || []; staff.value = (p.data as any)?.staff || []; dealers.value = (p.data as any)?.dealers || []
+    steps.value = u.data || []; staff.value = (p.data as any)?.staff || []; dealers.value = (dl.data as any[]) || []
     if (!keepForm) for (const k of [...EDIT, ...EDIT_HAND]) if (k in f.value) e[k] = NUMBERS.includes(k) && f.value[k] != null ? Number(f.value[k]) : f.value[k]
   }
   loading.value = false
@@ -157,7 +166,12 @@ async function save() {
   msg.value = ''
   if (!String(e.brand || '').trim() || !String(e.model || '').trim()) { err.value = t('Type the make and model', 'メーカーと車種を入力してください'); return }
   if (year && !(/^\d{4}$/.test(year) && +year >= 1950 && +year <= 2100)) { err.value = t('The year should be 4 digits', '年式は4桁で入力してください'); return }
-  if (!f.value.bid_id && (!String(e.party_name || '').trim() || !e.offer_jpy)) { err.value = t('The dealer name and offer are needed', 'ディーラー名と上限額が必要です'); return }
+  if (!f.value.bid_id && 'dealer_id' in f.value) {
+    if (e.source === 'stock') { e.dealer_id = null; e.party_name = 'PAW-J stock' }
+    else if (!e.dealer_id) { err.value = t('Choose the dealer from the list', '一覧からディーラーを選択してください'); return }
+    else if (!e.offer_jpy) { err.value = t('The dealer’s offer is needed', 'ディーラー上限額が必要です'); return }
+    else if (e.dealer_id !== f.value.dealer_id) e.party_name = dealers.value.find((d) => d.id === e.dealer_id)?.name || e.party_name
+  } else if (!f.value.bid_id && (!String(e.party_name || '').trim() || (!e.offer_jpy && e.source !== 'stock'))) { err.value = e.source === 'stock' ? t('Type a name for the buyer, or leave PAW-J stock', 'ディーラー名を入力してください') : t('The dealer name and offer are needed', 'ディーラー名と上限額が必要です'); return }
   const row: Record<string, unknown> = {}
   for (const k of (f.value.bid_id ? EDIT : [...EDIT, ...EDIT_HAND]).filter((x) => x in f.value)) row[k] = typeof e[k] === 'string' ? e[k].trim() || null : e[k]
   row.mfg_year = year ? +year : null

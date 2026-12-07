@@ -3,8 +3,14 @@
     <h2>{{ t('Shipment', '船積み') }}</h2>
     <div v-if="err" class="err" role="alert">{{ err }}</div>
     <div class="grid2">
-      <label class="f">{{ t('Shipping company', '船会社・フォワーダー') }}<input v-model="s.company" /></label>
-      <label class="f">{{ t('Port of loading', '積出港') }}<input v-model="s.port" /></label>
+      <label class="f">{{ t('Shipping company', '船会社・フォワーダー') }}
+        <select v-if="lists" v-model="s.company"><option value="">—</option><option v-for="n in names('company', s.company)" :key="n" :value="n">{{ n }}</option></select>
+        <input v-else v-model="s.company" />
+      </label>
+      <label class="f">{{ t('Port of loading', '積出港') }}
+        <select v-if="lists" v-model="s.port"><option value="">—</option><option v-for="n in names('port', s.port)" :key="n" :value="n">{{ n }}</option></select>
+        <input v-else v-model="s.port" />
+      </label>
       <label class="f">{{ t('Vessel', '船名') }}<input v-model="s.vessel" /></label>
       <label class="f">{{ t('B/L number', 'B/L番号') }}<input v-model="s.bl_no" /></label>
       <div v-for="k in DATES" :key="k.k" class="when">
@@ -17,6 +23,7 @@
         </select>
       </div>
     </div>
+    <p v-if="lists" class="muted small" style="margin-top: 8px">{{ t('Company and port are chosen from the lists. A new one is added first under', '会社と港はリストから選択します。新規追加は') }} <NuxtLink to="/japan/lists" class="ac">{{ t('Lists', 'リスト') }}</NuxtLink>.</p>
     <p class="muted small" style="margin-top: 8px">{{ file.ap_id ? t('A new arrival date tells the dealer. An exact date also sets the balance due date on the invoice.', '到着予定を変更するとディーラーに通知します。日付指定の場合は残金期限も更新します。') : t('An exact arrival date sets the balance due date on the invoice.', '到着予定日を指定すると残金期限を更新します。') }}</p>
     <div class="row wrap act"><button type="button" class="btn sm" :disabled="busy" @click="save">{{ t('Save shipment', '船積み情報を保存') }}</button><span v-if="msg" class="okmsg">{{ msg }}</span></div>
 
@@ -47,10 +54,14 @@ const DATES = [{ k: 'etd', en: 'Expected shipment (ETD)', ja: '出港予定 (ETD
 const s = reactive<any>({ company: '', port: '', vessel: '', bl_no: '', etd: '', eta: '', etd_mode: 'tbc', eta_mode: 'tbc' })
 const o = reactive({ courier: 'DHL', tracking: '', day: '' })
 const saved = ref<any>({}), paidOk = ref(false), busy = ref(false), err = ref(''), msg = ref('')
+const lists = ref<any[] | null>(null)      // null until database file 98 is run: then the two are typed as before
+/** What can be chosen: the active names, and what is already saved on this car even if it was hidden since. */
+const names = (kind: string, current: string) => { const a = (lists.value || []).filter((x) => x.kind === kind && x.active).map((x) => x.name); return current && !a.includes(current) ? [...a, current] : a }
 const sent = computed(() => !!saved.value.originals_sent_on)
 const jpDay = new Date(Date.now() + 9 * 3_600_000).toISOString().slice(0, 10)
 async function load(keepForm = false) {
-  const [r, m] = await Promise.all([db.from('car_shipments').select('*').eq('file_id', props.file.id).maybeSingle(), db.rpc('jp_file_money', { p_file: props.file.id })])
+  const [r, m, l] = await Promise.all([db.from('car_shipments').select('*').eq('file_id', props.file.id).maybeSingle(), db.rpc('jp_file_money', { p_file: props.file.id }), db.from('jp_lists').select('kind,name,active').order('name')])
+  lists.value = l.error ? null : (l.data || [])
   if (r.error || m.error) { err.value = /car_shipments|jp_file_money/.test((r.error || m.error)!.message) ? t('Run database file 96 first.', 'データベース更新96を先に実行してください。') : (r.error || m.error)!.message; return }
   const d: any = r.data || {}
   saved.value = d; paidOk.value = !!(m.data as any)?.paid_ok

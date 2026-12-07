@@ -15,17 +15,22 @@ export interface CarFileState {
   result: 'bidding' | 'won' | 'lost' | 'cancelled'
   deposit_jpy?: number | null
   closed_at?: string | null
+  source?: string | null
+  offer_jpy?: number | null
 }
+
+/** PAW-J's own stock, paid for and not sold yet: there is no dealer, so no deposit or balance to wait for. A dealer's price on the file makes it a normal order. */
+export const isStockFree = (f: { source?: string | null; offer_jpy?: number | string | null }) => f.source === 'stock' && (f.offer_jpy == null || f.offer_jpy === '')
 
 /** Which boxes of the pipeline are done, and the first one that is not: where the car stands. */
 export function pipelineOf(f: CarFileState, stages: Iterable<string>) {
   const has = new Set(stages)
   const done: Record<PipelineStep, boolean> = {
     order: true,
-    deposit: has.has('deposit_paid') || (f.deposit_jpy != null && Number(f.deposit_jpy) === 0),
+    deposit: has.has('deposit_paid') || (f.deposit_jpy != null && Number(f.deposit_jpy) === 0) || isStockFree(f),
     bidding: f.result === 'won' || f.result === 'lost',
     won: f.result === 'won',
-    balance: has.has('paid'),
+    balance: has.has('paid') || isStockFree(f),
     deregistered: has.has('deregistered'),
     port: has.has('at_port'),
     shipped: has.has('shipped'),

@@ -1,5 +1,5 @@
 // The Japan screens are in English and Japanese. The choice is kept on this device.
-import { ORDER_STAGE_LABELS, type OrderStage, type PipelineStep } from '@aim/core'
+import { ORDER_STAGE_LABELS, isStockFree, type OrderStage, type PipelineStep } from '@aim/core'
 
 export function useJp() {
   const lang = useState<'en' | 'ja'>('jp-lang', () => (import.meta.client && localStorage.getItem('jp-lang') === 'ja' ? 'ja' : 'en'))
@@ -14,7 +14,7 @@ export function useJp() {
     deposit_paid: '手付金入金', payment_due: '支払期日', paid: '残金入金', deregistered: '抹消登録完了', at_port: '日本の港に搬入',
     shipped: '船積み完了', documents_sent: '書類送付済み', arrived: 'マレーシア到着', cleared: '通関完了', delivered: '納車完了',
   }
-  const SOURCE: Record<string, [string, string]> = { system: ['Our system', '自社システム'], whatsapp: ['WhatsApp', 'WhatsApp'], phone: ['Phone call', '電話'], other: ['Other source', 'その他'] }
+  const SOURCE: Record<string, [string, string]> = { system: ['Our system', '自社システム'], whatsapp: ['WhatsApp', 'WhatsApp'], phone: ['Phone call', '電話'], stock: ['PAW-J stock', 'PAW-J在庫'] }
   const ITEM_JA: Record<string, string> = {
     auction_fee: 'オークション手数料', land_transport: '陸送費', port_charges: '港湾費用', export_handling: '輸出手続手数料', deregistration: '抹消登録費用', customs_inspection: '通関検査料',
     inspection_attendance: '検査立会料', insurance: '保険料', handling: '取扱手数料', vessel_loading: '船積料', radiation: '放射線検査', accessories_transfer: '付属品移送費', ocean_freight: '海上運賃',
@@ -31,10 +31,11 @@ export function useJp() {
   }
 
   /** One short line for where a car file stands. */
-  function standing(f: { result: string; closed_at?: string | null }, now: PipelineStep | null) {
+  function standing(f: { result: string; closed_at?: string | null; source?: string | null; offer_jpy?: number | string | null }, now: PipelineStep | null) {
     if (f.closed_at) return { label: t('Closed', '完了'), cls: '' }
     if (f.result === 'lost') return { label: t('Not won', '落札できず'), cls: '' }
     if (f.result === 'cancelled') return { label: t('Cancelled', 'キャンセル'), cls: 'bad' }
+    if (f.result === 'won' && isStockFree(f)) return { label: t('In stock, no buyer yet', '在庫・買い手未定'), cls: 'ac' }
     const waiting: Partial<Record<PipelineStep, [string, string]>> = {
       deposit: ['Waiting for deposit', '手付金待ち'], bidding: ['Bidding', '入札中'], won: ['Bidding', '入札中'], balance: ['Waiting for balance', '残金待ち'],
       deregistered: ['To deregister', '抹消待ち'], port: ['To take to port', '港搬入待ち'], shipped: ['Waiting to ship', '船積み待ち'], documents: ['To send documents', '書類送付待ち'], closed: ['Ready to close', '完了処理待ち'],

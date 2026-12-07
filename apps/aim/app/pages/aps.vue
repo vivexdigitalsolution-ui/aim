@@ -41,6 +41,9 @@
       </div>
     </template>
 
+    <!-- ── DEALERS AND THEIR COMPANIES ── -->
+    <DealerBook v-if="tab === 'dealers'" />
+
     <!-- ── AGENT FEES ── -->
     <template v-if="tab === 'fees'">
       <div class="row hdr" style="margin-bottom: 10px">
@@ -246,8 +249,9 @@ const { isAdmin, planLabel } = useAuth()
 /** The plan that counts today: past its end date it is Free. */
 const planToday = (a: any) => (a?.expires_at && new Date(a.expires_at).getTime() <= Date.now() ? 'free' : a?.tier || 'free')
 const fmtMytDate = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kuala_Lumpur' })
-const tab = ref('aps'), err = ref(''), msg = ref(''), busy = ref(false)
-const tabs = [{ key: 'aps', label: 'AP holders' }, { key: 'fees', label: 'Agent fees' }, { key: 'levels', label: 'Service levels' }, { key: 'rebates', label: 'Volume rebate' }, { key: 'settings', label: 'Settings' }]
+const tabs = [{ key: 'aps', label: 'AP holders' }, { key: 'dealers', label: 'Dealers & companies' },{ key: 'fees', label: 'Agent fees' }, { key: 'levels', label: 'Service levels' }, { key: 'rebates', label: 'Volume rebate' }, { key: 'settings', label: 'Settings' }]
+const route = useRoute()
+const tab = ref(tabs.some((x) => x.key === route.query.tab) ? String(route.query.tab) : 'aps'), err = ref(''), msg = ref(''), busy = ref(false)
 const levels = ref<any[]>([]), rebates = ref<any[]>([]), lvForm = ref<any>(null), lvErr = ref(''), rb = reactive({ min_units: null as number | null, rebate_pct: null as number | null })
 const aps = ref<any[]>([]), rules = ref<any[]>([]), bids = ref<any[]>([]), settings = ref<any>(null), hk = ref<any>(null)
 const filter = ref('all'), search = ref('')

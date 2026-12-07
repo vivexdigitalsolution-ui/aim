@@ -61,21 +61,18 @@
         </div>
 
         <div class="grid2">
-          <label class="f">{{ t('Order came from', '受注経路') }}<select v-model="form.source"><option v-for="k in ['whatsapp', 'phone', 'other']" :key="k" :value="k">{{ source(k) }}</option></select></label>
+          <label class="f">{{ t('Order came from', '受注経路') }}<select v-model="form.source"><option v-for="k in ['whatsapp', 'phone', 'stock']" :key="k" :value="k">{{ source(k) }}</option></select></label>
           <label class="f">{{ t('Salesperson', '営業担当') }}<select v-model="form.salesperson_id"><option :value="null">—</option><option v-for="s in staff" :key="s.id" :value="s.id">{{ s.name }}</option></select></label>
-          <label class="f" style="grid-column: 1 / -1">{{ t('Dealer', 'ディーラー') }}<select v-model="form.ap_id" @change="pickDealer"><option :value="null">{{ t('Not in our system', 'システム未登録') }}</option><option v-for="d in dealers" :key="d.id" :value="d.id">{{ d.name }}</option></select></label>
-          <template v-if="!form.ap_id">
-            <label class="f">{{ t('Name', '名前') }}<input v-model="form.party_name" /></label>
-            <label class="f">{{ t('Phone', '電話番号') }}<input v-model="form.party_phone" inputmode="tel" /></label>
-          </template>
-          <label class="f">{{ t('Dealer’s highest offer (¥)', 'ディーラー上限額 (¥)') }}<NumInput v-model="form.offer_jpy" /></label>
-          <label class="f">{{ t('The offer is', '上限額の条件') }}<select v-model="form.deal_basis"><option value="bid_plus_fixed">{{ t('Excluding CIF', 'CIF別') }}</option><option value="cif">{{ t('Including CIF', 'CIF込み') }}</option></select></label>
-          <label class="f">{{ t('Deposit type', '手付金の方式') }}<select v-model="form.dep_mode"><option value="percent">{{ t('Percent of the offer', '上限額に対する割合 (%)') }}</option><option value="fixed">{{ t('Fixed ¥', '定額 ¥') }}</option></select></label>
-          <label class="f">{{ form.dep_mode === 'percent' ? t('Deposit (%)', '手付金 (%)') : t('Deposit (¥)', '手付金 (¥)') }}<NumInput :key="form.dep_mode" v-model="form.dep_value" :decimal="form.dep_mode === 'percent'" /></label>
+          <label v-if="form.source !== 'stock'" class="f" style="grid-column: 1 / -1">{{ t('Dealer', 'ディーラー') }}<select v-model="form.dealer_id" @change="pickDealer"><option :value="null">{{ t('Choose the dealer', 'ディーラーを選択') }}</option><option v-for="d in dealers" :key="d.id" :value="d.id">{{ d.name }}</option></select>
+            <span class="muted small">{{ t('Not in the list? ', '一覧にない場合: ') }}<NuxtLink v-if="isStaff" to="/aps?tab=dealers" class="ac">{{ t('Add the dealer first', '先にディーラーを登録') }}</NuxtLink><template v-else>{{ t('ask the sales staff to add the dealer', '営業担当にディーラー登録を依頼してください') }}</template></span></label>
+          <label v-if="form.source !== 'stock'" class="f">{{ t('Dealer’s highest offer (¥)', 'ディーラー上限額 (¥)') }}<NumInput v-model="form.offer_jpy" /></label>
+          <label v-if="form.source !== 'stock'" class="f">{{ t('The offer is', '上限額の条件') }}<select v-model="form.deal_basis"><option value="bid_plus_fixed">{{ t('Excluding CIF', 'CIF別') }}</option><option value="cif">{{ t('Including CIF', 'CIF込み') }}</option></select></label>
+          <label v-if="form.source !== 'stock'" class="f">{{ t('Deposit type', '手付金の方式') }}<select v-model="form.dep_mode"><option value="percent">{{ t('Percent of the offer', '上限額に対する割合 (%)') }}</option><option value="fixed">{{ t('Fixed ¥', '定額 ¥') }}</option></select></label>
+          <label v-if="form.source !== 'stock'" class="f">{{ form.dep_mode === 'percent' ? t('Deposit (%)', '手付金 (%)') : t('Deposit (¥)', '手付金 (¥)') }}<NumInput :key="form.dep_mode" v-model="form.dep_value" :decimal="form.dep_mode === 'percent'" /></label>
         </div>
-        <div class="small muted">{{ t('Deposit asked', '手付金額') }}: <b>{{ yen(deposit) }}</b></div>
+        <div v-if="form.source !== 'stock'" class="small muted">{{ t('Deposit asked', '手付金額') }}: <b>{{ yen(deposit) }}</b></div>
 
-        <div class="cif" :aria-label="t('CIF for this order', 'この注文のCIF')">
+        <div v-if="form.source !== 'stock'" class="cif" :aria-label="t('CIF for this order', 'この注文のCIF')">
           <div class="small muted">{{ t('CIF guideline (staff only)', 'CIF目安(社内のみ)') }}: <b>{{ guide ? yen(guide.jpy) + (guide.pct != null ? ` (${guide.pct}%)` : '') : t('type the offer first', '上限額を入力してください') }}</b></div>
           <label class="f">{{ t('CIF for this customer (¥)', 'このお客様のCIF (¥)') }}<NumInput v-model="form.cif_jpy" /></label>
           <div class="row wrap" style="gap: 8px; justify-content: flex-start">
@@ -84,10 +81,11 @@
           </div>
           <div v-if="dealer && dealer.cif_jpy != null" class="small muted">{{ t('Confirmed for this dealer: ', 'このディーラーの確定額: ') }}{{ yen(dealer.cif_jpy) }}</div>
           <div v-else-if="form.cif_jpy == null" class="small" style="color: var(--warn)">{{ t('No CIF confirmed yet. An order cannot be saved without it.', 'CIFが未確定です。確定しないと受注を保存できません。') }}</div>
-          <label v-if="isStaff && dealer && form.cif_jpy != null && form.cif_jpy !== numOrNull(dealer.cif_jpy)" class="row small" style="justify-content: flex-start; gap: 8px"><input v-model="form.keep_cif" type="checkbox" style="width: auto; height: auto" /> {{ t('Also keep it as this dealer’s CIF', 'このディーラーのCIFとして保存する') }}</label>
+          <label v-if="isStaff && dealer?.ap_id && form.cif_jpy != null && form.cif_jpy !== numOrNull(dealer.cif_jpy)" class="row small" style="justify-content: flex-start; gap: 8px"><input v-model="form.keep_cif" type="checkbox" style="width: auto; height: auto" /> {{ t('Also keep it as this dealer’s CIF', 'このディーラーのCIFとして保存する') }}</label>
         </div>
-        <label class="row small" style="justify-content: flex-start; gap: 8px"><input v-model="form.sees_won_price" type="checkbox" style="width: auto; height: auto" /> {{ t('The dealer sees the final winning price and pays it', 'ディーラーに落札価格を開示し、その金額で請求する') }}</label>
+        <label v-if="form.source !== 'stock'" class="row small" style="justify-content: flex-start; gap: 8px"><input v-model="form.sees_won_price" type="checkbox" style="width: auto; height: auto" /> {{ t('The dealer sees the final winning price and pays it', 'ディーラーに落札価格を開示し、その金額で請求する') }}</label>
         <label class="f">{{ t('Note (staff only)', 'メモ(社内のみ)') }}<textarea v-model="form.note" rows="2" /></label>
+        <p v-if="form.source === 'stock'" class="muted small">{{ t('PAW-J’s own stock: no dealer yet. When a buyer is found, open the car file and enter the dealer and their price.', 'PAW-Jの在庫車:買い手が決まるまでディーラーは不要です。買い手が決まったら車両ファイルでディーラーと価格を入力してください。') }}</p>
         <div v-if="formErr" class="err">{{ formErr }}</div>
         <div><button class="btn" :disabled="busy" @click="save">{{ t('Save order', '受注を保存') }}</button></div>
       </div>
@@ -103,6 +101,7 @@ const { user, isStaff } = useAuth()
 const { t, source, standing, yen } = useJp()
 const guideRows = ref<any[]>([])
 const files = ref<any[]>([]), steps = ref<any[]>([]), staff = ref<any[]>([]), dealers = ref<any[]>([])
+const dealerErr = ref('')
 const loading = ref(true), err = ref(''), tab = ref('open'), q = ref('')
 const nameOf = (id: string | null) => staff.value.find((s) => s.id === id)?.name || ''
 
@@ -120,16 +119,18 @@ const shown = computed(() => {
 async function load() {
   err.value = ''
   db.from('cif_rates').select('from_jpy,to_jpy,mode,value,active').order('from_jpy').then((r: any) => { guideRows.value = r.data || [] })
-  const [f, u, p] = await Promise.all([
+  const [f, u, p, dl] = await Promise.all([
     db.from('car_files').select('*').order('created_at', { ascending: false }).limit(1000),
     db.from('order_updates').select('file_id,stage').not('file_id', 'is', null).limit(20000),
     db.rpc('japan_people'),
+    db.rpc('jp_dealers'),
   ])
   const bad = [f, u, p].find((x) => x.error)
   if (bad) err.value = bad.error!.message
   files.value = f.data || []; steps.value = u.data || []
   staff.value = (p.data as any)?.staff || []
-  dealers.value = (p.data as any)?.dealers || []
+  dealerErr.value = dl.error ? (/jp_dealers|schema cache/.test(dl.error.message) ? t('Run database file 99 first: the dealer list is not ready.', 'データベースファイル99を先に実行してください。') : dl.error.message) : ''
+  dealers.value = (dl.data as any[]) || []
   loading.value = false
 }
 
@@ -138,12 +139,12 @@ const form = ref<any>(null), formErr = ref(''), busy = ref(false), byHand = ref(
 const lotQ = ref(''), found = ref<any[]>([]), searched = ref(false)
 const deposit = computed(() => (form.value ? depositJpy(form.value.dep_mode, form.value.dep_value, form.value.offer_jpy) : null))
 const numOrNull = (v: unknown) => (v == null || v === '' ? null : Number(v))
-const dealer = computed(() => dealers.value.find((x) => x.id === form.value?.ap_id) || null)
+const dealer = computed(() => dealers.value.find((x) => x.id === form.value?.dealer_id) || null)
 const guide = computed(() => cifGuide(guideRows.value, form.value?.offer_jpy || null))
 const above = computed(() => (guide.value && form.value?.cif_jpy != null ? form.value.cif_jpy - guide.value.jpy : null))
 // a dealer's confirmed CIF fills the box, except where the table charges a percentage (one amount cannot stand for that). What was typed is left alone
 let filled: number | null = null
-watch(() => [form.value?.ap_id, guide.value?.pct] as const, () => {
+watch(() => [form.value?.dealer_id, guide.value?.pct] as const, () => {
   const v = form.value
   if (!v) return
   const next = guide.value?.pct != null ? null : numOrNull(dealer.value?.cif_jpy)
@@ -152,7 +153,7 @@ watch(() => [form.value?.ap_id, guide.value?.pct] as const, () => {
 function openNew() {
   filled = null
   form.value = { lot_id: null, brand: '', model: '', mfg_year: '', chassis_no: '', engine_no: '', auction_house: '', lot_no: '', auction_date: '', grade: '', color: '', mileage_km: null,
-    source: 'whatsapp', salesperson_id: staff.value.some((s) => s.id === user.value?.id) ? user.value!.id : null, ap_id: null, party_name: '', party_phone: '', offer_jpy: null, deal_basis: 'bid_plus_fixed', sees_won_price: false, dep_mode: 'percent', dep_value: null, cif_jpy: null, keep_cif: true, note: '' }
+    source: 'whatsapp', salesperson_id: staff.value.some((s) => s.id === user.value?.id) ? user.value!.id : null, dealer_id: null, offer_jpy: null, deal_basis: 'bid_plus_fixed', sees_won_price: false, dep_mode: 'percent', dep_value: null, cif_jpy: null, keep_cif: true, note: '' }
   formErr.value = ''; byHand.value = true; lotQ.value = ''; found.value = []; searched.value = false
 }
 function typeByHand() { byHand.value = true; form.value.lot_id = null }
@@ -178,18 +179,20 @@ function useLot(l: any) {
 }
 // a registered dealer brings their own agreement: do they see the winning price, and their deposit percentage
 function pickDealer() {
-  const d = dealers.value.find((x) => x.id === form.value.ap_id)
+  const d = dealers.value.find((x) => x.id === form.value.dealer_id)
   form.value.sees_won_price = d?.sees_won_price === true; form.value.dep_value = null; form.value.keep_cif = d?.cif_jpy == null
   if (d?.deposit_pct != null) { form.value.dep_mode = 'percent'; form.value.dep_value = Number(d.deposit_pct) }
 }
 async function save() {
   const v = form.value
-  const d = dealers.value.find((x) => x.id === v.ap_id)
-  const name = d ? d.name : v.party_name.trim()
+  const d = dealers.value.find((x) => x.id === v.dealer_id)
+  const stock = v.source === 'stock'
+  const name = stock ? 'PAW-J stock' : d ? d.name : ''
   const year = String(v.mfg_year || '').trim()
   formErr.value = !v.brand.trim() || !v.model.trim() ? t('Type the make and model', 'メーカーと車種を入力してください')
     : year && !(/^\d{4}$/.test(year) && +year >= 1950 && +year <= 2100) ? t('The year should be 4 digits', '年式は4桁で入力してください')
-      : !name ? t('Choose the dealer or type their name', 'ディーラーを選ぶか名前を入力してください')
+      : !name ? dealerErr.value || t('Choose the dealer', 'ディーラーを選択してください')
+        : stock ? ''
         : !v.offer_jpy ? t('Type the dealer’s highest offer', 'ディーラーの上限額を入力してください')
           : v.dep_value != null && deposit.value == null ? t('Check the deposit', '手付金を確認してください')
             : v.cif_jpy == null || v.cif_jpy < 0 ? t('Confirm the CIF for this customer', 'このお客様のCIFを確定してください') : ''
@@ -197,15 +200,15 @@ async function save() {
   busy.value = true
   const text = (x: string) => x.trim() || null
   const r = await db.from('car_files').insert({
-    source: v.source, lot_id: v.lot_id, ap_id: v.ap_id, party_name: name, party_phone: d ? d.phone || null : text(v.party_phone), salesperson_id: v.salesperson_id,
+    source: v.source, lot_id: v.lot_id, dealer_id: stock ? null : v.dealer_id, party_name: name, party_phone: stock ? null : d?.phone || null, salesperson_id: v.salesperson_id,
     brand: v.brand.trim(), model: v.model.trim(), mfg_year: year ? +year : null, grade: text(v.grade), color: text(v.color), chassis_no: text(v.chassis_no), ...(text(v.engine_no || '') ? { engine_no: text(v.engine_no) } : {}), mileage_km: v.mileage_km,
     auction_house: text(v.auction_house), lot_no: text(v.lot_no), auction_date: v.auction_date || null,
-    offer_jpy: v.offer_jpy, deal_basis: v.deal_basis, sees_won_price: v.sees_won_price, deposit_jpy: deposit.value, cif_charge_jpy: v.cif_jpy, note: text(v.note),
+    offer_jpy: stock ? null : v.offer_jpy, deal_basis: stock ? 'bid_plus_fixed' : v.deal_basis, sees_won_price: stock ? false : v.sees_won_price, deposit_jpy: stock ? null : deposit.value, cif_charge_jpy: stock ? null : v.cif_jpy, note: text(v.note),
   }).select('id').single()
   if (r.error) { busy.value = false; formErr.value = r.error.message; return }
   let notKept = ''
-  if (isStaff.value && d && v.keep_cif && v.cif_jpy !== numOrNull(d.cif_jpy)) {
-    const k = await db.rpc('dealer_cif_set', { p_ap: d.id, p_cif: v.cif_jpy })
+  if (!stock && isStaff.value && d?.ap_id && v.keep_cif && v.cif_jpy !== numOrNull(d.cif_jpy)) {
+    const k = await db.rpc('dealer_cif_set', { p_ap: d.ap_id, p_cif: v.cif_jpy })
     if (k.error) notKept = k.error.message
   }
   busy.value = false

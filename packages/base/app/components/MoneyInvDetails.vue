@@ -11,7 +11,17 @@
       <label class="f">Port of discharge<select v-model="f.discharge_port" :disabled="locked"><option v-for="p in ports('discharge')" :key="p" :value="p">{{ p }}</option></select></label>
       <label class="f">Shipping term<input v-model="f.ship_term" :disabled="locked" /></label>
     </div>
-    <p class="muted small">Billed to: <b>{{ info.buyer.company }}</b>. Their address, registration number, contact and phone are changed in <NuxtLink to="/aps" class="ac">AP holders</NuxtLink>.</p>
+    <div v-if="co?.companies?.length" class="compick">
+      <label class="f">Invoice made out to ({{ co.dealer }})
+        <select :value="co.chosen || ''" :disabled="locked || coBusy" @change="pick(($event.target as HTMLSelectElement).value)">
+          <option value="">{{ co.companies.length === 1 ? 'Their only company: ' + co.companies[0].name : 'Pick a company' }}</option>
+          <option v-for="c in co.companies" :key="c.id" :value="c.id">{{ c.name }}{{ c.reg_no ? ' · ' + c.reg_no : '' }}</option>
+        </select>
+      </label>
+      <p v-if="co.needs_pick" class="warnline">This dealer has several companies. Pick the one for this invoice before it is issued.</p>
+      <p v-if="coErr" class="err">{{ coErr }}</p>
+    </div>
+    <p class="muted small">Billed to: <b>{{ info.buyer.company }}</b>. Their address, registration number, contact and phone are changed in <template v-if="co?.companies?.length"><NuxtLink to="/aps?tab=dealers" class="ac">Dealers &amp; companies</NuxtLink></template><NuxtLink v-else to="/aps" class="ac">AP holders</NuxtLink>.</p>
     <template v-if="!locked">
       <label v-if="order.invoiced_on" class="omrow small" style="margin-bottom: 10px"><input v-model="latest" type="checkbox" /> also take the latest Japan company details, logo and signature</label>
       <button class="btn omb" :disabled="busy || (!changed && !order.invoiced_on)">Save invoice details</button>
@@ -23,7 +33,22 @@
 
 <script setup lang="ts">
 const props = defineProps<{ order: any; info: any; isAdmin: boolean; busy?: boolean }>()
-const emit = defineEmits<{ save: [args: { p: Record<string, string>; latest: boolean }] }>()
+const emit = defineEmits<{ save: [args: { p: Record<string, string>; latest: boolean }]; changed: [] }>()
+const db = useDb()
+// the dealer's companies: the invoice is made out to one of them (a dealer with a single company needs no pick)
+const co = ref<any>(null), coErr = ref(''), coBusy = ref(false)
+async function loadCo() {
+  const r = await db.rpc('money_inv_companies', { p_order: props.order.id })
+  co.value = r.error ? null : r.data
+}
+watch(() => [props.order.id, props.order.company_id, props.info.buyer?.company], loadCo, { immediate: true })
+async function pick(id: string) {
+  coBusy.value = true; coErr.value = ''
+  const r = await db.rpc('money_inv_company_set', { p_order: props.order.id, p_company: id || null })
+  coBusy.value = false
+  if (r.error) { coErr.value = r.error.message; await loadCo(); return }
+  emit('changed')
+}
 const FIELDS: [string, string][] = [['make', 'Make'], ['model', 'Model'], ['grade', 'Grade'], ['first_reg', 'First registration (e.g. DEC 2023)'], ['chassis', 'Chassis number'], ['engine_no', 'Engine number'], ['model_code', 'Model code'], ['engine_cc', 'Engine size (cc)'], ['fuel', 'Fuel'], ['color', 'Colour'], ['color_code', 'Colour code'], ['mileage_km', 'Mileage at auction (km)'], ['seats', 'Seats']]
 const f = reactive<Record<string, string>>({}), latest = ref(false)
 watch(() => props.info, () => { for (const [k, val] of Object.entries(props.info.car || {})) f[k] = String(val ?? ''); latest.value = false }, { immediate: true })

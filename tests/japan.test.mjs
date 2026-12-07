@@ -1,5 +1,5 @@
 // Japan car file rules.   node tests/japan.test.mjs
-import { pipelineOf, dealerCarPrice, depositJpy, dealerBill, carMaxBidJpy, carCosts, exportEstimate, netCostJpy, pickRate, cifGuide, carResult, setFeeTable, agentFeeJpy, typedCif, maxBidJpy, landedMyr, cashBucket, cashTotals, shipDate } from '../packages/core/src/index.ts'
+import { pipelineOf, dealerCarPrice, depositJpy, dealerBill, carMaxBidJpy, carCosts, exportEstimate, netCostJpy, pickRate, cifGuide, carResult, setFeeTable, agentFeeJpy, typedCif, maxBidJpy, landedMyr, cashBucket, cashTotals, shipDate, isStockFree } from '../packages/core/src/index.ts'
 
 let fails = 0
 const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++ }
@@ -73,5 +73,10 @@ ok(cashBucket(row('2026-12-13'), '2026-12-06') === 'next' && cashBucket(row('202
 const tt = cashTotals([row('2026-12-04', null, 'in', 5), row('2026-12-05', null, 'in', 7), row('2027-01-04', null, 'out', 11), row('2027-01-05', null, 'out', 13), row(null, null, 'out', 17), row('2026-12-06', '2026-12-05', 'out', 19)], today)
 ok(JSON.stringify(tt) === JSON.stringify({ in30: 7, out30: 11, overdue: 1, overdueIn: 5, overdueOut: 0, noDateIn: 0, noDateOut: 17 }), 'cash: 30 days, overdue apart, no date apart, paid left out ' + JSON.stringify(tt))
 ok(shipDate('2027-01-01', true) === 'January 2027' && shipDate('2027-01-04', false) === '4 Jan 2027' && shipDate(null, false) === null, 'shipment date: exact or month only')
+// PAW-J stock: no dealer, so no deposit or balance to wait for
+const stockCar = { source: 'stock', offer_jpy: null, result: 'won', deposit_jpy: null, closed_at: null }
+ok(isStockFree(stockCar) && !isStockFree({ ...stockCar, offer_jpy: 5000000 }) && !isStockFree({ ...stockCar, source: 'whatsapp' }), 'stock: only PAW-J stock without a dealer price')
+ok(pipelineOf(stockCar, []).done.deposit && pipelineOf(stockCar, []).done.balance && pipelineOf(stockCar, []).now === 'deregistered', 'stock: deposit and balance are not waited for')
+ok(pipelineOf({ ...stockCar, offer_jpy: 5000000 }, []).now === 'deposit' && pipelineOf({ ...stockCar, source: 'whatsapp' }, []).now === 'deposit', 'a sold stock car is a normal order again')
 console.log(fails ? `\n${fails} FAILED` : '\nALL PASSED')
 process.exit(fails ? 1 : 0)

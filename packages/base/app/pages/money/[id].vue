@@ -66,7 +66,7 @@
             <p v-if="isDealer && d.charges.length > 1" class="muted small" style="margin-top: 8px">This breakdown is for staff. The dealer sees one total.</p>
           </div>
 
-          <MoneyInvDetails v-if="isDealer && d.invoice" :order="o" :info="d.invoice" :is-admin="isAdmin" :busy="busy" @save="saveInv" />
+          <MoneyInvDetails v-if="isDealer && d.invoice" :order="o" :info="d.invoice" :is-admin="isAdmin" :busy="busy" @save="saveInv" @changed="load" />
           <p v-else-if="isDealer" class="card muted">To fill in the Japan invoice, run supabase/migrations/82_japan_invoice.sql in the Supabase SQL Editor.</p>
 
           <div v-if="!isStock" class="card" aria-label="Payments">
