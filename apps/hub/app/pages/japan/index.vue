@@ -105,8 +105,10 @@ const dealerErr = ref('')
 const loading = ref(true), err = ref(''), tab = ref('open'), q = ref('')
 const nameOf = (id: string | null) => staff.value.find((s) => s.id === id)?.name || ''
 
-const stagesOf = (f: any) => steps.value.filter((s) => s.file_id === f.id).map((s) => s.stage)
-const where = (f: any) => standing(f, pipelineOf(f, stagesOf(f)).now)
+const progress = ref<any[]>([])
+const stagesOf = (f: any) => steps.value.filter((s) => s.file_id === f.id && (s.round ?? 1) === (f.round ?? 1)).map((s) => s.stage)
+const insideOf = (f: any) => progress.value.filter((p) => p.file_id === f.id && p.round === (f.round ?? 1)).map((p) => p.step)
+const where = (f: any) => standing(f, pipelineOf(f, stagesOf(f), insideOf(f)).now)
 const isOpen = (f: any) => !f.closed_at && (f.result === 'bidding' || f.result === 'won')
 const tabs = computed(() => [{ key: 'open', label: t('Open', '進行中') }, { key: 'closed', label: t('Closed or not won', '完了・不成立') }, { key: 'all', label: t('All', 'すべて') }])
 const inTab = (f: any, k: string) => k === 'all' || (k === 'open') === isOpen(f)
@@ -121,12 +123,13 @@ async function load() {
   db.from('cif_rates').select('from_jpy,to_jpy,mode,value,active').order('from_jpy').then((r: any) => { guideRows.value = r.data || [] })
   const [f, u, p, dl] = await Promise.all([
     db.from('car_files').select('*').order('created_at', { ascending: false }).limit(1000),
-    db.from('order_updates').select('file_id,stage').not('file_id', 'is', null).limit(20000),
+    db.from('order_updates').select('*').not('file_id', 'is', null).limit(20000),
     db.rpc('japan_people'),
     db.rpc('jp_dealers'),
   ])
   const bad = [f, u, p].find((x) => x.error)
   if (bad) err.value = bad.error!.message
+  db.from('car_progress').select('file_id,round,step').limit(20000).then((r: any) => { progress.value = r.error ? [] : r.data || [] })
   files.value = f.data || []; steps.value = u.data || []
   staff.value = (p.data as any)?.staff || []
   dealerErr.value = dl.error ? (/jp_dealers|schema cache/.test(dl.error.message) ? t('Run database file 99 first: the dealer list is not ready.', 'データベースファイル99を先に実行してください。') : dl.error.message) : ''

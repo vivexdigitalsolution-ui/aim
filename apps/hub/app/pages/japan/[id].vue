@@ -9,14 +9,17 @@
       <h1>{{ f.no }} · {{ [f.brand, f.model, f.mfg_year].filter(Boolean).join(' ') }}</h1>
       <p class="sub">{{ f.party_name }}<template v-if="f.party_phone"> · {{ f.party_phone }}</template> · {{ source(f.source) }} <span class="chip" :class="where.cls">{{ where.label }}</span></p>
 
-      <div class="card">
-        <ol class="pipe">
-          <li v-for="k in PIPELINE" :key="k" :class="{ done: line.done[k], now: line.now === k }">{{ pipe(k) }}</li>
-        </ol>
+      <JpPipeline :key="'pipe' + f.id + f.round" :file="f" :stages="roundSteps" :inside="inside" :ticks="ticks" :money="moneyNow" :ship="shipNow" :problems="problems" :busy="busy" @mark="onMark" @tick="onTick" @changed="stamp++; load(true)" />
+
+      <div class="tabs" role="tablist" :aria-label="t('Sections', 'セクション')">
+        <span class="glider" :style="glide" />
+        <button v-for="x in TABS" :key="x.key" ref="tabBtns" type="button" role="tab" :class="{ on: tab === x.key }" :aria-selected="tab === x.key" @click="tab = x.key">{{ t(x.en, x.ja) }}</button>
       </div>
 
-      <div class="cols">
-        <div class="grid">
+      <div v-if="tab === 'over'" key="over" class="pane">
+        <JpTodo :file="f" :stages="roundSteps" :inside="inside" :ticks="ticks" :busy="busy" @tick="onTick" />
+        <div class="cols">
+          <div class="grid">
           <div class="card">
             <h2>{{ t('Deal', '取引条件') }}</h2>
             <div class="kv"><span>{{ t('Dealer’s highest offer', 'ディーラー上限額') }}</span><b>{{ yen(f.offer_jpy) }}</b></div>
@@ -45,14 +48,6 @@
 
           <JpMoney :key="f.id" :file="f" @changed="stamp++; load(true)" />
 
-          <JpPayments :key="'pay' + f.id" :file="f" :stamp="stamp" @changed="stamp++; load(true)" />
-
-          <JpShipment :key="'ship' + f.id" :file="f" :stamp="stamp" @changed="stamp++; load(true)" />
-
-          <JpDocs :key="'docs' + f.id" :file="f" :stamp="stamp" />
-
-          <JpDealer v-if="!f.bid_id && isStaff" :key="'dealer' + f.id" :file="f" :people="dealers" @changed="stamp++; load(true)" />
-
           <div class="card">
             <h2>{{ t('Order steps', '進捗') }}</h2>
             <p class="muted small" style="margin: 4px 0 8px">{{ f.bid_id || f.ap_id ? t('The dealer sees each step and gets an alert.', '各ステップはディーラーに表示され、通知されます。') : t('The dealer is not told: this order was typed in by hand.', '手入力の注文のため、ディーラーには通知されません。') }}</p>
@@ -67,7 +62,7 @@
               <button class="btn sm" :disabled="busy || !newStage" @click="addStep">{{ t('Add', '追加') }}</button>
             </div>
           </div>
-        </div>
+          </div>
 
         <div class="card">
           <h2>{{ t('Car and order', '車両・受注内容') }}</h2>
@@ -110,23 +105,53 @@
             <button v-else class="btn ghost" :disabled="busy" @click="reopen">{{ t('Reopen', '再開する') }}</button>
           </div>
         </div>
+        </div>
+      </div>
+
+      <div v-else-if="tab === 'costs'" key="costs" class="pane"><JpCosts :key="'costs' + f.id + stamp" :file="f" @changed="stamp++" /></div>
+
+      <div v-else-if="tab === 'money'" key="money" class="pane grid">
+          <JpPayments :key="'pay' + f.id" :file="f" :stamp="stamp" @changed="stamp++; load(true)" />
+
+          <JpDealer v-if="!f.bid_id && isStaff" :key="'dealer' + f.id" :file="f" :people="dealers" @changed="stamp++; load(true)" />
+
+      </div>
+
+      <div v-else key="ship" class="pane grid">
+          <JpShipment :key="'ship' + f.id" :file="f" :stamp="stamp" @changed="stamp++; load(true)" />
+
+          <JpDocs :key="'docs' + f.id" :file="f" :stamp="stamp" />
+
       </div>
     </template>
   </div>
 </template>
 
 <script setup lang="ts">
-import { PIPELINE, ORDER_STAGES, pipelineOf, dealerCarPrice, fmtMytDateTime } from '@aim/core'
+import { ORDER_STAGES, STEP_MARK, pipelineOf, dealerCarPrice, fmtMytDateTime, type PipelineStep } from '@aim/core'
 
 const db = useDb()
 const route = useRoute()
-const { t, pipe, stage, source, standing, yen } = useJp()
-const { isStaff } = useAuth()
+const { t, stage, source, standing, yen } = useJp()
+const { isStaff, user } = useAuth()
 const f = ref<any>(null), steps = ref<any[]>([]), staff = ref<any[]>([]), dealers = ref<any[]>([])
 const stamp = ref(0)      // goes up when something changes that the money and shipment cards read
 const loading = ref(true), busy = ref(false), err = ref(''), msg = ref('')
 const e = reactive<any>({}), wonPrice = ref<number | null>(null), newStage = ref(''), newNote = ref('')
-const line = computed(() => pipelineOf(f.value, steps.value.map((s) => s.stage)))
+// ── steps and tasks, round by round ──
+const progress = ref<any[]>([]), tickRows = ref<any[]>([]), problems = ref<any[]>([]), moneyNow = ref<any>(null), shipNow = ref<any>(null)
+const round = computed(() => Number(f.value?.round) || 1)
+const roundSteps = computed(() => steps.value.filter((s) => (s.round ?? 1) === round.value))
+const inside = computed(() => progress.value.filter((p) => p.round === round.value))
+const ticks = computed(() => new Set(tickRows.value.filter((x) => x.round === round.value).map((x) => x.task as string)))
+const line = computed(() => pipelineOf(f.value, roundSteps.value.map((s) => s.stage), inside.value.map((p) => p.step)))
+// ── the tabs ──
+const TABS = [{ key: 'over', en: 'Overview', ja: '概要' }, { key: 'costs', en: 'Costs', ja: '費用' }, { key: 'money', en: 'Money', ja: '入出金' }, { key: 'ship', en: 'Shipping & documents', ja: '船積み・書類' }]
+const tab = ref('over'), tabBtns = ref<HTMLElement[]>([])
+const glide = ref<Record<string, string>>({})
+const place = () => { const b = tabBtns.value[TABS.findIndex((x) => x.key === tab.value)]; if (b) glide.value = { left: b.offsetLeft + 'px', width: b.offsetWidth + 'px' } }
+watch(tab, () => nextTick(place)); watch(() => f.value?.id, () => nextTick(place))
+onMounted(() => window.addEventListener('resize', place)); onBeforeUnmount(() => window.removeEventListener('resize', place))
 const where = computed(() => standing(f.value, line.value.now))
 const price = computed(() => dealerCarPrice(f.value))
 
@@ -202,6 +227,37 @@ async function addStep() {
   else { newStage.value = ''; newNote.value = ''; await load(true) }
   busy.value = false
 }
+async function loadPipe() {
+  const id = String(route.params.id)
+  const [p, k, pr, m, sh] = await Promise.all([
+    db.from('car_progress').select('*').eq('file_id', id), db.from('car_task_ticks').select('*').eq('file_id', id),
+    db.from('car_problems').select('*').eq('file_id', id).order('created_at'), db.rpc('jp_file_money', { p_file: id }), db.from('car_shipments').select('eta').eq('file_id', id).maybeSingle(),
+  ])
+  // before database file 100 there is nothing here: the pipeline then only shows the dealer's steps
+  progress.value = p.error ? [] : p.data || []; tickRows.value = k.error ? [] : k.data || []; problems.value = pr.error ? [] : pr.data || []
+  moneyNow.value = m.error ? null : m.data; shipNow.value = sh.error ? null : sh.data
+}
+async function onMark(step: PipelineStep, on: boolean) {
+  const mk = STEP_MARK[step], id = f.value.id
+  if (mk.kind === 'auto') return
+  busy.value = true; err.value = ''
+  let r: any
+  if (mk.kind === 'stage') {
+    if (on) r = await db.from('order_updates').insert({ file_id: id, stage: mk.stage })
+    else { const last = roundSteps.value.filter((s) => s.stage === mk.stage).at(-1); r = last ? await db.from('order_updates').delete().eq('id', last.id) : {} }
+  } else if (on) r = await db.from('car_progress').upsert({ file_id: id, round: round.value, step, done_by: user.value?.id }, { onConflict: 'file_id,round,step' })
+  else r = await db.from('car_progress').delete().eq('file_id', id).eq('round', round.value).eq('step', step)
+  if (r.error) err.value = r.error.message
+  else { stamp.value++; await load(true) }
+  busy.value = false
+}
+async function onTick(task: string, on: boolean) {
+  const id = f.value.id
+  const r = on ? await db.from('car_task_ticks').upsert({ file_id: id, round: round.value, task, done_by: user.value?.id }, { onConflict: 'file_id,round,task' }) : await db.from('car_task_ticks').delete().eq('file_id', id).eq('round', round.value).eq('task', task)
+  if (r.error) { err.value = r.error.message; return }
+  await loadPipe()
+}
+watch(stamp, loadPipe)
 async function removeStep(u: any) {
   if (!await askYes(t('Remove this step?', 'このステップを削除しますか?'), { title: stage(u.stage), ok: t('Remove', '削除'), cancel: t('Keep it', 'そのままにする'), danger: true })) return
   busy.value = true; err.value = ''
@@ -211,14 +267,17 @@ async function removeStep(u: any) {
   busy.value = false
 }
 
-onMounted(() => load())
+onMounted(async () => { await load(); await loadPipe(); await nextTick(); place() })
 </script>
 
 <style scoped>
-.pipe { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; padding: 0; margin: 0; }
-.pipe li { border: 1px solid var(--line); border-radius: 8px; padding: 5px 10px; font-size: 12px; color: var(--mu); }
-.pipe li.done { background: var(--okbg); color: var(--ok); border-color: transparent; }
-.pipe li.now { background: var(--ac); color: var(--onac, #1a0b05); border-color: transparent; font-weight: 700; }
+.tabs { position: relative; display: flex; gap: 4px; background: var(--s1); border: 1px solid var(--line); border-radius: 12px; padding: 5px; margin: 14px 0; overflow-x: auto; }
+.tabs button { position: relative; z-index: 1; flex: 1 0 auto; background: none; border: 0; color: var(--mu); font: inherit; padding: 9px 18px; border-radius: 9px; cursor: pointer; transition: color .25s; white-space: nowrap; }
+.tabs button:hover { color: var(--tx); } .tabs button.on { color: #fff; font-weight: 600; }
+.glider { position: absolute; z-index: 0; top: 5px; bottom: 5px; border-radius: 9px; background: var(--ac); transition: left .3s cubic-bezier(.4, .1, .2, 1), width .3s cubic-bezier(.4, .1, .2, 1); box-shadow: 0 4px 14px rgba(255, 107, 53, .3); }
+.pane { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); animation: rise .35s ease; }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .pane { animation: none; } .glider { transition: none; } }
 .cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 14px; align-items: start; }
 .kv { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--line); }
 .kv b { text-align: right; }

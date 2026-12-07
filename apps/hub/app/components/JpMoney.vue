@@ -46,36 +46,6 @@
       <p v-else-if="file.result === 'won'" class="muted small" style="margin-top: 10px">{{ t('The Malaysia office makes the invoice.', '請求はマレーシア側で作成します。') }}</p>
     </div>
 
-    <!-- what it costs us -->
-    <div class="card" :aria-label="t('Our costs', '当社の費用')">
-      <h2>{{ t('Our costs', '当社の費用') }}</h2>
-      <div class="kv"><span>{{ t('Winning price', '落札価格') }}</span><b>{{ yen(file.result === 'won' ? file.won_price_jpy : null) }}</b></div>
-      <div v-for="(l, i) in lines" :key="l.uid" class="cost">
-        <label class="f name">{{ t('Cost', '費目') }}<input :value="item(l.item_key, l.label)" :readonly="!!l.item_key" @input="l.label = ($event.target as HTMLInputElement).value" /></label>
-        <label class="f">{{ t('Paid (¥)', '支払額 (¥)') }}<NumInput v-model="l.amount" negative @update:model-value="follow(l, $event)" /></label>
-        <label class="f">{{ t('Comes back (¥)', '戻る額 (¥)') }}<NumInput v-model="l.refundable" /></label>
-        <label class="f">{{ t('Status', '状態') }}<select v-model="l.status"><option value="estimate">{{ t('Estimate', '概算') }}</option><option value="confirmed">{{ t('Confirmed', '確定') }}</option></select></label>
-        <label class="f party">{{ t('Paid to', '支払先') }}<input v-model="l.party" /></label>
-        <button type="button" class="btn ghost sm rm" :aria-label="t('Remove', '削除') + ' ' + item(l.item_key, l.label)" @click="lines.splice(i, 1)">×</button>
-        <div v-if="l.refundable" class="small muted back">{{ refundNote(l) }}</div>
-      </div>
-      <div v-if="!lines.length" class="muted small" style="margin: 8px 0">{{ t('No costs yet.', '費用はまだありません。') }}</div>
-
-      <div class="row wrap act">
-        <select v-model="adding" :aria-label="t('Add a cost', '費用を追加')" @change="addLine"><option value="">{{ t('Add a cost ...', '費用を追加 ...') }}</option><option v-for="i2 in items" :key="i2.key" :value="i2.key">{{ item(i2.key, i2.label) }}</option><option value="_other">{{ t('Something else', 'その他') }}</option></select>
-      </div>
-      <div class="grid2">
-        <label class="f">{{ t('Port of loading', '積出港') }}<input v-model="port" list="jp-ports" /></label>
-        <label class="f">{{ t('Logistics company', '物流業者') }}<select v-model="company"><option value="">{{ t('Cheapest', '最安') }}</option><option v-for="x in quote.companies" :key="x.party" :value="x.party">{{ x.party }} · {{ yen(x.totalJpy) }}</option></select></label>
-      </div>
-      <datalist id="jp-ports"><option v-for="p in ports" :key="p" :value="p" /></datalist>
-      <div class="row wrap act">
-        <button type="button" class="btn ghost sm" :disabled="busy" @click="fill">{{ t('Fill from the rates', '料金表から入力') }}</button>
-        <button type="button" class="btn sm" :disabled="busy" @click="saveCosts">{{ t('Save costs', '費用を保存') }}</button>
-        <span v-if="msgK" class="okmsg">{{ msgK }}</span>
-      </div>
-    </div>
-
     <!-- the result -->
     <div v-if="showResult" class="card" :aria-label="t('Result', '利益')">
       <h2>{{ t('Margin', '利益') }}</h2>
@@ -111,17 +81,17 @@
 </template>
 
 <script setup lang="ts">
-import { dealerBill, carMaxBidJpy, carResult, cifGuide, exportEstimate, pickRate, type Rate } from '@aim/core'
+import { dealerBill, carMaxBidJpy, carResult, cifGuide } from '@aim/core'
 
 const props = defineProps<{ file: any }>()
 const emit = defineEmits<{ changed: [] }>()
 const db = useDb()
 const { isStaff, isAdmin } = useAuth()
-const { t, item, yen, today, why, rm } = useJp()
+const { t, yen, why, rm } = useJp()
 const { rate, loadRate } = useRate()
 
-const lines = ref<any[]>([]), saved = ref<any[]>([]), items = ref<any[]>([]), rates = ref<Rate[]>([]), invoice = ref<any>(null)
-const busy = ref(false), msgC = ref(''), msgK = ref(''), adding = ref(''), company = ref(''), port = ref(''), depPct = ref<number | null>(null)
+const saved = ref<any[]>([]), invoice = ref<any>(null)
+const busy = ref(false), msgC = ref(''), depPct = ref<number | null>(null)
 const c = reactive<any>({ cif_charge_jpy: null, inland_charge_jpy: null, body_markup_jpy: null, giveback_jpy: null, body_on_top: false })
 const err = ref('')
 const bidFieldsLocked = computed(() => !!props.file.bid_id && !isStaff.value)
@@ -132,52 +102,11 @@ const num = (v: unknown) => (v == null || v === '' ? null : Number(v))
 function resetCharges() {
   const f = props.file
   Object.assign(c, { cif_charge_jpy: num(f.cif_charge_jpy), inland_charge_jpy: num(f.inland_charge_jpy), body_markup_jpy: num(f.body_markup_jpy), giveback_jpy: Number(f.giveback_jpy) || null, body_on_top: !!f.body_on_top })
-  port.value = f.export_port || ''
   if (depPct.value == null && f.deposit_jpy != null && Number(f.offer_jpy) > 0) depPct.value = Math.round((Number(f.deposit_jpy) / Number(f.offer_jpy)) * 1000) / 10
 }
 
 let uid = 0
 const toLine = (r: any) => ({ uid: ++uid, id: r.id, item_key: r.item_key, label: r.label, amount: Number(r.amount_jpy), was: Number(r.amount_jpy), refundable: Number(r.refundable_jpy) || null, status: r.status, party: r.party || '', refund_status: r.refund_status || 'waiting', refund_expected: r.refund_expected, refund_received: r.refund_received })
-const isRefundItem = (key: string | null) => items.value.find((i) => i.key === key)?.kind === 'refundable'
-// a line that is all refund (consumption tax, recycle fee ...): "comes back" follows "paid" until it is typed differently
-function follow(l: any, v: number | null) { if (isRefundItem(l.item_key) && (l.refundable == null || l.refundable === l.was)) l.refundable = v; l.was = v }
-const refundNote = (l: any) => l.refund_status === 'returned' ? t('Returned', '還付済み') + (l.refund_received ? ' ' + l.refund_received : '') : l.refund_status === 'lost' ? t('Will not return: counted as a cost', '戻らないため費用に計上') : t('Waiting to come back', '還付待ち') + (l.refund_expected ? t(`, expected ${l.refund_expected}`, `(予定 ${l.refund_expected})`) : '')
-
-const quote = computed(() => exportEstimate(rates.value, props.file.auction_house || null, port.value || null, today()))
-const ports = computed(() => [...new Set(rates.value.map((r) => String(r.port || '').trim()).filter(Boolean))])
-
-function newLine(key: string | null, label: string, amount: number | null = null, party = '') {
-  return { uid: ++uid, id: null, item_key: key, label, amount, was: amount, refundable: key && isRefundItem(key) ? amount : null, status: 'estimate', party, refund_status: 'waiting' }
-}
-const LOGISTICS = ['land_transport', 'port_charges']
-const chosen = () => company.value || quote.value.companies[0]?.party || null
-function rateFor(key: string) {
-  const party = LOGISTICS.includes(key) ? chosen() : null
-  if (LOGISTICS.includes(key) && !party) return null
-  return pickRate(rates.value, key, props.file.auction_house || null, today(), party, port.value || null)
-}
-function addLine() {
-  const k = adding.value
-  if (!k) return
-  if (k === '_other') lines.value.push(newLine(null, ''))
-  else {
-    const i = items.value.find((x) => x.key === k), r = rateFor(k)
-    lines.value.push(newLine(k, i?.label || k, r ? Number(r.amount_jpy) : null, r?.party || ''))
-  }
-  adding.value = ''
-}
-/** Adds the usual costs that have a rate and are not on the car yet. A relisting fee is only added by hand: it is charged only when a car is listed again. */
-function fill() {
-  const have = new Set(lines.value.map((l) => l.item_key).filter(Boolean))
-  let added = 0
-  for (const i of items.value) {
-    if (have.has(i.key) || i.kind === 'refundable' || i.key === 'relisting') continue
-    const r = rateFor(i.key)
-    if (!r) continue
-    lines.value.push(newLine(i.key, i.label, Number(r.amount_jpy), r.party || '')); added++
-  }
-  msgK.value = added ? t(`${added} cost(s) added. Press Save costs.`, `${added}件追加しました。「費用を保存」を押してください。`) : t('The rates have nothing new for this car.', 'この車両に追加できる料金はありません。')
-}
 
 async function saveCharges() {
   busy.value = true; err.value = ''; msgC.value = ''
@@ -192,26 +121,6 @@ async function saveCharges() {
     const r = await db.from('car_files').update(own).eq('id', f.id)
     if (r.error) throw r.error
     msgC.value = t('Saved', '保存しました'); emit('changed'); await loadCommission()
-  } catch (e: any) { err.value = e.message } finally { busy.value = false }
-}
-
-async function saveCosts() {
-  const bad = lines.value.find((l) => !l.item_key && !String(l.label || '').trim())
-  if (bad) { err.value = t('Name every cost line', '費目名を入力してください'); return }
-  busy.value = true; err.value = ''; msgK.value = ''
-  try {
-    const f = props.file
-    const gone = saved.value.map((l) => l.id).filter((id) => !lines.value.some((l) => l.id === id))
-    if (gone.length) { const d = await db.from('order_costs').delete().in('id', gone); if (d.error) throw d.error }
-    for (const l of lines.value) {
-      const row = { item_key: l.item_key, label: String(l.label || '').trim(), amount_jpy: Number(l.amount) || 0, refundable_jpy: Number(l.refundable) || 0, status: l.status, party: String(l.party || '').trim() || null, updated_at: new Date().toISOString() }
-      const r = l.id ? await db.from('order_costs').update(row).eq('id', l.id) : await db.from('order_costs').insert({ ...row, file_id: f.id }).select('id').single()
-      if (r.error) throw r.error
-      if (!l.id && (r as any).data) l.id = (r as any).data.id
-    }
-    if ((port.value.trim() || null) !== (f.export_port || null)) { const p = await db.from('car_files').update({ export_port: port.value.trim() || null }).eq('id', f.id); if (p.error) throw p.error; emit('changed') }
-    await Promise.all([loadCosts(), loadCommission()])
-    msgK.value = t('Saved', '保存しました')
   } catch (e: any) { err.value = e.message } finally { busy.value = false }
 }
 
@@ -268,7 +177,6 @@ async function loadCosts() {
   const r = await db.from('order_costs').select('*').eq('file_id', props.file.id).order('updated_at')
   if (r.error) { err.value = r.error.message; return }
   saved.value = (r.data || []).map(toLine)
-  lines.value = (r.data || []).map(toLine)
 }
 async function loadInvoice() {
   const r = await db.rpc('car_file_invoice', { p_file: props.file.id })
@@ -281,9 +189,6 @@ watch(() => JSON.stringify(['result', 'won_price_jpy', 'offer_jpy', 'deal_basis'
 onMounted(async () => {
   err.value = ''; resetCharges()
   loadRate().catch(() => {})
-  const [i, r] = await Promise.all([db.from('cost_items').select('*').order('sort'), db.from('rate_card').select('*').limit(2000)])
-  if (i.error || r.error) err.value = (i.error || r.error)!.message
-  items.value = i.data || []; rates.value = ((r.data || []) as any[]).map((x) => ({ ...x, amount_jpy: Number(x.amount_jpy) }))
   await Promise.all([loadCosts(), loadInvoice(), loadCommission(), loadCif()])
 })
 </script>
@@ -298,11 +203,6 @@ onMounted(async () => {
 .kv.sub2 { font-size: 12px; color: var(--mu); }
 .act { gap: 8px; margin-top: 12px; justify-content: flex-start; align-items: center; }
 .link { display: inline-flex; align-items: center; }
-.cost { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; gap: 8px; align-items: end; padding: 10px 0; border-bottom: 1px solid var(--line); }
-.cost .f { margin-top: 0; min-width: 0; } .cost .f input, .cost .f select { width: 100%; min-width: 0; }
-.cost .name { grid-column: 1 / 4; }
-.cost .rm { grid-column: 4; grid-row: 1; }
-.cost .back { grid-column: 1 / -1; }
 .up { color: var(--ok); } .down { color: var(--bad); }
-@media (max-width: 560px) { .grid2 { grid-template-columns: 1fr; } .cost { grid-template-columns: 1fr 1fr auto; } .cost .name { grid-column: 1 / 3; } .cost .rm { grid-column: 3; } .cost .party { grid-column: 1 / -1; } }
+@media (max-width: 560px) { .grid2 { grid-template-columns: 1fr; } }
 </style>

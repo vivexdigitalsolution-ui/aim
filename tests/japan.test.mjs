@@ -1,16 +1,25 @@
 // Japan car file rules.   node tests/japan.test.mjs
-import { pipelineOf, dealerCarPrice, depositJpy, dealerBill, carMaxBidJpy, carCosts, exportEstimate, netCostJpy, pickRate, cifGuide, carResult, setFeeTable, agentFeeJpy, typedCif, maxBidJpy, landedMyr, cashBucket, cashTotals, shipDate, isStockFree } from '../packages/core/src/index.ts'
+import { pipelineSteps, STEP_TASKS, pipelineOf, dealerCarPrice, depositJpy, dealerBill, carMaxBidJpy, carCosts, exportEstimate, netCostJpy, pickRate, cifGuide, carResult, setFeeTable, agentFeeJpy, typedCif, maxBidJpy, landedMyr, cashBucket, cashTotals, shipDate, isStockFree } from '../packages/core/src/index.ts'
 
 let fails = 0
 const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++ }
 const f = { result: 'bidding', deposit_jpy: 100000, closed_at: null }
-ok(pipelineOf(f, []).now === 'deposit', 'a new order waits for its deposit')
-ok(pipelineOf(f, ['deposit_paid']).now === 'bidding', 'deposit in: bidding')
-ok(pipelineOf({ ...f, deposit_jpy: 0 }, []).now === 'bidding', 'no deposit asked: bidding')
-ok(pipelineOf({ ...f, result: 'won' }, ['deposit_paid']).now === 'balance', 'won: the balance next')
-ok(pipelineOf({ ...f, result: 'won' }, ['deposit_paid', 'paid', 'deregistered', 'at_port', 'shipped', 'documents_sent']).now === 'closed', 'documents sent: ready to close')
+ok(pipelineOf(f, []).now === 'bidding', 'a new order: bidding first')
+ok(pipelineOf({ ...f, result: 'won' }, []).now === 'invoice', 'won: the invoice next')
+ok(pipelineOf({ ...f, result: 'won' }, [], ['invoice']).now === 'deposit', 'invoice sent: the deposit next')
+ok(pipelineOf({ ...f, result: 'won' }, ['deposit_paid'], ['invoice']).now === 'port', 'deposit in: the car goes to the port')
+ok(pipelineOf({ ...f, result: 'won' }, ['deposit_paid', 'at_port'], ['invoice']).now === 'shipment', 'at port: book the shipment')
+ok(pipelineOf({ ...f, result: 'won' }, ['deposit_paid', 'at_port'], ['invoice', 'shipment']).now === 'documents', 'booked: prepare the documents')
+const all = ['deposit_paid', 'at_port', 'shipped', 'paid', 'documents_sent', 'arrived']
+ok(pipelineOf({ ...f, result: 'won' }, all, ['invoice', 'shipment', 'documents']).now === 'closed', 'everything done: ready to close')
+ok(pipelineOf({ ...f, result: 'won' }, ['deposit_paid', 'at_port', 'shipped'], ['invoice', 'shipment', 'documents']).now === 'balance', 'shipped: the balance is next')
+ok(pipelineOf({ ...f, result: 'won' }, ['deposit_paid', 'at_port', 'shipped', 'paid'], ['invoice', 'shipment', 'documents']).now === 'originals', 'balance in: send the originals')
 ok(pipelineOf({ ...f, result: 'lost' }, []).now === null && pipelineOf({ ...f, result: 'cancelled' }, []).now === null, 'lost or cancelled: nowhere to go')
 ok(pipelineOf({ ...f, result: 'won', closed_at: '2026-12-05' }, []).now === null, 'closed')
+ok(pipelineOf({ ...f, result: 'won', deposit_jpy: 0 }, [], ['invoice']).now === 'port', 'no deposit asked: the deposit point is done')
+// a car that came back: the new round starts at the shipment booking, everything before counts as done
+ok(pipelineOf({ ...f, result: 'won', round_start: 'shipment' }, [], []).now === 'shipment', 'a new round starts where it was sent')
+ok(pipelineOf({ ...f, result: 'won', round_start: 'bidding' }, [], []).now === 'bidding' || pipelineOf({ ...f, result: 'won', round_start: 'bidding' }, [], []).now === 'invoice', 'a round back to auction')
 const d = { result: 'won', offer_jpy: 5700000, deal_basis: 'bid_plus_fixed', sees_won_price: false, won_price_jpy: 4915000 }
 ok(dealerCarPrice(d).priceJpy === 5700000 && !dealerCarPrice(d).cifIncluded, 'price not shown: their offer, CIF on top')
 ok(dealerCarPrice({ ...d, deal_basis: 'cif' }).cifIncluded, 'an offer that includes CIF')
@@ -76,7 +85,8 @@ ok(shipDate('2027-01-01', true) === 'January 2027' && shipDate('2027-01-04', fal
 // PAW-J stock: no dealer, so no deposit or balance to wait for
 const stockCar = { source: 'stock', offer_jpy: null, result: 'won', deposit_jpy: null, closed_at: null }
 ok(isStockFree(stockCar) && !isStockFree({ ...stockCar, offer_jpy: 5000000 }) && !isStockFree({ ...stockCar, source: 'whatsapp' }), 'stock: only PAW-J stock without a dealer price')
-ok(pipelineOf(stockCar, []).done.deposit && pipelineOf(stockCar, []).done.balance && pipelineOf(stockCar, []).now === 'deregistered', 'stock: deposit and balance are not waited for')
-ok(pipelineOf({ ...stockCar, offer_jpy: 5000000 }, []).now === 'deposit' && pipelineOf({ ...stockCar, source: 'whatsapp' }, []).now === 'deposit', 'a sold stock car is a normal order again')
+ok(pipelineOf(stockCar, []).now === 'sold' && pipelineOf(stockCar, []).steps.includes('sold'), 'stock: the next point is "sold to buyer", before the invoice')
+ok(pipelineOf({ ...stockCar, offer_jpy: 5000000 }, []).now === 'invoice' && pipelineOf({ ...stockCar, source: 'whatsapp', was_stock: true }, []).steps.includes('sold') && !pipelineOf({ ...stockCar, source: 'whatsapp' }, []).steps.includes('sold'), 'a sold stock car carries on as a normal order, and keeps its "sold" point')
+ok(pipelineSteps({ source: 'whatsapp' }).length === 13 && pipelineSteps({ source: 'stock' }).length === 14 && Object.keys(STEP_TASKS).every((k) => STEP_TASKS[k].length > 0), 'every point has its tasks')
 console.log(fails ? `\n${fails} FAILED` : '\nALL PASSED')
 process.exit(fails ? 1 : 0)

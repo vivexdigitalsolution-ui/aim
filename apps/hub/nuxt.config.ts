@@ -13,6 +13,8 @@ export default defineNuxtConfig({
       hub: true,
       // where dealers, buyers and introducers go: links made in the hub for them point here, never at the hub
       outsiderUrl: process.env.NUXT_PUBLIC_OUTSIDER_URL || 'https://aim.paw-j.com',
+      // the private file store (invoices and receipts of costs), a Cloudflare Worker with an R2 bucket
+      filesUrl: process.env.NUXT_PUBLIC_FILES_URL || 'https://files.paw-j.com',
       partnerUrl: process.env.NUXT_PUBLIC_PARTNER_URL || 'https://partner.paw-j.com',
     },
   },

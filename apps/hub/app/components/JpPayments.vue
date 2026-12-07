@@ -18,9 +18,7 @@
       </template>
 
       <h3>{{ t('We pay', '当社の支払') }}</h3>
-      <p class="muted small">{{ t('The winning price and the cost lines saved above, each with a due date and the day paid.', '落札価格と上で保存した費用に、期限と支払日を記録します。') }}</p>
-      <JpPayLine v-for="r in rows" :key="r.kind + r.id" :row="r" :today="today" @changed="emit('changed')" />
-      <p v-if="!rows.length" class="muted small">{{ t('Nothing to pay yet.', '支払はまだありません。') }}</p>
+      <p class="muted small">{{ t('What we pay out, with its due date, the day paid, and the invoice and receipt files, is in the Costs tab. Paid so far: ', '当社の支払(期限・支払日・請求書・領収書)は「費用」タブにあります。支払済み: ') }}<b>{{ yen(gave) }}</b></p>
     </template>
     <div v-else class="muted small">{{ t('Loading ...', '読み込み中 ...') }}</div>
   </div>
