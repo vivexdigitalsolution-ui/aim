@@ -8,6 +8,41 @@
       <div v-if="err" class="err" role="alert" style="margin-bottom: 12px">{{ err }}</div>
       <div v-if="ok" class="okmsg" role="status" style="margin-bottom: 12px">{{ ok }}</div>
 
+      <form class="card" aria-label="Find an account" novalidate @submit.prevent="find">
+        <h2>Find an existing account</h2>
+        <p class="muted small" style="margin-bottom: 10px">Someone who already has a login (for example a dealer) can be made a marketing person or a distributor, or have the login deleted.</p>
+        <div class="omrow"><label class="f grow">Email<input v-model="q" type="email" autocomplete="off" placeholder="name@example.com" /></label><button class="btn pri" :disabled="busy || !q.trim()">Find</button></div>
+        <p v-if="notFound" class="muted small" style="margin-top: 10px">No account with that email.</p>
+        <div v-if="found" class="found" aria-label="Found account">
+          <div><b>{{ found.company_name || found.contact_name || found.email }}</b> <span class="muted small">{{ found.email }}</span></div>
+          <div class="muted small">{{ roleName(found.role) }} · {{ found.status }}<template v-if="found.contact_name && found.company_name"> · {{ found.contact_name }}</template><template v-if="found.phone"> · {{ found.phone }}</template> · {{ found.bids }} bid(s), {{ found.orders }} order(s)</div>
+          <template v-if="found.staff"><p class="small" style="margin: 8px 0 0">This is a staff account. Manage it in <NuxtLink to="/staff">Staff accounts</NuxtLink>.</p></template>
+          <template v-else>
+            <div v-if="found.bids || found.orders" class="note small">Its bids and orders stay in our records. As a {{ mv.role }} it can no longer bid as a dealer.</div>
+            <div class="omrow" style="margin-top: 10px">
+              <label class="f">Make it<select v-model="mv.role"><option value="distributor">A distributor</option><option value="marketing">Our marketing person</option></select></label>
+              <label v-if="mv.role === 'marketing'" class="f">Works for<select v-model="mv.under"><option value="">Our company</option><option v-for="x in d?.distributors || []" :key="x.id" :value="x.id">{{ x.name }}</option></select></label>
+              <button type="button" class="btn pri" :disabled="busy || found.role === mv.role && (mv.role === 'distributor' || (found.under || '') === mv.under) && !!d" @click="move">Save as {{ mv.role === 'distributor' ? 'distributor' : 'marketing' }}</button>
+            </div>
+            <div class="omrow" style="margin-top: 12px"><button type="button" class="btn ghost sm bad" :disabled="busy || !!found.delete_blocked" @click="remove(found.id, found.company_name || found.contact_name || found.email)">Delete this login</button>
+              <span v-if="found.delete_blocked" class="muted small">{{ found.delete_blocked }}</span></div>
+          </template>
+        </div>
+      </form>
+
+      <form v-if="ed" class="card" aria-label="Edit details" novalidate @submit.prevent="saveEdit">
+        <h2>Edit {{ ed.kind === 'distributor' ? 'distributor' : 'marketing person' }}: {{ ed.email }}</h2>
+        <div class="omgrid">
+          <label v-if="ed.kind === 'distributor'" class="f">Company name<input v-model="ed.company_name" autocomplete="off" /></label>
+          <label class="f">{{ ed.kind === 'distributor' ? "Owner's name" : 'Name' }}<input v-model="ed.contact_name" autocomplete="off" /></label>
+          <label class="f">Phone<input v-model="ed.phone" type="tel" autocomplete="off" /></label>
+          <label class="f">WhatsApp<input v-model="ed.whatsapp" type="tel" autocomplete="off" /></label>
+          <label v-if="ed.kind === 'marketing'" class="f">Works for<select v-model="ed.under"><option value="">Our company</option><option v-for="x in d?.distributors || []" :key="x.id" :value="x.id">{{ x.name }}</option></select></label>
+        </div>
+        <p class="muted small" style="margin: 0 0 10px">The email is the sign-in and cannot be changed here.</p>
+        <div class="omrow"><button class="btn pri" :disabled="busy">Save changes</button><button type="button" class="btn ghost" @click="ed = null">Cancel</button></div>
+      </form>
+
       <div class="two">
         <form class="card" aria-label="Add a distributor" novalidate @submit.prevent="add('distributor')">
           <h2>Add a distributor</h2>
@@ -33,7 +68,7 @@
           <thead><tr><th>Company</th><th>Owner</th><th class="r">Dealers</th><th class="r">Team</th><th class="r">Owed (RM)</th><th>Code</th><th>Status</th><th>How paid</th><th /></tr></thead>
           <tbody><tr v-for="x in d.distributors" :key="x.id"><td><b>{{ x.name }}</b><br /><span class="muted small">{{ x.email }}</span></td><td>{{ x.owner || '—' }}</td><td class="r">{{ x.dealers }}</td><td class="r">{{ x.team }}</td><td class="r">{{ Number(x.owed).toLocaleString() }}</td><td>{{ x.code }}</td>
             <td><span class="chip" :class="x.status === 'active' ? 'ok' : 'warn'">{{ x.status }}</span></td><td class="small">{{ x.note || '—' }}</td>
-            <td class="nowrap"><button type="button" class="btn ghost sm" @click="editNote(x)">Note</button> <button type="button" class="btn ghost sm" @click="setStatus(x, x.status === 'active' ? 'suspended' : 'active')">{{ x.status === 'active' ? 'Suspend' : 'Reactivate' }}</button></td></tr></tbody></table></div>
+            <td class="nowrap"><button type="button" class="btn ghost sm" @click="startEdit(x, 'distributor')">Edit</button> <button type="button" class="btn ghost sm" @click="editNote(x)">Note</button> <button type="button" class="btn ghost sm" @click="setStatus(x, x.status === 'active' ? 'suspended' : 'active')">{{ x.status === 'active' ? 'Suspend' : 'Reactivate' }}</button> <button type="button" class="btn ghost sm bad" @click="remove(x.id, x.name)">Delete</button></td></tr></tbody></table></div>
       </div>
 
       <div class="card" aria-label="Marketing people">
@@ -44,7 +79,7 @@
           <tbody><tr v-for="x in d.marketing" :key="x.id"><td><b>{{ x.name }}</b><br /><span class="muted small">{{ x.email }}</span></td><td>{{ x.under_name || 'Our company' }}</td><td class="r">{{ x.dealers }}</td><td class="r">{{ x.leads }}</td>
             <td class="r">{{ x.under ? 'paid to company' : Number(x.owed).toLocaleString() }}</td><td>{{ x.code }}</td>
             <td><span class="chip" :class="x.status === 'active' ? 'ok' : 'warn'">{{ x.status }}</span></td><td class="small">{{ x.note || '—' }}</td>
-            <td class="nowrap"><button type="button" class="btn ghost sm" @click="editNote(x)">Note</button> <button type="button" class="btn ghost sm" @click="setStatus(x, x.status === 'active' ? 'suspended' : 'active')">{{ x.status === 'active' ? 'Suspend' : 'Reactivate' }}</button></td></tr></tbody></table></div>
+            <td class="nowrap"><button type="button" class="btn ghost sm" @click="startEdit(x, 'marketing')">Edit</button> <button type="button" class="btn ghost sm" @click="editNote(x)">Note</button> <button type="button" class="btn ghost sm" @click="setStatus(x, x.status === 'active' ? 'suspended' : 'active')">{{ x.status === 'active' ? 'Suspend' : 'Reactivate' }}</button> <button type="button" class="btn ghost sm bad" @click="remove(x.id, x.name)">Delete</button></td></tr></tbody></table></div>
         <p class="muted small" style="margin-top: 10px">Owed is commission earned or approved but not yet paid. Approve and pay it in Commission, as for introducers.</p>
       </div>
     </template>
@@ -55,6 +90,8 @@
 const db = useDb()
 const { isAdmin } = useAuth()
 const d = ref<any>(null), loading = ref(true), err = ref(''), ok = ref(''), busy = ref(false)
+const q = ref(''), found = ref<any>(null), notFound = ref(false), mv = reactive({ role: 'distributor', under: '' }), ed = ref<any>(null)
+const roleName = (r: string) => ({ ap_holder: 'Dealer (AP holder)', customer: 'Walk-in customer', marketing: 'Marketing person', distributor: 'Distributor' } as Record<string, string>)[r] || r
 const dn = reactive({ company: '', name: '', email: '' }), mn = reactive({ name: '', email: '', under: '' })
 async function fnError(error: any) { let m = error.message; try { const b = await error.context?.json?.(); if (b?.error) m = b.error } catch { /* keep */ } return m }
 async function load() {
@@ -101,6 +138,55 @@ async function editNote(x: any) {
   if (error) { err.value = error.message; return }
   await load()
 }
+async function find() {
+  err.value = ''; ok.value = ''; notFound.value = false; found.value = null
+  const { data, error } = await db.rpc('partner_find', { p_email: q.value.trim() })
+  if (error) { err.value = commMissing(error) ? 'Run database update 104 first.' : error.message; return }
+  if (!data) { notFound.value = true; return }
+  found.value = data
+  const mine = [...(d.value?.marketing || []), ...(d.value?.distributors || [])].find((x: any) => x.id === data.id)
+  mv.role = data.role === 'marketing' ? 'marketing' : 'distributor'; mv.under = mine?.under || ''
+  found.value.under = mine?.under || ''
+}
+async function move() {
+  const f = found.value; const who = f.company_name || f.contact_name || f.email
+  const what = mv.role === 'distributor' ? 'a distributor' : mv.under ? `a marketing person of ${(d.value?.distributors || []).find((x: any) => x.id === mv.under)?.name}` : 'our marketing person'
+  if (!await askYes(`Make ${who} (${f.email}) ${what}? They get the ${mv.role} screens in AIM and Lite and lose their dealer screens. Their invite link is made at once.`, { title: 'Change the role', ok: 'Make it so', cancel: 'Not yet' })) return
+  err.value = ''; ok.value = ''; busy.value = true
+  const { error } = await db.rpc('partner_move', { p_id: f.id, p_role: mv.role, p_distributor: mv.role === 'marketing' && mv.under ? mv.under : null })
+  busy.value = false
+  if (error) { err.value = error.message; return }
+  ok.value = `${who} is now ${what}.`; found.value = null; q.value = ''
+  await load()
+}
+function startEdit(x: any, kind: 'distributor' | 'marketing') {
+  ok.value = ''; err.value = ''
+  ed.value = { id: x.id, kind, email: x.email, company_name: x.company_name || '', contact_name: x.contact_name || '', phone: x.phone || '', whatsapp: x.whatsapp || '', under: x.under || '' }
+  nextTick(() => document.querySelector('[aria-label="Edit details"]')?.scrollIntoView?.({ behavior: 'smooth', block: 'center' }))
+}
+async function saveEdit() {
+  const e = ed.value
+  if (e.kind === 'distributor' && !e.company_name.trim()) { err.value = 'A distributor needs a company name'; return }
+  if (e.kind === 'marketing' && !e.contact_name.trim()) { err.value = 'Type the name'; return }
+  if (!await askYes(`Save the new details of ${e.company_name.trim() || e.contact_name.trim()}?`, { title: 'Save changes', ok: 'Save', cancel: 'Not yet' })) return
+  err.value = ''; ok.value = ''; busy.value = true
+  const p: any = { company_name: e.company_name, contact_name: e.contact_name, phone: e.phone, whatsapp: e.whatsapp }
+  if (e.kind === 'marketing') p.distributor_id = e.under || null
+  const { error } = await db.rpc('partner_edit', { p_id: e.id, p })
+  busy.value = false
+  if (error) { err.value = error.message; return }
+  ok.value = 'Details saved.'; ed.value = null
+  await load()
+}
+async function remove(id: string, name: string) {
+  if (!await askYes(`Delete the login of ${name} for good? The sign-in and the profile are removed and cannot be brought back. This only works for an account with no bids and no orders.`, { title: 'Delete this login', ok: 'Delete for good', cancel: 'Keep it', danger: true })) return
+  err.value = ''; ok.value = ''; busy.value = true
+  const { error } = await db.rpc('partner_delete', { p_id: id })
+  busy.value = false
+  if (error) { err.value = error.message; return }
+  ok.value = `${name} was deleted.`; found.value = null; ed.value = null; q.value = ''
+  await load()
+}
 onMounted(async () => { try { await load() } finally { loading.value = false } })
 </script>
 
@@ -109,4 +195,8 @@ onMounted(async () => { try { await load() } finally { loading.value = false } }
 .tw { overflow-x: auto; }
 .t { width: 100%; border-collapse: collapse; } .t th, .t td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); font-size: 14px; vertical-align: top; }
 .t th { color: var(--mu); font-weight: 500; } .t .r { text-align: right; } .nowrap { white-space: nowrap; }
+.found { margin-top: 14px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--s1); }
+.note { margin-top: 8px; color: var(--mu); }
+.bad { color: var(--bad); }
+.grow { flex: 1 1 260px; }
 </style>
