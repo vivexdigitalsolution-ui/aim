@@ -38,10 +38,10 @@
           <h2 id="wt">Your direct gateway to Japanese car auctions</h2>
           <p>PAW-J is a vehicle exporter. We connect Malaysian dealers to thousands of quality cars at the major Japanese auctions, with every price shown in Ringgit.</p>
           <div v-if="vidOk" class="wvid" :class="{ paused }">
-            <video ref="vid" src="/promo/aim-tour.webm" poster="/promo/aim-tour.jpg" muted loop playsinline :autoplay="!reduceMotion" preload="metadata" aria-label="A short tour of the AIM app with sample cars" @error="vidOk = false" @play="paused = false" @pause="paused = true" @click="togglePlay"></video>
+            <video ref="vid" src="/promo/aim-tour.webm" poster="/promo/aim-tour.jpg" muted loop playsinline :autoplay="!reduceMotion" preload="metadata" aria-label="A short tour of the AIM app with example cars from the Japan auctions" @error="vidOk = false" @play="paused = false" @pause="paused = true" @click="togglePlay"></video>
             <button type="button" class="wplay" :aria-label="paused ? 'Play the video' : 'Pause the video'" @click="togglePlay"><svg v-if="paused" viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" /></svg><svg v-else viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1" /><rect x="14" y="5" width="4" height="14" rx="1" /></svg></button>
             <button type="button" class="wfull" aria-label="Full screen" title="Full screen" @click="fullVideo"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg></button>
-            <span class="wvcap">See AIM in action · sample cars</span>
+            <span class="wvcap">See AIM in action · example cars, sold prices hidden</span>
           </div>
           <div class="wwhy">
             <b>Why we are sharing this list</b>
