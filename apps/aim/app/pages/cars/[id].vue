@@ -299,18 +299,18 @@ async function loadCost(lot: any) {
   } catch (e: any) { costMsg.value = e.message }
   resetFees()
 }
+const dk = useDocketSave()
 async function useDocket(d: Docket) {
+  if (busy.value) return
   busy.value = true; dMsg.value = ''; err.value = ''
   try {
-    const lot = car.value, r = await refs.load()
-    const { error: de } = await db.from('lot_docket_decisions').upsert({ lot_id: lot.id, status: 'confirmed', docket_id: d.id, reason: 'changed by staff on the car page', decided_at: new Date().toISOString() }, { onConflict: 'lot_id' })
-    if (de) throw de
-    const { error: ce } = await db.from('docket_confirmations').upsert({ key: confirmKey(lot), docket_id: d.id, confirmed_by: user.value?.id, example_lot: lot.id }, { onConflict: 'key' })
-    if (ce) throw ce
-    const { cost } = dutyCostRow({ docket: d, regYear: lot.mfg_year, regMonth: lot.mfg_month || lot.first_reg_month, ref: r })
-    if (cost) { const { error: le } = await db.from('lot_costs').upsert({ lot_id: lot.id, ...cost, updated_at: new Date().toISOString() }, { onConflict: 'lot_id' }); if (le) throw le; baseDuty.value = cost.duty_myr } else { await db.from('lot_costs').delete().eq('lot_id', lot.id); baseDuty.value = null }
+    const lot = car.value
+    const t = await dk.trial(d, lot)
+    if (!await dk.confirm(d, lot, t.cost?.duty_myr ?? null)) return      // the person changed their mind: nothing is saved
+    const cost = await dk.save(d, lot, 'changed by staff on the car page')
+    baseDuty.value = cost ? cost.duty_myr : null
     docket.value = d; decisionNote.value = 'changed by staff'; pickOpen.value = false
-    dMsg.value = cost ? `Docket changed. Duty is now ${rmf(cost.duty_myr)}. Remembered for the same car next time.` : 'Docket changed, but duty could not be worked out (register date or exchange rate missing).'
+    dMsg.value = cost ? `Docket saved. Duty is now ${rmf(cost.duty_myr)}. Remembered for the same car next time.` : 'Docket saved, but duty could not be worked out (register date or exchange rate missing).'
     board.loaded.value = false
   } catch (e: any) { err.value = e.message } finally { busy.value = false }
 }

@@ -94,6 +94,7 @@ input[type="checkbox"] { height: auto; width: auto; accent-color: var(--ac); }
 
 /* thin scroll bars; the side menu's is accent coloured */
 * { scrollbar-width: thin; scrollbar-color: var(--s3) transparent; }
-.side { scrollbar-color: var(--ac) transparent; }
+.side { scrollbar-color: transparent transparent; transition: scrollbar-color .9s ease; }      /* the side menu's scroll bar shows only while the mouse is over it, and fades away slowly after */
+.side:hover, .side:focus-within { scrollbar-color: var(--ac) transparent; transition-duration: .2s; }
 ::-webkit-scrollbar { width: 6px; height: 6px; } ::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: var(--s3); border-radius: 6px; } .side::-webkit-scrollbar-thumb { background: var(--ac); }
+::-webkit-scrollbar-thumb { background: var(--s3); border-radius: 6px; } .side::-webkit-scrollbar-thumb { background: transparent; transition: background .9s ease; } .side:hover::-webkit-scrollbar-thumb { background: var(--ac); transition-duration: .2s; }

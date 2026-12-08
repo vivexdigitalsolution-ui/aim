@@ -7,24 +7,53 @@
     </div>
 
     <template v-else>
-      <h1>Japan auction cars for you</h1>
+      <div class="hd">
+        <h1>Japan auction cars for you</h1>
+        <button type="button" class="btn ghost sm about" @click="welcome = true">About PAW-J</button>
+      </div>
       <p class="sub" style="white-space: pre-line">{{ list.intro || 'Cars from the Japan auctions that we picked for AP holders. Open a car to see the photos and the import price. Tell us which one you like and we will look after you.' }}</p>
-      <div v-if="!list.items.length" class="card muted">Every car on this list has closed. Please ask us for the newest list.</div>
+      <div v-if="!list.items.length" class="card muted">{{ list.published_at ? 'Every car on this list has closed. Please ask us for the newest list.' : 'This list is not ready yet. Please ask us to send the link again in a moment.' }}</div>
 
       <div class="grid pl">
         <NuxtLink v-for="c in list.items" :key="c.lot_id" :to="{ path: `/p/${token}/${c.lot_id}`, query: refCode ? { ref: refCode } : {} }" class="card car">
-          <div class="ph"><img v-if="c.photo" :src="c.photo" loading="lazy" alt="" /><span v-else class="muted small">no photo</span></div>
+          <div class="ph shield"><img v-if="c.photo" :src="c.photo" loading="lazy" alt="" /><span v-else class="muted small">no photo</span></div>
           <div class="bd">
             <b>{{ c.title }}</b>
-            <div class="muted small">{{ [c.year, c.km != null ? c.km.toLocaleString('en-US') + ' km' : null, c.grade ? 'Grade ' + c.grade : null].filter(Boolean).join(' · ') }}</div>
+            <div class="muted small">{{ [c.year, c.km != null ? c.km.toLocaleString('en-US') + ' km' : null, c.grade ? 'Grade ' + grade(c.grade) : null].filter(Boolean).join(' · ') }}</div>
             <div class="muted small">{{ c.venue }} · closes in {{ left(c.closes_at) }}</div>
             <div class="imp"><span>Import price</span><b>RM {{ n(c.import_myr) }}</b></div>
-            <span class="more">See the car →</span>
+            <span class="btn ghost sm more">View car</span>
           </div>
         </NuxtLink>
       </div>
       <p class="muted small" style="margin-top: 16px">Import price = the car, agent fee and shipping, duty, port clearance, inland transfer and AP fee, at the prices when this list was made{{ list.published_at ? ' (' + fmtMytDateTime(list.published_at) + ' MYT)' : '' }}. The final auction price can be higher or lower. Add your own margin.</p>
     </template>
+
+    <Transition name="wz">
+      <div v-if="welcome" class="wov" @click.self="welcome = false" @keydown.esc="welcome = false">
+        <div class="wbox" role="dialog" aria-modal="true" aria-labelledby="wt" tabindex="-1" ref="box">
+          <button type="button" class="wx" aria-label="Close" title="Close" @click="welcome = false"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
+          <div class="wlogo">PAW-J</div>
+          <small class="wsmall">PUBLIC AUTO WORLD JAPAN CO., LTD.</small>
+          <h2 id="wt">Your direct gateway to Japanese car auctions</h2>
+          <p>PAW-J is a vehicle exporter. We connect Malaysian dealers to thousands of quality cars at the major Japanese auctions, with every price shown in Ringgit.</p>
+          <div class="wwhy">
+            <b>Why we are sharing this list</b>
+            <p>These are cars from the coming Japan auctions that we picked for AP holders. Each shows its import price: the car, agent fee and shipping, duty, port, inland transfer and AP fee. Open any car, then tell us if you want to ask a question, bid or buy. We will contact you, invite you to register, and agree the terms of payment and the CIF price for each car before we bid or buy for you.</p>
+          </div>
+          <div class="wjoin">
+            <b>Join the AIM members</b>
+            <p>Members see every open auction car with its import cost in RM, and place their bid orders themselves.</p>
+            <div class="wacts">
+              <NuxtLink :to="{ path: '/register', query: refCode ? { ref: refCode } : {} }" class="btn">Join us</NuxtLink>
+              <NuxtLink to="/login" class="btn ghost">I am a member: sign in</NuxtLink>
+            </div>
+          </div>
+          <a href="https://www.paw-j.com" target="_blank" rel="noopener" class="wsite">Know more about us at www.paw-j.com</a>
+          <button type="button" class="btn ghost wview" @click="welcome = false">View the recommended cars</button>
+        </div>
+      </div>
+    </Transition>
   </div>
 </template>
 
@@ -37,22 +66,57 @@ const route = useRoute()
 const now = useNow()
 const token = route.params.token as string
 const refCode = (route.query.ref as string) || ''
+const welcome = ref(false), box = ref<HTMLElement | null>(null)
 const list = ref<any>(null)
 const loading = ref(true)
+const grade = (g: string) => String(g).trim().replace(/^(\d+(?:\.\d+)?)[A-Z]$/, '$1')      // 4.5B is shown as 4.5
 const n = (v: number | null | undefined) => (v == null ? '—' : Math.round(Number(v)).toLocaleString('en-US'))
 const left = (iso: string) => timeLeft(iso, now.value).label
 onMounted(async () => {
   try { const { data } = await db.rpc('promo_get', { p_token: token }); list.value = data } catch { list.value = null } finally { loading.value = false }
+  // the welcome box opens once for each visit (the About PAW-J button opens it again)
+  if (list.value && !sessionStorage.getItem('promo-welcome')) { sessionStorage.setItem('promo-welcome', '1'); setTimeout(() => { welcome.value = true }, 350) }
 })
+watch(welcome, async (v) => { if (v) { await nextTick(); box.value?.focus() } })
 </script>
 
 <style scoped>
 .pl { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
 .car { padding: 0; overflow: hidden; display: flex; flex-direction: column; text-decoration: none; color: inherit; }
-.ph { aspect-ratio: 4 / 3; background: var(--s2); display: grid; place-items: center; overflow: hidden; }
+.ph { aspect-ratio: 4 / 3; background: var(--s2); display: grid; place-items: center; overflow: hidden; position: relative; }
 .ph img { width: 100%; height: 100%; object-fit: cover; }
 .bd { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 3px; }
 .imp { display: flex; justify-content: space-between; align-items: baseline; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
 .imp span { color: var(--mu); font-size: 13px; } .imp b { font-size: 18px; }
-.more { color: var(--ac); font-size: 13px; margin-top: 6px; }
+.more { margin-top: 10px; width: 100%; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; height: 38px; font-size: 14px; }
+.car:hover .more { border-color: var(--ac); color: var(--ac); }
+
+.hd { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.hd h1 { margin: 0; }
+.about { flex: none; }
+
+/* the welcome box: a glass card that grows from the centre, slowly */
+.wov { position: fixed; inset: 0; z-index: 3000; display: grid; place-items: center; padding: 16px; background: rgba(5, 6, 10, .5); -webkit-backdrop-filter: blur(7px); backdrop-filter: blur(7px); }
+.wbox { position: relative; width: min(520px, 100%); max-height: calc(100dvh - 32px); overflow-y: auto; padding: 26px 24px 22px; border-radius: 20px; border: 1px solid rgba(255, 255, 255, .16); background: color-mix(in srgb, var(--s1, #15161b) 74%, transparent); -webkit-backdrop-filter: blur(18px) saturate(1.2); backdrop-filter: blur(18px) saturate(1.2); box-shadow: 0 24px 70px rgba(0, 0, 0, .5); outline: none; text-align: left; }
+.wbox h2 { margin: 6px 0 8px; font-size: 21px; line-height: 1.25; }
+.wbox p { margin: 0 0 10px; color: var(--mu); font-size: 14px; line-height: 1.55; }
+.wx { position: absolute; top: 12px; right: 12px; width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--line); background: rgba(255, 255, 255, .08); color: inherit; display: grid; place-items: center; cursor: pointer; padding: 0; transition: background .15s, border-color .15s; }
+.wx:hover { background: rgba(255, 255, 255, .18); border-color: var(--ac); }
+.wlogo { display: inline-grid; place-items: center; height: 36px; padding: 0 12px; border-radius: 10px; background: var(--ac); color: var(--onac, #1a0b05); font-weight: 800; letter-spacing: .5px; }
+.wsmall { display: block; margin-top: 8px; color: var(--mu); letter-spacing: .6px; font-size: 11px; }
+.wwhy, .wjoin { margin-top: 12px; padding: 12px 14px; border-radius: 14px; background: rgba(255, 255, 255, .06); border: 1px solid var(--line); }
+.wwhy b, .wjoin b { display: block; margin-bottom: 4px; font-size: 14px; }
+.wwhy p, .wjoin p { margin-bottom: 0; }
+.wacts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+.wacts .btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; height: 40px; box-sizing: border-box; white-space: nowrap; }
+.wsite { display: block; margin-top: 14px; text-align: center; color: var(--ac); font-size: 14px; font-weight: 600; text-decoration: none; }
+.wsite:hover { text-decoration: underline; }
+.wview { width: 100%; height: 42px; margin-top: 12px; box-sizing: border-box; }
+.wz-enter-active { transition: opacity .6s ease; } .wz-leave-active { transition: opacity .25s ease; }
+.wz-enter-from, .wz-leave-to { opacity: 0; }
+.wz-enter-active .wbox { animation: wzin .8s cubic-bezier(.16, .84, .3, 1) both; }
+.wz-leave-active .wbox { transition: transform .25s ease; transform: scale(.94); }
+@keyframes wzin { from { opacity: 0; transform: scale(.55); } to { opacity: 1; transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .wz-enter-active .wbox { animation: none; } .wz-enter-active, .wz-leave-active { transition: none; } }
+@media (max-width: 480px) { .wbox { padding: 22px 16px 16px; border-radius: 18px; } .wbox h2 { font-size: 19px; } .wacts .btn { flex: 1 1 100%; } }
 </style>
