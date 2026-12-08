@@ -4,15 +4,15 @@
       <img v-if="cur" :key="cur.url" :src="cur.url" :alt="cur.sheet ? 'Auction sheet' : 'Car photo ' + (i + 1)" draggable="false" loading="lazy" @click="openFull" />
       <span v-else class="muted small">no photo</span>
       <span v-if="cur?.sheet" class="tag">Auction sheet</span>
-      <template v-if="slides.length > 1">
+      <template v-if="list.length > 1">
         <button type="button" class="nav l" aria-label="Previous photo" @click.stop="step(-1)"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button>
         <button type="button" class="nav r" aria-label="Next photo" @click.stop="step(1)"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg></button>
-        <span class="cnt">{{ i + 1 }} / {{ slides.length }}</span>
+        <span class="cnt">{{ i + 1 }} / {{ list.length }}</span>
       </template>
       <button v-if="cur" type="button" class="big" aria-label="Open full screen" title="Full screen" @click.stop="openFull">⤢</button>
     </div>
-    <div v-if="slides.length > 1" ref="strip" class="strip">
-      <button v-for="(s, n) in slides" :key="s.url" type="button" class="th" :class="{ on: n === i, sh: s.sheet }" :aria-label="s.sheet ? 'Auction sheet' : 'Photo ' + (n + 1)" @click="i = n">
+    <div v-if="list.length > 1" ref="strip" class="strip">
+      <button v-for="(s, n) in list" :key="s.url" type="button" class="th" :class="{ on: n === i, sh: s.sheet }" :aria-label="s.sheet ? 'Auction sheet' : 'Photo ' + (n + 1)" @click="i = n">
         <img :src="s.url" alt="" loading="lazy" draggable="false" />
         <span v-if="s.sheet" class="shl">Sheet</span>
       </button>
@@ -42,16 +42,21 @@
 
 <script setup lang="ts">
 /** The photos of a car as a carousel, the auction sheet as the last picture. Tap or click a picture for full screen; arrows, swipe and the keyboard (← → Esc) move around. */
-const props = defineProps<{ photos?: string[] | null; sheet?: string | null }>()
+const props = withDefaults(defineProps<{ photos?: string[] | null; sheet?: string | null; sheetInline?: boolean }>(), { photos: null, sheet: null, sheetInline: true })
 const i = ref(0), full = ref(false), zoom = ref(false)
 const fsEl = ref<HTMLElement | null>(null), strip = ref<HTMLElement | null>(null)
 const slides = computed(() => [...(props.photos || []).filter(Boolean).map((url) => ({ url, sheet: false })), ...(props.sheet ? [{ url: props.sheet, sheet: true }] : [])])
+// sheetInline = false: the sheet is left out of the small gallery (the page shows it itself) but is still in the full-screen viewer
+const list = computed(() => (props.sheetInline === false ? slides.value.filter((x) => !x.sheet) : slides.value))
 const cur = computed(() => slides.value[i.value])
 watch(slides, (s) => { if (i.value >= s.length) i.value = 0 })
 watch(i, async () => { zoom.value = false; await nextTick(); strip.value?.querySelector('.th.on')?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' }) })
-function step(d: number) { const n = slides.value.length; if (n) i.value = (i.value + d + n) % n }
+function step(d: number) { const n = (full.value ? slides.value : list.value).length; if (n) i.value = (i.value + d + n) % n }
 async function openFull() { if (!cur.value) return; full.value = true; document.body.style.overflow = 'hidden'; await nextTick(); fsEl.value?.focus() }
-function close() { full.value = false; zoom.value = false; document.body.style.overflow = '' }
+// lets a page open the full-screen viewer on a given picture (the page's own auction sheet picture uses this)
+async function openAt(n: number) { i.value = Math.max(0, Math.min(n, slides.value.length - 1)); await openFull() }
+defineExpose({ openAt, slideCount: () => slides.value.length })
+function close() { full.value = false; zoom.value = false; if (cur.value?.sheet && props.sheetInline === false) i.value = 0; document.body.style.overflow = '' }
 function key(e: KeyboardEvent) { if (e.key === 'Escape') close(); else if (e.key === 'ArrowLeft') step(-1); else if (e.key === 'ArrowRight') step(1) }
 // a swipe along the picture
 let start: { x: number; y: number } | null = null

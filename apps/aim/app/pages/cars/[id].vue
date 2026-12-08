@@ -9,12 +9,11 @@
     <div v-else class="grid two" style="margin-top: 10px">
       <div>
         <div class="card" style="padding: 10px">
-          <div class="hero"><img v-if="photos[pi]" :src="photos[pi]" alt="" /><span v-else class="muted">no photo</span></div>
-          <div v-if="photos.length > 1" class="thumbs"><img v-for="(p, i) in photos" :key="p" :src="p" :class="{ on: i === pi }" loading="lazy" alt="" @click="pi = i" /></div>
+          <PhotoCarousel ref="gallery" :photos="photos" :sheet="car.sheet_url" :sheet-inline="false" />
         </div>
         <div v-if="car.sheet_url" class="card" style="margin-top: 14px">
           <h2>Auction sheet</h2>
-          <a :href="car.sheet_url" target="_blank" rel="noopener"><img :src="car.sheet_url" class="sheet" loading="lazy" alt="Auction sheet" /></a>
+          <button type="button" class="sheetbtn" aria-label="Open the auction sheet full screen" @click="gallery?.openAt(photos.length)"><img :src="car.sheet_url" class="sheet" loading="lazy" alt="Auction sheet" /></button>
         </div>
         <PosterCard v-if="isHub && isStaff" :car="car" :est="estTop" style="margin-top: 14px; display: block" />
       </div>
@@ -179,7 +178,7 @@ const customRate = ref<number | null>(null)
 const rateUsed = computed(() => (customRate.value && customRate.value > 0 ? customRate.value : rate.value))
 const rateIn = computed<number | null>({ get: () => rateUsed.value || null, set: (v) => { customRate.value = v && v > 0 && v !== rate.value ? v : null } })
 const roundRate = () => { rateIn.value = Math.ceil(rateUsed.value * 1000 - 1e-9) / 1000 }      // 0.026465 -> 0.027
-const car = ref<any>(null), features = ref<any[]>([]), loading = ref(true), err = ref(''), pi = ref(0)
+const car = ref<any>(null), features = ref<any[]>([]), loading = ref(true), err = ref(''), gallery = ref<any>(null)
 const left = (iso: string) => timeLeft(iso, now.value).label
 const closes = (iso: string) => closesInfo(iso, now.value).text
 const chipCls = (iso: string) => { const c = closesInfo(iso, now.value).cls; return c === 'late' || c === 'soon' ? 'warn' : c === 'unknown' || c === 'closed' ? '' : 'ac' }
@@ -371,6 +370,7 @@ onMounted(async () => {
 .opt { display: flex; justify-content: space-between; gap: 10px; background: var(--s2); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; cursor: pointer; text-align: left; color: inherit; }
 .opt:hover { border-color: var(--ac); }
 .warnbox { background: rgba(255, 170, 0, .12); border: 1px solid rgba(255, 170, 0, .4); border-radius: 8px; padding: 8px 10px; }
+.sheetbtn { display: block; width: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; }
 .sheet { width: 100%; border-radius: 8px; margin-top: 10px; }
 .price { font-size: 28px; font-weight: 800; margin-top: 4px; }
 .spec { width: 100%; border-collapse: collapse; margin-top: 8px; } .spec td { padding: 6px 0; border-bottom: 1px solid var(--line); } .spec td:first-child { color: var(--mu); width: 42%; }
