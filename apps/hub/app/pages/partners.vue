@@ -8,6 +8,12 @@
       <div v-if="err" class="err" role="alert" style="margin-bottom: 12px">{{ err }}</div>
       <div v-if="ok" class="okmsg" role="status" style="margin-bottom: 12px">{{ ok }}</div>
 
+      <div v-if="co" class="card cobar" aria-label="Our company">
+        <div class="coname"><span class="muted small">Our company, shown to partners</span><b>{{ co.name }}</b><span v-if="co.name_ja" class="muted small">{{ co.name_ja }}</span></div>
+        <div class="muted small coline">{{ [co.address, co.tel, co.email, co.website].filter(Boolean).join(' · ') || 'No address or contact filled in yet.' }}</div>
+        <NuxtLink to="/company" class="btn ghost sm">Company profile</NuxtLink>
+      </div>
+
       <div class="tools">
         <form class="card" aria-label="Find an account" novalidate @submit.prevent="find">
           <h2>Find an existing account</h2>
@@ -29,7 +35,7 @@
           <div class="fields">
             <label class="f">Name<input v-model="mn.name" autocomplete="off" /></label>
             <label class="f">Email<input v-model="mn.email" type="email" autocomplete="off" /></label>
-            <label class="f wide">Works for<select v-model="mn.under"><option value="">Our company</option><option v-for="x in d?.distributors || []" :key="x.id" :value="x.id">{{ x.name }}</option></select></label>
+            <label class="f wide">Works for<select v-model="mn.under"><option value="">{{ coName }}</option><option v-for="x in d?.distributors || []" :key="x.id" :value="x.id">{{ x.name }}</option></select></label>
           </div>
           <button class="btn pri" :disabled="busy">Send invitation</button>
         </form>
@@ -60,7 +66,7 @@
         <div v-for="x in d?.marketing || []" :key="x.id" class="prow">
           <div class="who"><b>{{ x.name }}</b><span class="muted small">{{ x.email }}</span><span class="chip" :class="x.status === 'active' ? 'ok' : 'warn'">{{ x.status }}</span></div>
           <dl class="stats">
-            <div><dt>Works for</dt><dd>{{ x.under_name || 'Our company' }}</dd></div><div><dt>Dealers</dt><dd>{{ x.dealers }}</dd></div><div><dt>Waiting</dt><dd>{{ x.leads }}</dd></div>
+            <div><dt>Works for</dt><dd>{{ x.under_name || coName }}</dd></div><div><dt>Dealers</dt><dd>{{ x.dealers }}</dd></div><div><dt>Waiting</dt><dd>{{ x.leads }}</dd></div>
             <div><dt>Owed (RM)</dt><dd>{{ x.under ? 'paid to company' : Number(x.owed).toLocaleString() }}</dd></div><div><dt>Code</dt><dd>{{ x.code }}</dd></div><div><dt>How paid</dt><dd>{{ x.note || '—' }}</dd></div>
           </dl>
           <div class="acts">
@@ -82,7 +88,7 @@
           <label class="f wide">{{ ed.kind === 'distributor' ? "Owner's name" : 'Name' }}<input v-model="ed.contact_name" autocomplete="off" /></label>
           <label class="f">Phone<input v-model="ed.phone" type="tel" autocomplete="off" /></label>
           <label class="f">WhatsApp<input v-model="ed.whatsapp" type="tel" autocomplete="off" /></label>
-          <label v-if="ed.kind === 'marketing'" class="f wide">Works for<select v-model="ed.under"><option value="">Our company</option><option v-for="x in d?.distributors || []" :key="x.id" :value="x.id">{{ x.name }}</option></select></label>
+          <label v-if="ed.kind === 'marketing'" class="f wide">Works for<select v-model="ed.under"><option value="">{{ coName }}</option><option v-for="x in d?.distributors || []" :key="x.id" :value="x.id">{{ x.name }}</option></select></label>
         </div>
         <div v-if="err" class="err" role="alert" style="margin: 0 0 12px">{{ err }}</div>
         <div class="mbrow"><button type="button" class="btn ghost" @click="ed = null">Cancel</button><button class="btn pri" :disabled="busy">Save changes</button></div>
@@ -97,7 +103,7 @@
         <template v-else>
           <div class="fields" style="margin-top: 14px">
             <label class="f" :class="{ wide: mv.role !== 'marketing' }">Make it<select v-model="mv.role"><option value="distributor">A distributor</option><option value="marketing">Our marketing person</option></select></label>
-            <label v-if="mv.role === 'marketing'" class="f">Works for<select v-model="mv.under"><option value="">Our company</option><option v-for="x in d?.distributors || []" :key="x.id" :value="x.id">{{ x.name }}</option></select></label>
+            <label v-if="mv.role === 'marketing'" class="f">Works for<select v-model="mv.under"><option value="">{{ coName }}</option><option v-for="x in d?.distributors || []" :key="x.id" :value="x.id">{{ x.name }}</option></select></label>
           </div>
           <p v-if="found.bids || found.orders" class="muted small" style="margin: 0 0 12px">Its bids and orders stay in our records. As a {{ mv.role }} it can no longer bid as a dealer.</p>
           <div v-if="err" class="err" role="alert" style="margin: 0 0 12px">{{ err }}</div>
@@ -116,11 +122,14 @@
 const db = useDb()
 const { isAdmin } = useAuth()
 const d = ref<any>(null), loading = ref(true), err = ref(''), ok = ref(''), busy = ref(false)
+const co = ref<any>(null)
+const coName = computed(() => co.value?.name || 'Our company')
 const q = ref(''), found = ref<any>(null), notFound = ref(false), mv = reactive({ role: 'distributor', under: '' }), ed = ref<any>(null)
 const roleName = (r: string) => ({ ap_holder: 'Dealer (AP holder)', customer: 'Walk-in customer', marketing: 'Marketing person', distributor: 'Distributor' } as Record<string, string>)[r] || r
 const dn = reactive({ company: '', name: '', email: '' }), mn = reactive({ name: '', email: '', under: '' })
 async function fnError(error: any) { let m = error.message; try { const b = await error.context?.json?.(); if (b?.error) m = b.error } catch { /* keep */ } return m }
 async function load() {
+  db.rpc('company_public').then((r: any) => { if (!r.error) co.value = r.data })
   const { data, error } = await db.rpc('partner_admin')
   if (error) { err.value = commMissing(error) ? 'Run database update 103 first.' : error.message; return }
   d.value = data
@@ -234,6 +243,8 @@ onMounted(async () => { try { await load() } finally { loading.value = false } }
 .stats div { min-width: 0; } .stats dt { color: var(--mu); font-size: 12px; } .stats dd { margin: 2px 0 0; font-size: 14px; overflow-wrap: anywhere; }
 .acts { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
 .bad { color: var(--bad); }
+.cobar { display: flex; gap: 8px 18px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
+.coname { display: grid; gap: 2px; min-width: 0; } .coline { flex: 1 1 260px; min-width: 0; overflow-wrap: anywhere; }
 .mbrow { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
 .mbrow .btn { min-height: 44px; }
 .danger { display: flex; gap: 12px; justify-content: space-between; align-items: center; flex-wrap: wrap; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }

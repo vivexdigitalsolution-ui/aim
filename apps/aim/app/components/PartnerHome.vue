@@ -35,6 +35,7 @@
         </div>
         <p class="muted small" style="margin-top: 10px">You see only the dealer's name, status and car count. Prices, bids and costs stay private. Buyers pay the company only.</p>
       </div>
+      <PartnerCompany />
       <NuxtLink v-if="d.kind === 'distributor'" to="/network" class="muted small">See the whole network, including your team's dealers</NuxtLink>
     </template>
   </div>

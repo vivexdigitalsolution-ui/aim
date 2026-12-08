@@ -55,14 +55,14 @@ const allGroups = computed<{ title: string; items: Item[] }[]>(() => [
   { title: 'Cars', items: [{ to: '/cars', label: 'Cars', icon: 'cars' }, { to: '/calculator', label: 'Calculator', icon: 'calc' }, { to: '/history', label: 'History price', icon: 'history' }, { to: '/margin', label: 'Margin analysis', icon: 'margin' }, { to: '/explorer', label: 'Market explorer', icon: 'explorer' }, { to: '/offer', label: 'Offer report', icon: 'offer' }, { to: '/cif', label: 'CIF rates', icon: 'prices' }, { to: '/review', label: 'Docket review', icon: 'review', badge: reviewCount.value || null }, { to: '/targets', label: 'Scrape targets', icon: 'targets' }] },
   { title: 'Money', items: [{ to: '/costing', label: 'Order costing', icon: 'costing' }, { to: '/commission', label: 'Commission', icon: 'costing' }, { to: '/my-commission', label: 'My commission', icon: 'costing' }, { to: '/referrals', label: 'My referrals', icon: 'users' }, { to: '/money/company', label: 'Japan company', icon: 'orders' }] },
   { title: 'Japan', items: JAPAN },
-  { title: 'Office', items: [{ to: '/kpi', label: 'KPIs', icon: 'chart' }, { to: '/segments', label: 'Segments', icon: 'segments' }, { to: '/market', label: 'Market prices', icon: 'prices' }, { to: '/status', label: 'System status', icon: 'review' }, ...(isAdmin.value ? [{ to: '/staff', label: 'Staff accounts', icon: 'users' }, { to: '/partners', label: 'Partners', icon: 'customers' }, { to: '/access', label: 'Access control', icon: 'lock' }] : []), { to: '/security', label: 'Security', icon: 'lock' }] },
+  { title: 'Office', items: [{ to: '/kpi', label: 'KPIs', icon: 'chart' }, { to: '/segments', label: 'Segments', icon: 'segments' }, { to: '/market', label: 'Market prices', icon: 'prices' }, { to: '/company', label: 'Company profile', icon: 'offer' }, { to: '/status', label: 'System status', icon: 'review' }, ...(isAdmin.value ? [{ to: '/staff', label: 'Staff accounts', icon: 'users' }, { to: '/partners', label: 'Partners', icon: 'customers' }, { to: '/access', label: 'Access control', icon: 'lock' }] : []), { to: '/security', label: 'Security', icon: 'lock' }] },
 ])
 // only the screens this person may open (the address bar and the database apply the same list)
 const { can } = useAccess()
 const groups = computed(() => allGroups.value.map((g) => ({ ...g, items: g.items.filter((i) => { const k = screenOf(i.to); return !k || can(k.key) }) })).filter((g) => g.items.length))
 const all = computed(() => groups.value.flatMap((g) => g.items))
 const bar = computed(() => (isJapan.value ? ['/japan', '/japan/cash', '/japan/refunds', '/japan/estimate'] : ['/', '/bids', '/money', '/aps']).map((t) => all.value.find((i) => i.to === t)!).filter(Boolean))
-// the longest menu address that fits wins, so Japan company does not also light up Orders & money
+// the longest menu address that fits wins, so Company profile does not also light up a shorter address
 const current = computed(() => all.value.map((i) => i.to).filter((t) => (t === '/' ? route.path === '/' : route.path === t || route.path.startsWith(t + '/'))).sort((a, b) => b.length - a.length)[0] || '')
 const isOn = (it: Item) => it.to === current.value
 const moreOpen = ref(false)

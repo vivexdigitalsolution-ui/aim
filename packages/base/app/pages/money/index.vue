@@ -2,7 +2,7 @@
   <div class="om">
     <div class="omhead">
       <div><h1>Orders &amp; money</h1><p class="sub">Dealer orders in yen, customer orders in ringgit. Only money an admin has confirmed counts.</p></div>
-      <div class="omrow"><NuxtLink v-if="isAdmin" to="/commission" class="btn ghost omb">Commission</NuxtLink><NuxtLink to="/money/company" class="btn ghost omb">Japan company</NuxtLink><button type="button" class="btn ghost omb" @click="stockCar = stockCar === null ? '' : null">+ Company stock car</button><button type="button" class="btn omb" @click="openNew">+ New customer order</button></div>
+      <div class="omrow"><NuxtLink v-if="isAdmin" to="/commission" class="btn ghost omb">Commission</NuxtLink><NuxtLink to="/company" class="btn ghost omb">Company profile</NuxtLink><button type="button" class="btn ghost omb" @click="stockCar = stockCar === null ? '' : null">+ Company stock car</button><button type="button" class="btn omb" @click="openNew">+ New customer order</button></div>
     </div>
     <div v-if="err" class="err" style="margin-bottom: 12px">{{ err }}</div>
     <div v-if="loading" class="muted">Loading ...</div>
@@ -83,7 +83,7 @@
           <label class="f">Dealer balance due, days before ETA<input v-model="sf.balance_before_eta" type="number" min="0" max="90" /></label>
           <label class="f">"Due soon" means within, days<input v-model="sf.near_days" type="number" min="1" max="30" /></label>
           <label class="f">Free dealer pays on top of the CIF table<OmNum v-model="sf.normal_extra_jpy" pre="¥" min="0" /></label>
-          <p class="omwide small">Japan company, logo, signature, Japan bank account, invoice number, ports and terms: <NuxtLink to="/money/company" class="ac">Japan company</NuxtLink>.</p>
+          <p class="omwide small">Company name, logo, signature, Japan bank account, invoice number, ports and terms: <NuxtLink to="/company" class="ac">Company profile</NuxtLink>.</p>
           <label class="f omwide">Ringgit account (printed on customer receipts)<textarea v-model="sf.my_account" rows="3" /></label>
           <div class="omwide omrow"><button class="btn omb" :disabled="busy">Save settings</button><span v-if="sMsg" role="status" class="small">{{ sMsg }}</span></div>
         </form>

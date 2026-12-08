@@ -25,7 +25,7 @@ export const SCREENS: Screen[] = [
   { key: "commission", label: "Commission", group: "Money", to: "/commission", def: "MA" },
   { key: "my_commission", label: "My commission", group: "Money", to: "/my-commission", def: "MS" },
   { key: "my_referrals", label: "My referrals", group: "Money", to: "/referrals", def: "MS" },
-  { key: "japan_company", label: "Japan company", group: "Money", to: "/money/company", def: "MA" },
+  { key: "japan_company", label: "Company profile", group: "Office", to: "/company", def: "MA" },
   { key: "jp_cash", label: "Cash flow", group: "Japan", to: "/japan/cash", def: "MAJ" },
   { key: "jp_refunds", label: "Refunds", group: "Japan", to: "/japan/refunds", def: "MAJ" },
   { key: "jp_estimate", label: "Export estimate", group: "Japan", to: "/japan/estimate", def: "MSJ" },
@@ -59,4 +59,4 @@ export function screenOf(path: string): Screen | null {
   return best
 }
 /** Addresses every signed-in staff person may open. */
-export const ALWAYS = ['/account', '/two-step', '/reset', '/login', '/pending', '/no-access']
+export const ALWAYS = ['/account', '/two-step', '/reset', '/login', '/pending', '/no-access', '/money/company']      // the last is only a redirect to /company

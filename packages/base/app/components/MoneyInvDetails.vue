@@ -2,7 +2,7 @@
   <form class="card" aria-label="Invoice details" @submit.prevent="save">
     <h2>Invoice details<template v-if="order.invoice_no"> · {{ order.invoice_no }}</template></h2>
     <p class="muted small">Filled from the auction data where it is known. Check every line against the export papers before the invoice goes out.<template v-if="!order.invoiced_on && info.next_no"> It will be numbered <b>{{ info.next_no }}</b>.</template></p>
-    <p v-if="!info.company_ok" class="warnline">The Japan company or bank information is not filled in yet: <NuxtLink to="/money/company" class="ac">Japan company</NuxtLink>.</p>
+    <p v-if="!info.company_ok" class="warnline">The company or bank information is not filled in yet: <NuxtLink to="/company" class="ac">Company profile</NuxtLink>.</p>
     <p v-if="missing.length" class="warnline">Not filled in: {{ missing.join(', ') }}.</p>
     <p v-if="info.same_chassis.length" class="err">The same chassis number is also on: {{ info.same_chassis.join(', ') }}.</p>
     <div class="omgrid">
