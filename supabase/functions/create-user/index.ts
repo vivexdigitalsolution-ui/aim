@@ -1,4 +1,5 @@
-// create-user: staff add an AP holder (or an admin adds a staff member) from AP holders > Add user.
+// create-user: staff add an AP holder (or an admin adds a staff member, a marketing person or a distributor) from AP holders > Add user.
+// A distributor may also add marketing people to its own team (the role and team are fixed by the function, not by the request).
 // 1. checks the caller is active staff (only an admin may create staff, Japan staff or admins), 2. sends Supabase's invitation email,
 // 3. makes the new profile active with the chosen role and bid limit. A dealer starts on Free: plans are given in AIM > Membership.
 // Deploy:  supabase functions deploy create-user   (project: Japan Auction).  The service key never leaves this function.
@@ -18,14 +19,21 @@ Deno.serve(async (req) => {
     const url = Deno.env.get('SUPABASE_URL')!
     const caller = createClient(url, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: req.headers.get('Authorization') || '' } } })
     const staff = await caller.rpc('is_staff')
-    if (staff.error || staff.data !== true) return reply(403, { error: 'Staff only' })
+    // a distributor may add marketing people to its own team; nobody else outside staff may add anyone
+    let distCaller: string | null = null
+    if (staff.error || staff.data !== true) {
+      const u = await caller.auth.getUser()
+      const me = u.data.user ? await caller.from('profiles').select('id, role, status').eq('id', u.data.user.id).maybeSingle() : null
+      if (me?.data?.role === 'distributor' && me.data.status === 'active') distCaller = me.data.id
+      else return reply(403, { error: 'Staff only' })
+    }
 
     const b = await req.json()
     const email = String(b.email || '').trim().toLowerCase()
-    const role = ['ap_holder', 'staff', 'admin', 'japan', 'manager', 'accounts'].includes(b.role) ? b.role : 'ap_holder'
+    const role = distCaller ? 'marketing' : ['ap_holder', 'staff', 'admin', 'japan', 'manager', 'accounts', 'marketing', 'distributor'].includes(b.role) ? b.role : 'ap_holder'
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return reply(400, { error: 'Type a valid email address' })
     if (!b.redirect_to) return reply(400, { error: 'redirect_to is needed' })
-    if (role !== 'ap_holder') {
+    if (role !== 'ap_holder' && !distCaller) {
       const adm = await caller.rpc('is_admin')
       if (adm.error || adm.data !== true) return reply(403, { error: 'Only an admin can add staff or admins' })
     }
@@ -40,6 +48,11 @@ Deno.serve(async (req) => {
       return reply(400, { error: /already|registered|exists/i.test(msg) ? 'That email already has an account.' : msg })
     }
     const patch: Record<string, unknown> = { role, status: 'active' }
+    if (role === 'marketing' || role === 'distributor') {
+      if (b.company_name) patch.company_name = b.company_name
+      if (b.contact_name) patch.contact_name = b.contact_name
+      if (role === 'marketing') patch.distributor_id = distCaller || b.distributor_id || null
+    }
     if (role === 'ap_holder') {
       if (Number(b.bid_limit_jpy) > 0) patch.bid_limit_jpy = Number(b.bid_limit_jpy)
       if (b.fee_rule_id) patch.fee_rule_id = b.fee_rule_id

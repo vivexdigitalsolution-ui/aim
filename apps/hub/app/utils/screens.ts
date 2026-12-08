@@ -38,6 +38,7 @@ export const SCREENS: Screen[] = [
   { key: "security", label: "Security", group: "Office", to: "/security", def: "MSAJ" },
   { key: "staff", label: "Staff accounts", group: "Office", to: "/staff", adminOnly: true, def: "" },
   { key: "access", label: "Access control", group: "Office", to: "/access", adminOnly: true, def: "" },
+  { key: "partners", label: "Partners", group: "Office", to: "/partners", adminOnly: true, def: "" },
   { key: "jp_boss", label: "Boss view", group: "Japan", to: "/japan/boss", adminOnly: true, def: "" },
   { key: "jp_commission", label: "Commission setup", group: "Japan", to: "/japan/commission", adminOnly: true, def: "" },
 ]

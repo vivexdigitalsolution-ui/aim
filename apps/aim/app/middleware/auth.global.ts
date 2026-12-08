@@ -1,5 +1,5 @@
 export default defineNuxtRouteMiddleware(async (to) => {
-  const { init, user, profile, isStaff, isJapan, customerExpired, startCustomerAccess, checkDevice, hasFeature, signOut } = useAuth()
+  const { init, user, profile, isStaff, isJapan, isPartnerRole, customerExpired, startCustomerAccess, checkDevice, hasFeature, signOut } = useAuth()
   // a personal list link opens without a login (the long random token is the key)
   if (to.path.startsWith('/t/') || to.path === '/reset') return
   // a walk-in buyer's introducer pages: no sign-in
@@ -20,6 +20,11 @@ export default defineNuxtRouteMiddleware(async (to) => {
   if (isStaff.value || isJapan.value) { await signOut(); return navigateTo({ path: '/login', query: { staff: '1' } }, { replace: true }) }
   if (to.path === '/login' || to.path === '/register') return navigateTo('/')
 
+  // marketing and distributor: their own few screens only (the database gives them no dealer data at all)
+  if (isPartnerRole.value && profile.value?.status === 'active') {
+    const own = ['/', '/demo', '/earnings', '/account', ...(profile.value.role === 'distributor' ? ['/network', '/team'] : [])]
+    return own.some((p) => to.path === p || to.path.startsWith(p + '/')) ? undefined : navigateTo('/')
+  }
   // a suspended Partner dealer still has their payments and invoices
   if (heldDealer(profile.value) && to.path === '/payments') return
   // signed in, but waiting for approval or suspended

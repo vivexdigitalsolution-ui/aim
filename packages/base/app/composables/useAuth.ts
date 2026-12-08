@@ -1,5 +1,5 @@
 export interface Profile {
-  id: string; role: 'admin' | 'staff' | 'manager' | 'accounts' | 'ap_holder' | 'customer' | 'japan'; status: 'pending' | 'active' | 'suspended'
+  id: string; role: 'admin' | 'staff' | 'manager' | 'accounts' | 'ap_holder' | 'customer' | 'japan' | 'marketing' | 'distributor'; status: 'pending' | 'active' | 'suspended'
   expires_at?: string | null
   company_name: string | null; contact_name: string | null; phone: string | null; whatsapp: string | null
   email: string | null; address: string | null
@@ -51,6 +51,8 @@ export function useAuth() {
     // the fee table depends on the plan, so it is read again whenever the plans are
     await fees.load().catch(() => {})
   }
+  /** Marketing people and distributors: AIM and Lite only (invite link, leads, demo). The database gives them nothing else. */
+  const isPartnerRole = computed(() => ['marketing', 'distributor'].includes(profile.value?.role as string))
   const isCustomer = computed(() => profile.value?.role === 'customer')
   /** A walk-in customer whose viewing time is over (the server has already stopped giving them data). */
   const customerExpired = () => profile.value?.role === 'customer' && (!profile.value.expires_at || new Date(profile.value.expires_at).getTime() <= Date.now())
@@ -148,5 +150,5 @@ export function useAuth() {
     profile.value = null
   }
 
-  return { user, profile, ready, isStaff, isAdmin, isJapan, isCustomer, customerExpired, planNow, hasTier, hasFeature, plans, planOf, planLabel, loadPlans, hasHistory, init, loadProfile, signIn, signUp, startCustomerAccess, resetPassword, checkDevice, sendDeviceCode, confirmDeviceCode, signOut }
+  return { user, profile, ready, isStaff, isAdmin, isJapan, isPartnerRole, isCustomer, customerExpired, planNow, hasTier, hasFeature, plans, planOf, planLabel, loadPlans, hasHistory, init, loadProfile, signIn, signUp, startCustomerAccess, resetPassword, checkDevice, sendDeviceCode, confirmDeviceCode, signOut }
 }
