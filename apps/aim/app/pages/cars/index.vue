@@ -36,7 +36,7 @@
     <div class="muted small" style="margin: 12px 2px">{{ loading ? 'Loading ...' : total + ' car' + (total === 1 ? '' : 's') }}<template v-if="kind === 'bidding' && (nFeat || ftext)"> · with {{ [...featKeys.map(nameOf), ftext ? '“' + ftext + '”' : ''].filter(Boolean).join(' + ') }} <button class="lnkbtn" @click="clearFeat">clear</button></template><template v-if="hide && !loading && shown.length < cars.length"> · {{ cars.length - shown.length }} viewed hidden</template></div>
 
     <div class="grid cars">
-      <NuxtLink v-for="c in shown" :key="c.id" :to="c.op ? `/one-price/${c.id}` : `/cars/${c.id}`" class="card car" :class="{ seen: viewed.has(c.id) }" @click="viewed.mark(c.id)">
+      <component :is="isBack(c.id) ? 'div' : LinkTag" v-for="c in shown" :key="c.id" v-bind="isBack(c.id) ? {} : { to: c.op ? `/one-price/${c.id}` : `/cars/${c.id}` }" class="card car" :class="{ seen: viewed.has(c.id), 'turn-out': turn.get(c.id) === 'out', 'turn-in': turn.get(c.id) === 'in' }" @click="!isBack(c.id) && viewed.mark(c.id)">
         <div class="ph"><img v-if="c.photos?.[0]" :src="c.photos[0]" loading="lazy" alt="" /><span v-else>no photo</span>
           <span class="gl loc">{{ c.venue }}</span>
           <span v-if="c.bid_deadline" class="gl tm" :class="glassCls(c.bid_deadline)" :title="closingTimeText(c.bid_deadline)">{{ closes(c.bid_deadline) }}</span>
@@ -59,10 +59,33 @@
             <span v-if="c.mfg_year" class="cpill">{{ c.mfg_month && c.mfg_year ? c.mfg_year + '/' + String(c.mfg_month).padStart(2, '0') : c.mfg_year }}</span>
             <span v-if="c.mileage_km != null" class="cpill">{{ c.mileage_km.toLocaleString('en-US') }} km</span>
             <span v-if="c.grade" class="cpill">Grade {{ c.grade }}</span>
+            <button v-if="!c.op && canImp && dutyRef" type="button" class="flipb" :class="{ on: bk(c.id)?.duty != null }" title="Pick the docket and month to see the import price" aria-label="Open the docket and import price of this car" @click.prevent.stop="openBack(c)">Docket<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg></button>
           </div>
         </div>
-      </NuxtLink>
+        <div v-if="isBack(c.id)" class="back" @click.stop>
+          <div class="bhead"><b class="bt">{{ carTitle(c) }}</b><button type="button" class="bx" aria-label="Back to the car" @click="closeBack(c)">✕</button></div>
+          <template v-if="bk(c.id)?.lot">
+            <button v-if="bk(c.id).lot.sheet_url" type="button" class="bsheet" aria-label="Enlarge the auction sheet" @click="sheetView = bk(c.id).lot.sheet_url"><img :src="bk(c.id).lot.sheet_url" alt="Auction sheet" loading="lazy" /><span>Auction sheet · tap to enlarge</span></button>
+            <div v-else class="muted small bnosheet">No auction sheet for this car.</div>
+            <label class="bf"><span>Docket</span>
+              <select v-model="bk(c.id).docketId" @change="recalc(c)"><option value="">Choose a docket</option><option v-for="d in cands(c)" :key="d.id" :value="d.id">{{ d.model }}{{ d.cc ? ' · ' + d.cc + ' cc' : '' }}</option></select></label>
+            <input v-model="bk(c.id).search" class="bsearch" placeholder="Find another docket by name" aria-label="Find another docket" />
+            <div class="bf bmon"><span>Registered</span>
+              <select v-model.number="bk(c.id).month" aria-label="Registration month" @change="recalc(c)"><option :value="0">Month</option><option v-for="m in 12" :key="m" :value="m">{{ MONTHS[m - 1] }}</option></select>
+              <select v-model.number="bk(c.id).year" aria-label="Registration year" @change="recalc(c)"><option :value="0">Year</option><option v-for="y in regYears" :key="y" :value="y">{{ y }}</option></select></div>
+            <div class="bres">
+              <template v-if="impOf(c)?.kind === 'amt'"><span class="el">Est. import price</span><b>RM {{ Math.round(impOf(c)!.myr!).toLocaleString('en-US') }}</b><span class="es">duty RM {{ Math.round(bk(c.id).duty ?? 0).toLocaleString('en-US') }} · at the suggested bid{{ impOf(c)!.few ? ' · few sales' : '' }}</span></template>
+              <span v-else-if="impOf(c)?.kind === 'nocomp'" class="muted small">No comparable sales, so no price can be worked out.</span>
+              <span v-else class="muted small">{{ bk(c.id).docketId ? 'Choose the registration month and year to see the price.' : 'Choose a docket and the registration month to see the import price.' }}</span>
+            </div>
+            <p v-if="bk(c.id).err" class="err small" style="margin: 0">{{ bk(c.id).err }}</p>
+            <button v-if="isStaff && bk(c.id).docketId" type="button" class="btn sm bsave" :disabled="bk(c.id).busy" @click="saveBack(c)">{{ bk(c.id).busy ? 'Saving …' : 'Save docket to this car' }}</button>
+          </template>
+          <div v-else class="muted small" style="padding: 8px 2px">{{ bk(c.id)?.err || 'Loading …' }}</div>
+        </div>
+      </component>
     </div>
+    <Teleport to="body"><div v-if="sheetView" class="sv" role="dialog" aria-label="Auction sheet" @click.self="sheetView = ''"><button type="button" class="svx" aria-label="Close" @click="sheetView = ''">✕</button><div class="svbox" @click.self="sheetView = ''"><img :src="sheetView" alt="Auction sheet" /></div></div></Teleport>
     <div v-if="!loading && !shown.length" class="card muted">{{ cars.length ? 'You have already viewed every car on this page. Press Show more, or switch back to All.' : 'No car matches. Try another make or a higher price.' }}</div>
     <button v-if="cars.length < total" class="btn ghost" style="margin-top: 16px" :disabled="loading" @click="more">Show more ({{ total - cars.length }} left)</button>
 
@@ -91,7 +114,7 @@
 
 <script setup lang="ts">
 import { watch as vueWatch } from 'vue'
-import { trimmedName, featureLabel, CATALOG, timeLeft, closesInfo, closingTimeText, docketPool, calcDuty, dutyMonth, offerPricing, type Docket, type DutyRate } from '@aim/core'
+import { trimmedName, featureLabel, CATALOG, timeLeft, closesInfo, closingTimeText, docketPool, docketBrand, calcDuty, dutyMonth, offerPricing, type Docket, type DutyRate } from '@aim/core'
 
 const db = useDb()
 const now = useNow()
@@ -194,7 +217,8 @@ function impOf(c: any): { kind: 'amt' | 'pick' | 'none' | 'nocomp'; myr?: number
   const row = cardRows.get(c.id)
   if (!c.op && !row) return null
   if (!c.op && row && 'price_jpy' in row && row.price_jpy == null) return { kind: 'nocomp' }      // nothing like this car was sold
-  let duty: number | null = row?.duty_myr != null ? Number(row.duty_myr) : null
+  const tried = back.get(c.id)?.duty      // the docket and month tried on the back of the card
+  let duty: number | null = tried != null ? Number(tried) : row?.duty_myr != null ? Number(row.duty_myr) : null
   if (duty == null) {
     const own = c.op && c.docket_id ? ref_.dockets.find((d) => d.id === c.docket_id) : null
     const pool = own ? [own] : docketPool(ref_.dockets, c).pool
@@ -211,6 +235,76 @@ function impOf(c: any): { kind: 'amt' | 'pick' | 'none' | 'nocomp'; myr?: number
   const p = offerPricing({ historyJpy: jpy, rate: rate.value, dutyMyr: duty, portMyr: fees.port, inlandMyr: fees.inland, apFeeMyr: fees.apFee, onePrice: !!c.op })
   return p.importMyr != null ? { kind: 'amt', myr: p.importMyr, few: !c.op && !!row?.few } : null
 }
+// ── The back of a card: the auction sheet, a docket and the registration month, and the import price they give (looking only; staff can also save the docket) ──
+const LinkTag = resolveComponent('NuxtLink')
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const regYears = Array.from({ length: 40 }, (_, i) => new Date().getFullYear() - i)
+const back = reactive(new Map<string, any>()), turn = reactive(new Map<string, string>()), sheetView = ref('')
+const dkSave = useDocketSave()
+const bk = (id: string) => back.get(id)
+const isBack = (id: string) => !!back.get(id)?.flipped
+const pause = (ms: number) => new Promise((r) => setTimeout(r, ms))
+const still = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+async function spin(id: string, change: () => void) {      // turn the card edge-on, change the face, turn it back
+  if (still()) { change(); return }
+  turn.set(id, 'out'); await pause(190); change(); turn.set(id, 'in'); await pause(230); turn.delete(id)
+}
+async function openBack(c: any) {
+  if (!back.has(c.id)) back.set(c.id, reactive({ flipped: false, lot: null, docketId: '', search: '', month: 0, year: 0, duty: null, busy: false, err: '', saved: '' }))
+  const b = back.get(c.id)
+  const loadIt = (async () => {
+    if (b.lot) return
+    try {
+      const [l, d] = await Promise.all([db.from('lots').select('*').eq('id', c.id).maybeSingle(), db.from('lot_docket_decisions').select('docket_id').eq('lot_id', c.id).maybeSingle()])
+      if (l.error) throw l.error
+      b.lot = l.data || null
+      if (!b.lot) { b.err = 'This car could not be loaded.'; return }
+      b.month = Number(b.lot.mfg_month || b.lot.first_reg_month) || 0; b.year = Number(b.lot.mfg_year) || 0
+      const pool = cands(c, b)
+      b.docketId = d.data?.docket_id || (pool.length === 1 ? pool[0]!.id : '')
+      b.saved = d.data?.docket_id || ''
+      recalc(c)
+    } catch (e: any) { b.err = e.message }
+  })()
+  await spin(c.id, () => { b.flipped = true })
+  await loadIt
+}
+async function closeBack(c: any) { const b = back.get(c.id); if (b) await spin(c.id, () => { b.flipped = false }) }
+const dockOf = (c: any) => dutyRef.value?.dockets.find((d) => d.id === back.get(c.id)?.docketId) || null
+function cands(c: any, b = back.get(c.id)): Docket[] {
+  const all = dutyRef.value?.dockets || []
+  const s = String(b?.search || '').trim().toUpperCase(), brand = docketBrand(c.brand)
+  if (!s) { const p = docketPool(all, { ...c, ...(b?.lot || {}) }).pool; if (p.length) return p.slice(0, 40) }
+  const hit = all.filter((d) => docketBrand(d.brand) === brand && (!d.currency_code || d.currency_code === 'JPY') && (!s || d.model.toUpperCase().includes(s))).slice(0, 40)
+  const sel = all.find((d) => d.id === b?.docketId)
+  return sel && !hit.some((d) => d.id === sel.id) ? [sel, ...hit] : hit
+}
+function recalc(c: any) {
+  const b = back.get(c.id), ref_ = dutyRef.value, d = dockOf(c)
+  if (!b || !ref_) return
+  b.err = ''
+  if (!d || !b.year || !b.month || !(rate.value > 0)) { b.duty = null; cardTick.value++; return }
+  try {
+    b.duty = calcDuty({ docket: d, mfgYear: b.year, mfgMonth: b.month, rate: rate.value, rates: ref_.rates, standardFare: ref_.currencies.find((x: any) => x.code === 'JPY')?.standard_fare_myr ?? undefined, vehicleType: 'car', cc: d.cc ? undefined : c.engine_cc || undefined }).dutyMyr
+  } catch (e: any) { b.duty = null; b.err = 'The duty cannot be worked out with this docket: ' + e.message }
+  cardTick.value++
+}
+async function saveBack(c: any) {
+  const b = back.get(c.id), d = dockOf(c)
+  if (!b || !d) return
+  const lot = { ...b.lot, mfg_year: b.year, mfg_month: b.month, pickedMonth: !(b.lot.mfg_month || b.lot.first_reg_month) ? b.month : 0 }
+  b.err = ''
+  if (!(await dkSave.confirm(d, lot, b.duty))) return
+  b.busy = true
+  try {
+    await dkSave.save(d, lot)
+    b.saved = d.id; flags.set(c.id, { docket: true })
+    cardRows.delete(c.id); await loadCardPrices([c])
+    recalc(c)
+  } catch (e: any) { b.err = e.message } finally { b.busy = false }
+}
+const onEsc = (e: KeyboardEvent) => { if (e.key === 'Escape') sheetView.value = '' }
+onMounted(() => window.addEventListener('keydown', onEsc)); onBeforeUnmount(() => window.removeEventListener('keydown', onEsc))
 const listBack = useListRestore('aim-cars', () => cars.value.length, () => total.value, more)      // Back from a car returns to the same place in the list
 const years = Array.from({ length: 12 }, (_, i) => new Date().getFullYear() - i)
 const left = (iso: string) => timeLeft(iso, now.value).label
@@ -353,7 +447,7 @@ onMounted(async () => {
 .body > * { padding-left: 14px; padding-right: 14px; }
 .body > * { grid-column: 1; }
 .flrow { grid-row: 2 / span 2; grid-column: 1; justify-self: end; align-self: start; padding-top: 10px; display: flex; z-index: 1; } .plabel { grid-row: 2; padding-top: 12px; } .price { grid-row: 3; } .mg { grid-row: 4; }
-.car > .body > .name { grid-row: 5; } .pills { grid-row: 6; display: flex; flex-wrap: nowrap; gap: 5px; padding-top: 6px; padding-bottom: 14px; }
+.car > .body > .name { grid-row: 5; } .pills { grid-row: 6; display: flex; flex-wrap: wrap; align-items: center; gap: 5px; padding-top: 6px; padding-bottom: 14px; }
 .cpill { display: inline-flex; align-items: center; white-space: nowrap; font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 999px; background: var(--s3); color: var(--tx); border: 1px solid var(--line); }
 .price { font-size: 19px; font-weight: 800; }
 .name { font-weight: 600; margin: 2px 0; }
@@ -397,6 +491,31 @@ onMounted(async () => {
 .cur button.on { background: var(--ac); color: #000; }
 .plabel { font-size: 11.5px; color: var(--mu); line-height: 1.2; }
 .mg { font-size: 13px; font-weight: 700; margin: 2px 0; }
+/* the flip button and the back of a card */
+.flipb { margin-left: auto; display: inline-flex; align-items: center; gap: 2px; height: 24px; padding: 0 6px 0 10px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--ac2); font: inherit; font-size: 11px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.flipb:hover, .flipb:focus-visible { border-color: var(--ac); color: var(--ac); } .flipb.on { background: var(--acbg); border-color: var(--ac); color: var(--ac); }
+.car { position: relative; transform-origin: center; }
+.car.turn-out { transform: perspective(900px) rotateY(90deg); transition: transform .19s ease-in; }
+.car.turn-in { animation: turnin .23s ease-out; }
+@keyframes turnin { from { transform: perspective(900px) rotateY(-90deg); } to { transform: perspective(900px) rotateY(0); } }
+@media (prefers-reduced-motion: reduce) { .car.turn-out, .car.turn-in { transform: none; transition: none; animation: none; } }
+.back { position: absolute; inset: 0; z-index: 6; background: var(--s1); border-radius: inherit; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; overflow-y: auto; cursor: default; color: var(--tx); text-align: left; }
+.bhead { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; } .bt { font-size: 13px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .bx { background: none; border: 0; color: var(--mu); font-size: 17px; cursor: pointer; padding: 0 2px; line-height: 1; } .bx:hover { color: var(--ac); }
+.bsheet { position: relative; display: block; width: 100%; height: 68px; flex: none; padding: 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: #fff; cursor: zoom-in; }
+.bsheet img { width: 100%; height: 100%; object-fit: cover; object-position: top; display: block; }
+.bsheet span { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(0, 0, 0, .65); color: #fff; font-size: 11px; padding: 4px 8px; text-align: left; }
+.bnosheet { padding: 8px 0; }
+.bf { display: grid; gap: 3px; font-size: 11.5px; color: var(--mu); } .bf select { width: 100%; min-width: 0; height: 32px; font-size: 13px; }
+.bmon { grid-template-columns: auto 1fr 1fr; align-items: center; gap: 6px; } .bmon span { grid-column: 1 / -1; }
+.bmon { grid-template-columns: 1fr 1fr; }
+.bsearch { width: 100%; height: 30px; font-size: 12.5px; box-sizing: border-box; }
+.bres { margin-top: auto; flex: none; border-radius: 10px; background: linear-gradient(135deg, var(--ac2), var(--ac)); color: var(--onac, #1a0b05); padding: 8px; display: grid; gap: 2px; text-align: center; }
+.bres:has(> .muted) { background: var(--s2); color: var(--mu); }
+.bres .el { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; } .bres b { font-size: 22px; font-weight: 800; letter-spacing: -.4px; } .bres .es { font-size: 11px; font-weight: 600; }
+.bsave { width: 100%; height: 32px; } .bnote { margin: 0; font-size: 11px; line-height: 1.25; }
+.sv { position: fixed; inset: 0; z-index: 3000; background: rgba(0, 0, 0, .92); display: flex; flex-direction: column; }
+.svx { align-self: flex-end; margin: 12px 14px 4px; width: 40px; height: 40px; border-radius: 50%; border: 0; background: rgba(255, 255, 255, .15); color: #fff; font-size: 18px; cursor: pointer; flex: none; }
+.svbox { flex: 1; overflow: auto; padding: 0 12px 16px; display: flex; justify-content: center; } .svbox img { width: min(1100px, 100%); height: auto; align-self: flex-start; background: #fff; border-radius: 6px; }
 @media (max-width: 760px) {
   .hidem { display: none; } h1 { margin-bottom: 10px; }
   .filters > .btn { flex: 1 1 calc(50% - 5px); } .filters > .cur { flex: 1 1 auto; } .filters > .cur button { flex: 1; white-space: nowrap; padding: 6px 10px; } .featbtn { justify-content: center; }

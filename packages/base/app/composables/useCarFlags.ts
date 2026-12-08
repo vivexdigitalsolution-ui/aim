@@ -13,5 +13,6 @@ export function useCarFlags() {
   }
   const docket = (id: string) => !!map.value[id]?.docket
   const review = (id: string) => !!map.value[id]?.review
-  return { load, docket, review }
+  function set(id: string, v: { docket?: boolean; review?: boolean }) { map.value = { ...map.value, [id]: { docket: !!map.value[id]?.docket, review: !!map.value[id]?.review, ...v } } }
+  return { load, docket, review, set }
 }

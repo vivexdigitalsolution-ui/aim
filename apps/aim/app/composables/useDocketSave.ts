@@ -35,6 +35,8 @@ export function useDocketSave() {
   /** Saves the docket for the car. Returns the duty row (null when the duty cannot be worked out). */
   async function save(d: Docket, lot: any, reason = 'chosen by staff') {
     const r = await refs.load()
+    // the auction data had no registration month and staff picked one: keep it on the car, so every page works the duty out the same way
+    if (lot.pickedMonth) { const { error: me } = await db.from('lots').update({ mfg_month: lot.pickedMonth }).eq('id', lot.id); if (me) throw me; lot = { ...lot, mfg_month: lot.pickedMonth } }
     const { error: de } = await db.from('lot_docket_decisions').upsert({ lot_id: lot.id, status: 'confirmed', docket_id: d.id, reason, decided_at: new Date().toISOString() }, { onConflict: 'lot_id' })
     if (de) throw de
     const { error: ce } = await db.from('docket_confirmations').upsert({ key: confirmKey(lot), docket_id: d.id, confirmed_by: user.value?.id, example_lot: lot.id }, { onConflict: 'key' })

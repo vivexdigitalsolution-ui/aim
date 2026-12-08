@@ -116,6 +116,13 @@
               <div class="muted small">{{ dline?.jpy != null ? 'Customs value ¥' + dline.jpy.toLocaleString('en-US') + ' for this age · ' : '' }}{{ decisionNote }}</div>
             </template>
             <div v-else class="warnbox">No docket yet, so no duty. Choose one below.</div>
+            <div v-if="isStaff && noMonth" class="mrow">
+              <label class="small" for="regmonth"><b>Registration month</b> <span class="muted">(the auction data has none: pick it from the sheet)</span></label>
+              <div class="row" style="gap: 8px; justify-content: flex-start; flex-wrap: wrap">
+                <select id="regmonth" v-model.number="pickMonth" aria-label="Registration month" style="width: 150px"><option :value="0">Choose month</option><option v-for="m in 12" :key="m" :value="m">{{ MONTHS[m - 1] }}</option></select>
+                <button v-if="docket && pickMonth" class="btn sm" :disabled="busy" @click="useDocket(docket)">Use this month</button>
+              </div>
+            </div>
             <button v-if="isStaff" class="btn ghost sm" style="margin-top: 8px" @click="pickOpen = !pickOpen">{{ pickOpen ? 'Close' : docket ? 'Change docket' : 'Choose docket' }}</button>
             <button v-if="!isStaff && docket" class="btn ghost sm" style="margin-top: 8px" @click="selfCalc = true">Try another docket</button>
             <div v-if="isStaff && pickOpen" class="panel">
@@ -124,6 +131,7 @@
               <p v-if="!candidates.length" class="muted small">No docket found.</p>
             </div>
             <div v-if="dMsg" class="okmsg" style="margin-top: 8px">{{ dMsg }}</div>
+            <div v-if="err && noMonth" class="err" style="margin-top: 8px">{{ err }}</div>
           </div>
         </div>
 
@@ -299,16 +307,21 @@ async function loadCost(lot: any) {
   resetFees()
 }
 const dk = useDocketSave()
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+const noMonth = computed(() => !!car.value && !(car.value.mfg_month || car.value.first_reg_month))
+const pickMonth = ref(0)
 async function useDocket(d: Docket) {
   if (busy.value) return
   busy.value = true; dMsg.value = ''; err.value = ''
   try {
-    const lot = car.value
+    if (noMonth.value && !pickMonth.value) { err.value = 'Choose the registration month first: the auction data does not have it, and the duty depends on it.'; pickOpen.value = false; return }
+    const lot = noMonth.value ? { ...car.value, mfg_month: pickMonth.value, pickedMonth: pickMonth.value } : car.value
     const t = await dk.trial(d, lot)
     if (!await dk.confirm(d, lot, t.cost?.duty_myr ?? null)) return      // the person changed their mind: nothing is saved
     const cost = await dk.save(d, lot, 'changed by staff on the car page')
     baseDuty.value = cost ? cost.duty_myr : null
     docket.value = d; decisionNote.value = 'changed by staff'; pickOpen.value = false
+    if (lot.pickedMonth) car.value = { ...car.value, mfg_month: lot.pickedMonth }
     dMsg.value = cost ? `Docket saved. Duty is now ${rmf(cost.duty_myr)}. Remembered for the same car next time.` : 'Docket saved, but duty could not be worked out (register date or exchange rate missing).'
     board.loaded.value = false
   } catch (e: any) { err.value = e.message } finally { busy.value = false }
@@ -370,6 +383,7 @@ onMounted(async () => {
 .opt { display: flex; justify-content: space-between; gap: 10px; background: var(--s2); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; cursor: pointer; text-align: left; color: inherit; }
 .opt:hover { border-color: var(--ac); }
 .warnbox { background: rgba(255, 170, 0, .12); border: 1px solid rgba(255, 170, 0, .4); border-radius: 8px; padding: 8px 10px; }
+.mrow { margin-top: 10px; display: grid; gap: 6px; }
 .sheetbtn { display: block; width: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; }
 .sheet { width: 100%; border-radius: 8px; margin-top: 10px; }
 .price { font-size: 28px; font-weight: 800; margin-top: 4px; }
