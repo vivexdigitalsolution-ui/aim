@@ -37,6 +37,12 @@
           <small class="wsmall">PUBLIC AUTO WORLD JAPAN CO., LTD.</small>
           <h2 id="wt">Your direct gateway to Japanese car auctions</h2>
           <p>PAW-J is a vehicle exporter. We connect Malaysian dealers to thousands of quality cars at the major Japanese auctions, with every price shown in Ringgit.</p>
+          <div v-if="vidOk" class="wvid" :class="{ paused }">
+            <video ref="vid" src="/promo/aim-tour.webm" poster="/promo/aim-tour.jpg" muted loop playsinline :autoplay="!reduceMotion" preload="metadata" aria-label="A short tour of the AIM app with sample cars" @error="vidOk = false" @play="paused = false" @pause="paused = true" @click="togglePlay"></video>
+            <button type="button" class="wplay" :aria-label="paused ? 'Play the video' : 'Pause the video'" @click="togglePlay"><svg v-if="paused" viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" /></svg><svg v-else viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1" /><rect x="14" y="5" width="4" height="14" rx="1" /></svg></button>
+            <button type="button" class="wfull" aria-label="Full screen" title="Full screen" @click="fullVideo"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg></button>
+            <span class="wvcap">See AIM in action · sample cars</span>
+          </div>
           <div class="wwhy">
             <b>Why we are sharing this list</b>
             <p>These are cars from the coming Japan auctions that we picked for AP holders. Each shows its import price: the car, agent fee and shipping, duty, port, inland transfer and AP fee. Open any car, then tell us if you want to ask a question, bid or buy. We will contact you, invite you to register, and agree the terms of payment and the CIF price for each car before we bid or buy for you.</p>
@@ -66,6 +72,11 @@ const route = useRoute()
 const now = useNow()
 const token = route.params.token as string
 const refCode = (route.query.ref as string) || ''
+// the short tour of the app in the welcome box: plays by itself without sound (not when the phone asks for less motion), tap to pause
+const vid = ref<HTMLVideoElement | null>(null), vidOk = ref(true), paused = ref(true)
+const reduceMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+function fullVideo() { const v: any = vid.value; if (!v) return; (v.requestFullscreen || v.webkitRequestFullscreen || v.webkitEnterFullscreen)?.call(v); v.play?.().catch(() => {}) }
+function togglePlay() { const v = vid.value; if (!v) return; if (v.paused) v.play().catch(() => {}); else v.pause() }
 // Register and sign-in belong to the AIM site. The staff hub does not have them, so always go to the AIM address (your own AIM app when testing on this PC).
 function joinUrl(path: string) {
   const local = ['localhost', '127.0.0.1'].includes(location.hostname)
@@ -103,7 +114,7 @@ watch(welcome, async (v) => { if (v) { await nextTick(); box.value?.focus() } })
 
 /* the welcome box: a glass card that grows from the centre, slowly */
 .wov { position: fixed; inset: 0; z-index: 3000; display: grid; place-items: center; padding: 16px; background: rgba(5, 6, 10, .5); -webkit-backdrop-filter: blur(7px); backdrop-filter: blur(7px); }
-.wbox { position: relative; width: min(520px, 100%); max-height: calc(100dvh - 32px); overflow-y: auto; padding: 26px 24px 22px; border-radius: 20px; border: 1px solid rgba(255, 255, 255, .16); background: color-mix(in srgb, var(--s1, #15161b) 74%, transparent); -webkit-backdrop-filter: blur(18px) saturate(1.2); backdrop-filter: blur(18px) saturate(1.2); box-shadow: 0 24px 70px rgba(0, 0, 0, .5); outline: none; text-align: left; }
+.wbox { position: relative; width: min(640px, 100%); max-height: calc(100dvh - 32px); overflow-y: auto; padding: 26px 24px 22px; border-radius: 20px; border: 1px solid rgba(255, 255, 255, .16); background: color-mix(in srgb, var(--s1, #15161b) 74%, transparent); -webkit-backdrop-filter: blur(18px) saturate(1.2); backdrop-filter: blur(18px) saturate(1.2); box-shadow: 0 24px 70px rgba(0, 0, 0, .5); outline: none; text-align: left; }
 .wbox h2 { margin: 6px 0 8px; font-size: 21px; line-height: 1.25; }
 .wbox p { margin: 0 0 10px; color: var(--mu); font-size: 14px; line-height: 1.55; }
 .wx { position: absolute; top: 12px; right: 12px; width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--line); background: rgba(255, 255, 255, .08); color: inherit; display: grid; place-items: center; cursor: pointer; padding: 0; transition: background .15s, border-color .15s; }
@@ -126,4 +137,12 @@ watch(welcome, async (v) => { if (v) { await nextTick(); box.value?.focus() } })
 @media (prefers-reduced-motion: reduce) { .wz-enter-active .wbox { animation: none; } .wz-enter-active, .wz-leave-active { transition: none; } }
 @media (max-width: 480px) { .wbox { padding: 22px 16px 16px; border-radius: 18px; } .wbox h2 { font-size: 19px; } .wacts .btn { flex: 1 1 100%; } }
 .jn { display: inline-flex; align-items: center; text-decoration: none; }
+.wvid { position: relative; margin: 4px 0 14px; border-radius: 12px; overflow: hidden; background: #0b0b0d; border: 1px solid var(--line); aspect-ratio: 16 / 9; }
+.wvid video { width: 100%; height: 100%; object-fit: cover; display: block; cursor: pointer; }
+.wplay { position: absolute; right: 10px; bottom: 10px; width: 40px; height: 40px; border-radius: 50%; border: 0; background: rgba(0, 0, 0, .6); color: #fff; display: grid; place-items: center; padding: 0; cursor: pointer; opacity: .85; transition: opacity .2s, background .2s; }
+.wplay:hover, .wplay:focus-visible { opacity: 1; background: var(--ac); color: var(--onac, #1a0b05); }
+.wvid.paused .wplay { width: 54px; height: 54px; right: 50%; bottom: 50%; transform: translate(50%, 50%); opacity: 1; background: var(--ac); color: var(--onac, #1a0b05); }
+.wfull { position: absolute; right: 10px; top: 10px; width: 32px; height: 32px; border-radius: 50%; border: 0; background: rgba(0, 0, 0, .6); color: #fff; display: grid; place-items: center; padding: 0; cursor: pointer; } .wfull:hover, .wfull:focus-visible { background: var(--ac); color: var(--onac, #1a0b05); }
+.wvcap { position: absolute; left: 10px; bottom: 10px; background: rgba(0, 0, 0, .62); color: #fff; font-size: 11.5px; font-weight: 600; padding: 4px 10px; border-radius: 999px; pointer-events: none; }
+.wvid.paused .wvcap { display: none; }
 </style>

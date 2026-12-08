@@ -59,7 +59,7 @@
             <span v-if="c.mfg_year" class="cpill">{{ c.mfg_month && c.mfg_year ? c.mfg_year + '/' + String(c.mfg_month).padStart(2, '0') : c.mfg_year }}</span>
             <span v-if="c.mileage_km != null" class="cpill">{{ c.mileage_km.toLocaleString('en-US') }} km</span>
             <span v-if="c.grade" class="cpill">Grade {{ c.grade }}</span>
-            <button v-if="!c.op && canImp && dutyRef" type="button" class="flipb" :class="{ on: bk(c.id)?.duty != null }" title="Pick the docket and month to see the import price" aria-label="Open the docket and import price of this car" @click.prevent.stop="openBack(c)">Docket<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg></button>
+            <button v-if="canImp && dutyRef" type="button" class="flipb" :class="{ on: bk(c.id)?.duty != null }" title="Pick the docket and month to see the import price" aria-label="Open the docket and import price of this car" @click.prevent.stop="openBack(c)">Docket<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg></button>
           </div>
         </div>
         <div v-if="isBack(c.id)" class="back" @click.stop>
@@ -76,10 +76,11 @@
             <div class="bres">
               <template v-if="impOf(c)?.kind === 'amt'"><span class="el">Est. import price</span><b>RM {{ Math.round(impOf(c)!.myr!).toLocaleString('en-US') }}</b><span class="es">duty RM {{ Math.round(bk(c.id).duty ?? 0).toLocaleString('en-US') }} · at the suggested bid{{ impOf(c)!.few ? ' · few sales' : '' }}</span></template>
               <span v-else-if="impOf(c)?.kind === 'nocomp'" class="muted small">No comparable sales, so no price can be worked out.</span>
+              <span v-else-if="c.op && !(c.price_jpy > 0)" class="muted small">The One price is not open yet, so there is no import price yet.</span>
               <span v-else class="muted small">{{ bk(c.id).docketId ? 'Choose the registration month and year to see the price.' : 'Choose a docket and the registration month to see the import price.' }}</span>
             </div>
             <p v-if="bk(c.id).err" class="err small" style="margin: 0">{{ bk(c.id).err }}</p>
-            <button v-if="isStaff && bk(c.id).docketId" type="button" class="btn sm bsave" :disabled="bk(c.id).busy" @click="saveBack(c)">{{ bk(c.id).busy ? 'Saving …' : 'Save docket to this car' }}</button>
+            <button v-if="isStaff && !c.op && bk(c.id).docketId" type="button" class="btn sm bsave" :disabled="bk(c.id).busy" @click="saveBack(c)">{{ bk(c.id).busy ? 'Saving …' : 'Save docket to this car' }}</button>
           </template>
           <div v-else class="muted small" style="padding: 8px 2px">{{ bk(c.id)?.err || 'Loading …' }}</div>
         </div>
@@ -255,13 +256,13 @@ async function openBack(c: any) {
   const loadIt = (async () => {
     if (b.lot) return
     try {
-      const [l, d] = await Promise.all([db.from('lots').select('*').eq('id', c.id).maybeSingle(), db.from('lot_docket_decisions').select('docket_id').eq('lot_id', c.id).maybeSingle()])
+      const [l, d] = await Promise.all([db.from(c.op ? 'one_price_lots' : 'lots').select('*').eq('id', c.id).maybeSingle(), c.op ? Promise.resolve({ data: null as any }) : db.from('lot_docket_decisions').select('docket_id').eq('lot_id', c.id).maybeSingle()])
       if (l.error) throw l.error
       b.lot = l.data || null
       if (!b.lot) { b.err = 'This car could not be loaded.'; return }
       b.month = Number(b.lot.mfg_month || b.lot.first_reg_month) || 0; b.year = Number(b.lot.mfg_year) || 0
       const pool = cands(c, b)
-      b.docketId = d.data?.docket_id || (pool.length === 1 ? pool[0]!.id : '')
+      b.docketId = d.data?.docket_id || (c.op && b.lot.docket_id) || (pool.length === 1 ? pool[0]!.id : '')
       b.saved = d.data?.docket_id || ''
       recalc(c)
     } catch (e: any) { b.err = e.message }
@@ -312,12 +313,21 @@ const closes = (iso: string) => closesInfo(iso, now.value).text
 const glassCls = (iso: string) => { const c = closesInfo(iso, now.value).cls; return c === 'late' || c === 'soon' ? 'warn' : c === 'unknown' || c === 'closed' ? 'off' : '' }
 
 /** One price cars (a fixed price, no bidding): same card shape as a bidding car */
+/** The search box: every word typed must be found in the make, model, trim or chassis code (FL5 finds a Civic Type R). A letter on its own, like the R of "type r", belongs to the word before it. */
+function searchWords(raw: string): string[] {
+  const out: string[] = []
+  for (const w of raw.replace(/[,()%*\\"]/g, ' ').split(/\s+/).filter(Boolean)) { if (w.length === 1 && out.length) out[out.length - 1] += ' ' + w; else out.push(w) }
+  return out
+}
+function applySearch(query: any, cols: string[]) {
+  for (const w of searchWords(q.value)) query = query.or(cols.map((c) => `${c}.ilike.%${w}%`).join(','))
+  return query
+}
 async function fetchOnePrice(from: number) {
   let query = openOffers(db.from('one_price_lots').select('id,brand,model,grade,auction_grade,mfg_year,mfg_month,mileage_km,venue,price_jpy,photos,deadline,needs_review,docket_id,engine_cc,transmission', { count: 'exact' }))
   if (brand.value) query = query.eq('brand', brand.value)
   if (brand.value && model.value) query = query.eq(modelColumn(kind.value), model.value)
-  const t = q.value.trim().replace(/[,()%]/g, ' ')
-  if (t) query = query.or(`model.ilike.%${t}%,brand.ilike.%${t}%`)
+  query = applySearch(query, ['model', 'brand', 'grade', 'model_code', 'chassis_no'])      // One price keeps the trim ("TYPE R ...") in its own column
   if (yearFrom.value) query = query.gte('mfg_year', yearFrom.value)
   if (yearTo.value) query = query.lte('mfg_year', yearTo.value)
   if (maxRm.value && rate.value > 0) query = query.lte('price_jpy', Math.round(maxRm.value / rate.value))
@@ -350,8 +360,7 @@ async function fetchPage(from: number) {
   }
   if (brand.value) query = query.eq('brand', brand.value)
   if (brand.value && model.value) query = query.eq(modelColumn(kind.value), model.value)
-  const t = q.value.trim().replace(/[,()%]/g, ' ')
-  if (t) query = query.or(`model.ilike.%${t}%,brand.ilike.%${t}%`)
+  query = applySearch(query, ['model', 'brand', 'model_code', 'chassis_no'])
   if (yearFrom.value) query = query.gte('mfg_year', yearFrom.value)
   if (yearTo.value) query = query.lte('mfg_year', yearTo.value)
   if (maxRm.value && rate.value > 0) query = query.lte('start_price_jpy', Math.round(maxRm.value / rate.value))
