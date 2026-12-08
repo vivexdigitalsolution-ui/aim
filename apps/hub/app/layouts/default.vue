@@ -44,6 +44,7 @@ const bidCount = useState<number | null>('bid-count', () => null)
 const alertCount = useState<number | null>('alert-count', () => null)
 const pendingAps = useState<number | null>('pending-aps', () => null)
 const openRequests = useState<number | null>('open-requests', () => null)
+const newLeads = useState<number | null>('new-leads', () => null)
 
 interface Item { to: string; label: string; short?: string; icon: string; badge?: number | null }
 // the Japan screens (the car files themselves are under Orders)
@@ -51,7 +52,7 @@ const JAPAN: Item[] = [{ to: '/japan/cash', label: 'Cash flow', short: 'Cash', i
 const allGroups = computed<{ title: string; items: Item[] }[]>(() => [
   { title: '', items: [{ to: '/', label: 'Home', icon: 'home' }, { to: '/alerts', label: 'Alerts', icon: 'bell', badge: alertCount.value || null }] },
   { title: 'Orders', items: [{ to: '/bids', label: 'Bid pipeline', short: 'Bids', icon: 'bids', badge: bidCount.value || null }, { to: '/japan', label: 'Japan car files', short: 'Files', icon: 'orders' }, { to: '/money', label: 'Orders & money', short: 'Money', icon: 'costing' }, { to: '/requests', label: 'Sourcing requests', icon: 'request', badge: openRequests.value || null }, { to: '/customers', label: 'Walk-in customers', icon: 'customers' }] },
-  { title: 'Dealers', items: [{ to: '/aps', label: 'Dealers', icon: 'users', badge: pendingAps.value || null }, { to: '/membership', label: 'Membership', icon: 'upgrade' }, { to: '/introducers', label: 'Introducers', icon: 'users' }, { to: '/lists', label: 'Dealer lists', icon: 'lists' }] },
+  { title: 'Dealers', items: [{ to: '/aps', label: 'Dealers', icon: 'users', badge: pendingAps.value || null }, { to: '/membership', label: 'Membership', icon: 'upgrade' }, { to: '/introducers', label: 'Introducers', icon: 'users' }, { to: '/lists', label: 'Dealer lists', icon: 'lists' }, { to: '/leads', label: 'AP leads', icon: 'request', badge: newLeads.value || null }] },
   { title: 'Cars', items: [{ to: '/cars', label: 'Cars', icon: 'cars' }, { to: '/calculator', label: 'Calculator', icon: 'calc' }, { to: '/history', label: 'History price', icon: 'history' }, { to: '/margin', label: 'Margin analysis', icon: 'margin' }, { to: '/explorer', label: 'Market explorer', icon: 'explorer' }, { to: '/offer', label: 'Offer report', icon: 'offer' }, { to: '/cif', label: 'CIF rates', icon: 'prices' }, { to: '/review', label: 'Docket review', icon: 'review', badge: reviewCount.value || null }, { to: '/targets', label: 'Scrape targets', icon: 'targets' }] },
   { title: 'Money', items: [{ to: '/costing', label: 'Order costing', icon: 'costing' }, { to: '/commission', label: 'Commission', icon: 'costing' }, { to: '/my-commission', label: 'My commission', icon: 'costing' }, { to: '/referrals', label: 'My referrals', icon: 'users' }] },
   { title: 'Japan', items: JAPAN },
@@ -84,18 +85,20 @@ watch(() => route.path, () => { moreOpen.value = false })
 
 async function loadCounts() {
   if (!showShell.value || !isStaff.value) return
-  const [a, b, r, p, q] = await Promise.all([
+  const [a, b, r, p, q, l] = await Promise.all([
     db.from('notifications').select('id', { count: 'exact', head: true }).is('read_at', null),
     db.from('bids').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
     db.from('lot_docket_decisions').select('lot_id', { count: 'exact', head: true }).eq('status', 'review'),
     db.from('profiles').select('id', { count: 'exact', head: true }).eq('role', 'ap_holder').eq('status', 'pending'),
     db.from('sourcing_requests').select('id', { count: 'exact', head: true }).eq('status', 'open'),
+    db.from('promo_leads').select('id', { count: 'exact', head: true }).eq('status', 'new'),
   ])
   if (a.count != null) alertCount.value = a.count
   if (b.count != null) bidCount.value = b.count
   if (r.count != null) reviewCount.value = r.count
   if (p.count != null) pendingAps.value = p.count
   if (q.count != null) openRequests.value = q.count
+  if (l.count != null) newLeads.value = l.count
 }
 let timer: ReturnType<typeof setInterval> | null = null
 const tick = () => { if (!showShell.value || !isStaff.value) return; loadCounts(); loadStatus().catch(() => {}) }

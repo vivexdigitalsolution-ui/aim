@@ -18,6 +18,23 @@
         <span class="muted small">¥1 = RM {{ board.rate.value }} · port RM {{ board.fees.value.portMyr }} + inland RM {{ board.fees.value.inlandMyr }} + AP fee RM {{ board.fees.value.apFeeMyr }}</span>
       </div>
 
+      <div class="card" style="margin-bottom: 14px">
+        <h2>Show these cars to AP holders without a login</h2>
+        <p class="muted small" style="margin: 4px 0 10px">Publish puts the cars above on one web page (photos, details and the import price, no auction sheet). Send the link by WhatsApp or email. Each car has buttons to ask us a question, or to say they want to bid or buy: it comes to <NuxtLink to="/offer/leads" class="ac">AP leads</NuxtLink> for you to follow up. Publish again whenever you change the list.</p>
+        <div class="row wrap" style="gap: 10px; justify-content: flex-start; align-items: flex-end">
+          <label class="f" style="margin: 0; flex: 1 1 280px">Words at the top of the page<input v-model="intro" maxlength="600" placeholder="Japan auction cars picked for you. Tell us which one you like." /></label>
+          <label class="f" style="margin: 0">Our WhatsApp number<input v-model="wa" inputmode="tel" placeholder="60123456789" style="width: 170px" /></label>
+          <button class="btn" :disabled="busy || !rows.some((r) => r.p.importMyr != null)" @click="publish">Publish {{ rows.filter((r) => r.p.importMyr != null).length }} cars</button>
+        </div>
+        <div v-if="link" class="row wrap" style="gap: 8px; margin-top: 12px; justify-content: flex-start">
+          <input :value="link" readonly style="flex: 1 1 320px; min-width: 0" @focus="($event.target as HTMLInputElement).select()" />
+          <button class="btn ghost sm" @click="copyLink">{{ linkCopied ? 'Copied' : 'Copy link' }}</button>
+          <a :href="link" target="_blank" rel="noopener" class="btn ghost sm" style="text-decoration: none">Open</a>
+          <button class="btn ghost sm" :disabled="busy" @click="newLink">New link</button>
+        </div>
+        <div v-if="published" class="muted small" style="margin-top: 6px">Last published {{ fmtMytDateTime(published) }} MYT. {{ liveCars }} car(s) still open for bidding on the page. Prices on the page are the ones at that time.</div>
+      </div>
+
       <div class="grid offer">
         <div v-for="r in rows" :key="r.lot.id" class="card car">
           <div class="ph"><img v-if="r.lot.photos?.[0]" :src="r.lot.photos[0]" loading="lazy" alt="" /><span v-else class="muted small">no photo</span></div>
@@ -39,7 +56,7 @@
 </template>
 
 <script setup lang="ts">
-import { offerPricing } from '@aim/core'
+import { offerPricing, fmtMytDateTime } from '@aim/core'
 
 const db = useDb()
 const { user } = useAuth()
@@ -47,6 +64,27 @@ const recs = useRecommend()
 const board = useMarginBoard()
 const rows = ref<any[]>([]), loading = ref(true), busy = ref(false), err = ref(''), msg = ref(''), copied = ref(false)
 const title = ref('Japan auction cars: import prices')
+const intro = ref(''), wa = ref(''), token = ref(''), published = ref<string | null>(null), liveCars = ref(0), linkCopied = ref(false)
+const link = computed(() => (token.value && import.meta.client ? `${location.origin}/p/${token.value}` : ''))
+async function loadLink() { const { data } = await db.rpc('promo_link_get'); if (data) { token.value = data.token; intro.value = data.intro || ''; wa.value = data.whatsapp || ''; published.value = data.published_at; liveCars.value = data.cars } }
+async function publish() {
+  const ok = rows.value.filter((r) => r.p.importMyr != null)
+  if (!ok.length) { err.value = 'No car has a price yet, so there is nothing to publish.'; return }
+  busy.value = true; err.value = ''; msg.value = ''
+  try {
+    const cars = ok.map((r) => ({ lot_id: r.lot.id, title: `${r.lot.brand} ${r.lot.model}`, year: r.lot.mfg_year, km: r.lot.mileage_km, grade: r.lot.grade, venue: r.lot.venue, body_myr: Math.round(r.p.bodyMyr), agent_myr: Math.round(r.p.agentMyr), import_myr: Math.round(r.p.importMyr), basis: r.basis }))
+    const { data, error } = await db.rpc('promo_publish', { p_rows: cars, p_intro: intro.value, p_whatsapp: wa.value })
+    if (error) throw error
+    msg.value = `Published ${data} car(s). The link is ready to send.` + (ok.length < rows.value.length ? ` ${rows.value.length - ok.length} car(s) without a price were left out.` : '')
+    await loadLink()
+  } catch (e: any) { err.value = e.message } finally { busy.value = false }
+}
+async function newLink() {
+  if (!await askYes('The old link stops working at once. Anyone who has it will see "not valid". Make a new link?', { title: 'New link', ok: 'Make a new link' })) return
+  busy.value = true
+  try { const { error } = await db.rpc('promo_link_new'); if (error) throw error; await loadLink() } catch (e: any) { err.value = e.message } finally { busy.value = false }
+}
+async function copyLink() { try { await navigator.clipboard.writeText(link.value); linkCopied.value = true; setTimeout(() => (linkCopied.value = false), 2000) } catch { err.value = 'Could not copy. Select the link and copy by hand.' } }
 const myr = (n: number | null) => (n == null ? '–' : Math.round(n).toLocaleString('en-US'))
 
 async function build() {
@@ -91,7 +129,7 @@ async function saveBatch() {
     msg.value = `Saved: ${cars.length} car(s).`
   } catch (e: any) { err.value = e.message } finally { busy.value = false }
 }
-onMounted(async () => { try { await build() } catch (e: any) { err.value = e.message } finally { loading.value = false } })
+onMounted(async () => { try { await Promise.all([build(), loadLink().catch(() => {})]) } catch (e: any) { err.value = e.message } finally { loading.value = false } })
 </script>
 
 <style scoped>
