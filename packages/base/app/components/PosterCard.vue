@@ -31,7 +31,7 @@
             </div>
             <div class="pd-note"><b>Title:</b> {{ pc.title }}</div>
             <div class="pd-cost"><span class="muted small">Estimate cost <small>({{ onePrice ? 'the import price at the One price' : 'the import price at the suggested bid' }})</small></span><b>{{ cost ? rm(cost) : '–' }}</b></div>
-            <div class="pd-margin">
+            <div v-if="kind === 'b2c'" class="pd-margin">
               <span class="muted small">Posting price on the cost</span>
               <button type="button" :class="['pd-pct', { on: isPct(3) }]" @click="applyPct(3)">+3%</button>
               <button type="button" :class="['pd-pct', { on: isPct(6) }]" @click="applyPct(6)">+6%</button>
@@ -39,9 +39,9 @@
               <span v-if="marginText" class="muted small">{{ marginText }}</span>
             </div>
             <div class="pd-two">
-              <label v-if="kind === 'b2c'" class="pd-field"><span>Market price <small>(struck through when it is higher)</small></span>
+              <label class="pd-field"><span>Market price <small>({{ kind === 'b2b' ? 'the price on the poster' : 'struck through when it is higher' }})</small></span>
                 <NumInput v-model="market" class="pd-input" placeholder="RM" /></label>
-              <label class="pd-field"><span>{{ kind === 'b2b' ? 'Selling price' : 'Posting price' }} <small>(the price on the poster)</small></span>
+              <label v-if="kind === 'b2c'" class="pd-field"><span>Posting price <small>(the price on the poster)</small></span>
                 <NumInput v-model="posting" class="pd-input" placeholder="RM" /></label>
             </div>
             <div class="pd-two">
@@ -172,6 +172,7 @@ async function draw() {
   } catch (e: any) { if (mine === token) error.value = e?.message || 'Could not draw the poster' } finally { if (mine === token) busy.value = false }
 }
 let timer: ReturnType<typeof setTimeout> | null = null
+watch(kind, (k) => { if (k === 'b2b' && !market.value && posting.value) market.value = posting.value })      // the broker slide shows the market price: start from the amount keyed on the customer slide
 watch([open, kind, footer, note, market, posting, phone, colour, chassis], () => { if (timer) clearTimeout(timer); timer = setTimeout(draw, 350) })
 
 const stem = () => ((chassis.value || props.car?.lot_no || '') + '_' + [props.car?.mfg_year, props.car?.brand].filter(Boolean).join('_')).replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^[-_]+|[-_]+$/g, '') || 'poster'

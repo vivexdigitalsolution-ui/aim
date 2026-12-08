@@ -165,6 +165,7 @@ onMounted(async () => {
 .feebar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
 @media (max-width: 480px) { .bkr { flex-wrap: wrap; } .bkr .vl { width: 100%; } .inb.yen { flex: 1 1 auto; width: auto; } }
 .cb { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; height: 42px; padding: 0 18px; line-height: 1; text-decoration: none; white-space: nowrap; }
+.cb.wa { color: #fff; font-weight: 700; } .cb:focus:not(:focus-visible) { outline: none; }
 .cb.sel.ghost { border-color: var(--ac); color: var(--ac); background: rgba(255, 106, 61, .12); }
 .frm { display: grid; gap: 10px; margin-top: 14px; }
 .frm textarea { width: 100%; }

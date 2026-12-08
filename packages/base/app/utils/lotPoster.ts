@@ -96,7 +96,6 @@ export async function renderPoster(d: PosterCar, opts: PosterOptions): Promise<H
 
   // ── text ──
   const title = up(d.title) || 'CAR FOR SALE'
-  const subtitle = up([d.drive, d.transmission].filter(Boolean).join(' / '))
   const measure = document.createElement('canvas').getContext('2d')!
   measure.font = `800 56px ${FONT}`
   let titleLines = wrapLines(measure, title, W - 2 * PAD, 2)
@@ -114,7 +113,7 @@ export async function renderPoster(d: PosterCar, opts: PosterOptions): Promise<H
 
   // ── layout (top to bottom) ──
   const FOOTER_H = footer ? 150 : 0
-  const TITLE_H = 90 + (titleLines.length > 1 ? titleSize + 14 : 0) + 96
+  const TITLE_H = 90 + (titleLines.length > 1 ? titleSize + 14 : 0) + 70
   const topPad = 30
   const gridTop = topPad + TITLE_H
   const infoTop = gridTop + GRID_H + 14
@@ -153,9 +152,7 @@ export async function renderPoster(d: PosterCar, opts: PosterOptions): Promise<H
     ctx.font = `800 ${titleSize}px ${FONT}`
     titleLines.forEach((l, i) => ctx.fillText(l, PAD, y + 54 + i * (titleSize + 10))); y += 54 + (titleSize + 10) * (titleLines.length - 1) + 16
   }
-  ctx.fillStyle = '#d7dee6'; ctx.font = `500 30px ${FONT}`
-  if (subtitle) ctx.fillText(subtitle, PAD, y + 28)
-  ctx.fillStyle = ACCENT; ctx.fillRect(PAD, y + 48, W - 2 * PAD, 2)
+  ctx.fillStyle = ACCENT; ctx.fillRect(PAD, y + 22, W - 2 * PAD, 2)
 
   // ── photo grid ──
   const cell = (c: number, r: number, cs = 1, rs = 1) => ({
@@ -178,7 +175,7 @@ export async function renderPoster(d: PosterCar, opts: PosterOptions): Promise<H
   ctx.fillText(`UPDATED: ${up(new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }))}`, W - PAD, infoTop + 26)
 
   // ── spec grid (3 x 2) ──
-  const engine = d.engineCc ? `${Number((d.engineCc / 1000).toFixed(2))}L` : ''
+  const engine = d.engineCc ? `${Math.round(Number(d.engineCc))}CC` : ''
   const specs: [string, string][] = [
     ['REGISTRATION YEAR', d.mfgYear ? String(d.mfgYear) : '—'],
     ['LISTED MILEAGE', d.mileageKm != null ? `~${Number(d.mileageKm).toLocaleString('en-MY')} km` : '—'],
@@ -211,7 +208,7 @@ export async function renderPoster(d: PosterCar, opts: PosterOptions): Promise<H
 
   // ── price: A Slide = a dark MARKET PRICE pentagon whose point cuts into the big OUR PRICE box (the border forms the arrow); one box when there is no market price.
   //    The A Slide price always ends with "NEGO". B Slide = one SELLING PRICE box. ──
-  const our = opts.postingPrice && opts.postingPrice > 0 ? opts.postingPrice : null
+  const our = (b2b ? opts.marketPrice : opts.postingPrice) && (b2b ? opts.marketPrice : opts.postingPrice)! > 0 ? (b2b ? opts.marketPrice : opts.postingPrice) as number : null     // the broker slide shows the market price as its figure
   const market = !b2b && opts.marketPrice && our && opts.marketPrice > our ? opts.marketPrice : null     // only when it really is higher
   const BW = W - 2 * PAD
   const priceBox = (x: number, w: number) => {
@@ -264,7 +261,7 @@ export async function renderPoster(d: PosterCar, opts: PosterOptions): Promise<H
     bigPrice(rm(our as number), ox, priceTop + 138, xr - x2 - 60, 100, 36, true)
   } else {
     priceBox(PAD, BW)
-    label(b2b ? 'SELLING PRICE' : 'OUR PRICE', W / 2, priceTop + 56, 'rgba(255,255,255,.95)', 24)
+    label(b2b ? 'MARKET PRICE' : 'OUR PRICE', W / 2, priceTop + 56, 'rgba(255,255,255,.95)', 24)
     if (our) bigPrice(rm(our), W / 2, priceTop + 140, 820, 104, 44, !b2b)
     else { ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; fitFont(ctx, 'ASK FOR PRICE', '900', 104, 44, 820); ctx.fillText('ASK FOR PRICE', W / 2, priceTop + 140) }
   }

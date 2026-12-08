@@ -45,8 +45,8 @@
             <b>Join the AIM members</b>
             <p>Members see every open auction car with its import cost in RM, and place their bid orders themselves.</p>
             <div class="wacts">
-              <NuxtLink :to="{ path: '/register', query: refCode ? { ref: refCode } : {} }" class="btn">Join us</NuxtLink>
-              <NuxtLink to="/login" class="btn ghost">I am a member: sign in</NuxtLink>
+              <a :href="joinUrl('/register')" class="btn jn">Join us</a>
+              <a :href="joinUrl('/login')" class="btn ghost jn">I am a member: sign in</a>
             </div>
           </div>
           <a href="https://www.paw-j.com" target="_blank" rel="noopener" class="wsite">Know more about us at www.paw-j.com</a>
@@ -66,6 +66,12 @@ const route = useRoute()
 const now = useNow()
 const token = route.params.token as string
 const refCode = (route.query.ref as string) || ''
+// Register and sign-in belong to the AIM site. The staff hub does not have them, so always go to the AIM address (your own AIM app when testing on this PC).
+function joinUrl(path: string) {
+  const local = ['localhost', '127.0.0.1'].includes(location.hostname)
+  const base = local ? `${location.protocol}//${location.hostname}:3040` : outsiderUrl()
+  return base + path + (refCode && path === '/register' ? `?ref=${encodeURIComponent(refCode)}` : '')
+}
 const welcome = ref(false), box = ref<HTMLElement | null>(null)
 const list = ref<any>(null)
 const loading = ref(true)
@@ -119,4 +125,5 @@ watch(welcome, async (v) => { if (v) { await nextTick(); box.value?.focus() } })
 @keyframes wzin { from { opacity: 0; transform: scale(.55); } to { opacity: 1; transform: scale(1); } }
 @media (prefers-reduced-motion: reduce) { .wz-enter-active .wbox { animation: none; } .wz-enter-active, .wz-leave-active { transition: none; } }
 @media (max-width: 480px) { .wbox { padding: 22px 16px 16px; border-radius: 18px; } .wbox h2 { font-size: 19px; } .wacts .btn { flex: 1 1 100%; } }
+.jn { display: inline-flex; align-items: center; text-decoration: none; }
 </style>
