@@ -11,7 +11,9 @@ export default defineNuxtRouteMiddleware(async (to) => {
   const step = await useTwoStep().check(user.value.id)
   if (step !== 'ok') return to.path === '/two-step' ? undefined : navigateTo({ path: '/two-step', query: to.fullPath === '/' || to.path === '/login' ? {} : { next: to.fullPath } })
   if (to.path === '/two-step' && to.query.setup !== '1') return navigateTo('/')
-  if (to.path === '/login' || to.path === '/pending') return navigateTo(isJapan.value ? '/japan' : '/')
-  // Japan staff: the Japan screens and their own account
-  if (isJapan.value && !(to.path === '/japan' || to.path.startsWith('/japan/') || to.path === '/account' || to.path === '/two-step')) return navigateTo('/japan', { replace: true })
+  // the screens this person may open (an admin may open all); the database applies the same list
+  const acc = useAccess()
+  await acc.load()
+  if (to.path === '/login' || to.path === '/pending') return navigateTo(acc.first() || '/')
+  if (!acc.canPath(to.path)) { const f = acc.first(); return navigateTo(to.path === '/' && f ? f : '/no-access', { replace: true }) }
 })

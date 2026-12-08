@@ -91,3 +91,9 @@ input[type="checkbox"] { height: auto; width: auto; accent-color: var(--ac); }
 /* login */
 .login { max-width: 380px; margin: 10vh auto 0; display: flex; flex-direction: column; gap: 12px; }
 .login label { display: flex; flex-direction: column; gap: 6px; color: var(--mu); font-size: 12px; }
+
+/* thin scroll bars; the side menu's is accent coloured */
+* { scrollbar-width: thin; scrollbar-color: var(--s3) transparent; }
+.side { scrollbar-color: var(--ac) transparent; }
+::-webkit-scrollbar { width: 6px; height: 6px; } ::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--s3); border-radius: 6px; } .side::-webkit-scrollbar-thumb { background: var(--ac); }

@@ -34,7 +34,7 @@
         <h2 style="margin-bottom: 8px">People</h2>
         <div v-for="p in data.people" :key="p.id" class="who">
           <span class="n"><b>{{ p.name }}</b><span class="muted small">{{ p.email }}</span></span>
-          <span class="chip">{{ p.role === 'admin' ? 'Admin' : p.role === 'japan' ? 'Japan staff' : 'Staff' }}<template v-if="p.status !== 'active'"> · {{ p.status }}</template></span>
+          <span class="chip">{{ ({ admin: 'Admin', japan: 'Japan staff', manager: 'Manager', accounts: 'Accounts' } as Record<string, string>)[p.role] || 'Staff' }}<template v-if="p.status !== 'active'"> · {{ p.status }}</template></span>
           <span class="chip" :class="p.enrolled ? 'ok' : 'warn'">{{ p.enrolled ? 'Phone set up' : 'No phone yet' }}</span>
           <button v-if="isAdmin && p.enrolled && p.id !== user?.id" type="button" class="btn ghost sm" :disabled="busy" @click="reset(p)">Reset</button>
         </div>

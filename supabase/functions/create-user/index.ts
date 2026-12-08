@@ -22,7 +22,7 @@ Deno.serve(async (req) => {
 
     const b = await req.json()
     const email = String(b.email || '').trim().toLowerCase()
-    const role = ['ap_holder', 'staff', 'admin', 'japan'].includes(b.role) ? b.role : 'ap_holder'
+    const role = ['ap_holder', 'staff', 'admin', 'japan', 'manager', 'accounts'].includes(b.role) ? b.role : 'ap_holder'
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return reply(400, { error: 'Type a valid email address' })
     if (!b.redirect_to) return reply(400, { error: 'redirect_to is needed' })
     if (role !== 'ap_holder') {

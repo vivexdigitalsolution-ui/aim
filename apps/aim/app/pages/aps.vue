@@ -135,7 +135,7 @@
         <div class="grid2">
           <label class="f">Email *<input v-model="nu.email" type="email" autocomplete="off" /></label>
           <label class="f">Role
-            <select v-model="nu.role"><option value="ap_holder">AP holder</option><option v-if="isAdmin" value="staff">Staff</option><option v-if="isAdmin" value="japan">Japan staff (Japan screens only)</option><option v-if="isAdmin" value="admin">Admin</option></select>
+            <select v-model="nu.role"><option value="ap_holder">AP holder</option><option v-if="isAdmin" value="staff">Staff</option><option v-if="isAdmin" value="japan">Japan staff (Japan screens only)</option><option v-if="isAdmin" value="manager">Manager</option><option v-if="isAdmin" value="accounts">Accounts</option><option v-if="isAdmin" value="admin">Admin</option></select>
           </label>
           <label class="f">Company<input v-model="nu.company_name" /></label>
           <label class="f">Contact name<input v-model="nu.contact_name" /></label>

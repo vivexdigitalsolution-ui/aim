@@ -1,5 +1,5 @@
 export interface Profile {
-  id: string; role: 'admin' | 'staff' | 'ap_holder' | 'customer' | 'japan'; status: 'pending' | 'active' | 'suspended'
+  id: string; role: 'admin' | 'staff' | 'manager' | 'accounts' | 'ap_holder' | 'customer' | 'japan'; status: 'pending' | 'active' | 'suspended'
   expires_at?: string | null
   company_name: string | null; contact_name: string | null; phone: string | null; whatsapp: string | null
   email: string | null; address: string | null
@@ -27,7 +27,7 @@ export function useAuth() {
   const savedPlans = useState<Plan[] | null>('auth-plans', () => null)
   const plans = computed(() => savedPlans.value || BUILT_IN)
 
-  const isStaff = computed(() => profile.value?.role === 'admin' || profile.value?.role === 'staff')
+  const isStaff = computed(() => ['admin', 'staff', 'manager', 'accounts'].includes(profile.value?.role as string))
   const isAdmin = computed(() => profile.value?.role === 'admin')
   /** Japan staff: the Japan screens in the hub and the margin, nothing else (the database enforces it). */
   const isJapan = computed(() => profile.value?.role === 'japan')

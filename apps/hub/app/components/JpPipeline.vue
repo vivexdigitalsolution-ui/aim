@@ -5,13 +5,13 @@
       <span v-if="file.round > 1" class="chip warn">{{ t('Round ', 'ラウンド ') }}{{ file.round }}</span>
     </div>
 
-    <ol class="pipe" :aria-label="t('Steps', 'ステップ')">
+    <ScrollRow><ol class="pipe" :aria-label="t('Steps', 'ステップ')">
       <li v-for="(k, i) in line.steps" :key="k" :class="{ done: line.done[k], now: line.now === k, view: shown === k }" tabindex="0" :aria-current="line.now === k ? 'step' : undefined" @click="shown = k" @keydown.enter="shown = k">
         <div class="dot">{{ line.done[k] ? '✓' : i + 1 }}</div>
         <div class="lb">{{ pipe(k) }}</div>
         <div class="dt">{{ line.done[k] ? dateOf(k) : line.now === k ? t('now', '現在') : '' }}</div>
       </li>
-    </ol>
+    </ol></ScrollRow>
 
     <div class="nowbox" :class="{ other: shown !== line.now }">
       <div class="row wrap" style="gap: 8px; align-items: baseline">
@@ -94,7 +94,7 @@ function dateOf(k: PipelineStep) {
 }
 const BLURB: Record<PipelineStep, [string, string]> = {
   order: ['The order was taken', '受注済み'], bidding: ['Bidding or buying at the auction', 'オークションで入札・購入'], won: ['Won: inspection and transfer to the port', '落札:検査と港への搬送'],
-  sold: ['PAW-J stock sold to a buyer', 'PAW-J在庫を買い手に販売'], invoice: ['The invoice is made and sent to the dealer', '請求書を作成し送付'], deposit: ['The dealer’s deposit is in our bank', '手付金の入金'],
+  sold: ['PAW-J stock sold to a buyer', 'PAW-J在庫を買い手に販売'], invoice: ['Make and issue the invoice here. Nothing is sent automatically: send it to the dealer yourself.', 'ここで請求書を作成・発行します。自動送信はされません。ディーラーへは別途お送りください。'], deposit: ['The dealer’s deposit is in our bank', '手付金の入金'],
   port: ['The car is at the port: photos, engine number, parts and plates', '港:写真・エンジン番号・部品・プレート'], shipment: ['The vessel is booked and ETD / ETA entered', '船のブッキングとETD・ETA入力'],
   documents: ['The export documents are prepared', '輸出書類の準備'], shipped: ['The ship has sailed and we hold the B/L', '出港・B/L受領'], balance: ['The balance is fully in our bank (due 7 days before ETA)', '残金の全額入金(ETAの7日前が期限)'],
   originals: ['The original documents are couriered to the dealer', '原本をディーラーへ発送'], arrived: ['The car has arrived at the destination port', '仕向港に到着'], closed: ['The case is finished', '案件完了'],
@@ -148,17 +148,18 @@ async function submit() {
 
 <style scoped>
 .head { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; }
-.pipe { list-style: none; margin: 0; padding: 4px 0 0; display: flex; overflow-x: auto; scrollbar-width: thin; }
+.pipe { list-style: none; margin: 0; padding: 14px 14px 0; display: flex; }
 .pipe li { flex: 1 0 84px; min-width: 84px; position: relative; text-align: center; padding: 0 3px 6px; cursor: pointer; outline: none; }
 .pipe li::before { content: ""; position: absolute; top: 13px; left: -50%; width: 100%; height: 3px; background: var(--line); z-index: 0; transition: background .4s; }
 .pipe li:first-child::before { display: none; }
-.pipe li.done::before, .pipe li.now::before { background: var(--ok); }
+.pipe li.done::before { background: var(--ok); }
+.pipe li.now::before { background: var(--ok); }
 .dot { position: relative; z-index: 1; width: 28px; height: 28px; border-radius: 50%; margin: 0 auto 6px; display: grid; place-items: center; background: var(--s2); border: 2px solid var(--line); font-size: 13px; color: var(--mu); transition: all .3s; }
 .pipe li:hover .dot, .pipe li:focus-visible .dot { border-color: var(--ac); color: var(--ac); transform: scale(1.12); }
 .pipe li.view .dot { border-color: var(--ac); }
 .pipe li.done .dot { background: var(--ok); border-color: var(--ok); color: #0b2616; }
 .pipe li.now .dot { background: var(--ac); border-color: var(--ac); color: #fff; animation: blink 1.3s ease-in-out infinite; }
-@keyframes blink { 0%, 100% { box-shadow: 0 0 0 0 rgba(255, 107, 53, .65); opacity: 1; } 50% { box-shadow: 0 0 0 9px rgba(255, 107, 53, 0); opacity: .55; } }
+@keyframes blink { 0% { box-shadow: 0 0 0 0 rgba(255, 107, 53, .7); } 70%, 100% { box-shadow: 0 0 0 10px rgba(255, 107, 53, 0); } }
 @media (prefers-reduced-motion: reduce) { .pipe li.now .dot { animation: none; box-shadow: 0 0 0 4px rgba(255, 107, 53, .35); } }
 .lb { font-size: 12px; line-height: 1.25; color: var(--mu); } .pipe li.done .lb { color: var(--tx); } .pipe li.now .lb { color: var(--ac); font-weight: 700; }
 .dt { font-size: 11px; color: var(--mu); margin-top: 2px; min-height: 14px; }

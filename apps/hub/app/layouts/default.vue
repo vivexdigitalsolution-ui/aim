@@ -3,10 +3,11 @@
   <div v-else class="shell">
     <aside class="side hubside">
       <div class="brand"><div class="logo">HUB</div><div><b>PAW-J Hub</b><small>{{ isAdmin ? 'Admin' : isJapan ? 'Japan staff' : 'Staff' }}</small></div></div>
-      <nav class="groups" aria-label="Hub menu">
+      <nav ref="groupsEl" class="groups" aria-label="Hub menu">
+        <div ref="pillEl" class="pill" />
         <template v-for="g in groups" :key="g.title">
-          <div v-if="g.title" class="gt">{{ g.title }}</div>
-          <NuxtLink v-for="it in g.items" :key="it.to" :to="it.to" class="gl" :class="{ on: isOn(it) }"><span class="gi" v-html="NAV_ICONS[it.icon]" /><span class="grow">{{ it.label }}</span><span v-if="it.badge" class="n">{{ it.badge }}</span></NuxtLink>
+          <button v-if="g.title" type="button" class="gl gbtn" :aria-expanded="isOpen(g)" @click="toggle(g)"><span class="gi" v-html="NAV_ICONS[GICON[g.title] || 'lists']" /><span>{{ g.title }}</span><span class="grow" /><span v-if="!isOpen(g) && gBadge(g)" class="n">{{ gBadge(g) }}</span><svg class="chev" :class="{ flip: isOpen(g) }" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6" /></svg></button>
+          <NuxtLink v-for="it in (isOpen(g) ? g.items : [])" :key="it.to" :to="it.to" class="gl" :class="{ on: isOn(it), nested: !!g.title, top: !g.title }"><span v-if="!g.title" class="gi" v-html="NAV_ICONS[it.icon]" /><span class="grow">{{ it.label }}</span><span v-if="it.badge" class="n">{{ it.badge }}</span></NuxtLink>
         </template>
       </nav>
       <div class="sidefoot">
@@ -45,22 +46,40 @@ const pendingAps = useState<number | null>('pending-aps', () => null)
 const openRequests = useState<number | null>('open-requests', () => null)
 
 interface Item { to: string; label: string; short?: string; icon: string; badge?: number | null }
-// Japan staff see the Japan screens only
-const JAPAN: Item[] = [{ to: '/japan', label: 'Car files', short: 'Files', icon: 'orders' }, { to: '/japan/refunds', label: 'Refunds', icon: 'costing' }, { to: '/japan/estimate', label: 'Export estimate', short: 'Estimate', icon: 'calc' }, { to: '/japan/rates', label: 'Export rates', short: 'Rates', icon: 'prices' }]
-const groups = computed<{ title: string; items: Item[] }[]>(() => isJapan.value ? [{ title: 'Japan', items: JAPAN }] : [
+// the Japan screens (the car files themselves are under Orders)
+const JAPAN: Item[] = [{ to: '/japan/cash', label: 'Cash flow', short: 'Cash', icon: 'costing' }, { to: '/japan/refunds', label: 'Refunds', icon: 'costing' }, { to: '/japan/estimate', label: 'Export estimate', short: 'Estimate', icon: 'calc' }, { to: '/japan/rates', label: 'Export rates', icon: 'prices' }, { to: '/japan/lists', label: 'Japan lists', icon: 'lists' }]
+const allGroups = computed<{ title: string; items: Item[] }[]>(() => [
   { title: '', items: [{ to: '/', label: 'Home', icon: 'home' }, { to: '/alerts', label: 'Alerts', icon: 'bell', badge: alertCount.value || null }] },
   { title: 'Orders', items: [{ to: '/bids', label: 'Bid pipeline', short: 'Bids', icon: 'bids', badge: bidCount.value || null }, { to: '/japan', label: 'Japan car files', short: 'Files', icon: 'orders' }, { to: '/money', label: 'Orders & money', short: 'Money', icon: 'costing' }, { to: '/requests', label: 'Sourcing requests', icon: 'request', badge: openRequests.value || null }, { to: '/customers', label: 'Walk-in customers', icon: 'customers' }] },
   { title: 'Dealers', items: [{ to: '/aps', label: 'Dealers', icon: 'users', badge: pendingAps.value || null }, { to: '/membership', label: 'Membership', icon: 'upgrade' }, { to: '/introducers', label: 'Introducers', icon: 'users' }, { to: '/lists', label: 'Dealer lists', icon: 'lists' }] },
   { title: 'Cars', items: [{ to: '/cars', label: 'Cars', icon: 'cars' }, { to: '/calculator', label: 'Calculator', icon: 'calc' }, { to: '/history', label: 'History price', icon: 'history' }, { to: '/margin', label: 'Margin analysis', icon: 'margin' }, { to: '/explorer', label: 'Market explorer', icon: 'explorer' }, { to: '/offer', label: 'Offer report', icon: 'offer' }, { to: '/cif', label: 'CIF rates', icon: 'prices' }, { to: '/review', label: 'Docket review', icon: 'review', badge: reviewCount.value || null }, { to: '/targets', label: 'Scrape targets', icon: 'targets' }] },
-  { title: 'Money', items: [{ to: '/costing', label: 'Order costing', icon: 'costing' }, ...(isAdmin.value ? [{ to: '/commission', label: 'Commission', icon: 'costing' }] : []), { to: '/my-commission', label: 'My commission', icon: 'costing' }, { to: '/referrals', label: 'My referrals', icon: 'users' }, { to: '/money/company', label: 'Japan company', icon: 'orders' }] },
-  { title: 'Office', items: [{ to: '/kpi', label: 'KPIs', icon: 'chart' }, { to: '/segments', label: 'Segments', icon: 'segments' }, { to: '/market', label: 'Market prices', icon: 'prices' }, { to: '/status', label: 'System status', icon: 'review' }, { to: '/security', label: 'Security', icon: 'lock' }] },
+  { title: 'Money', items: [{ to: '/costing', label: 'Order costing', icon: 'costing' }, { to: '/commission', label: 'Commission', icon: 'costing' }, { to: '/my-commission', label: 'My commission', icon: 'costing' }, { to: '/referrals', label: 'My referrals', icon: 'users' }, { to: '/money/company', label: 'Japan company', icon: 'orders' }] },
+  { title: 'Japan', items: JAPAN },
+  { title: 'Office', items: [{ to: '/kpi', label: 'KPIs', icon: 'chart' }, { to: '/segments', label: 'Segments', icon: 'segments' }, { to: '/market', label: 'Market prices', icon: 'prices' }, { to: '/status', label: 'System status', icon: 'review' }, ...(isAdmin.value ? [{ to: '/staff', label: 'Staff accounts', icon: 'users' }, { to: '/access', label: 'Access control', icon: 'lock' }] : []), { to: '/security', label: 'Security', icon: 'lock' }] },
 ])
+// only the screens this person may open (the address bar and the database apply the same list)
+const { can } = useAccess()
+const groups = computed(() => allGroups.value.map((g) => ({ ...g, items: g.items.filter((i) => { const k = screenOf(i.to); return !k || can(k.key) }) })).filter((g) => g.items.length))
 const all = computed(() => groups.value.flatMap((g) => g.items))
-const bar = computed(() => (isJapan.value ? JAPAN.map((i) => i.to) : ['/', '/bids', '/money', '/aps']).map((t) => all.value.find((i) => i.to === t)!).filter(Boolean))
+const bar = computed(() => (isJapan.value ? ['/japan', '/japan/cash', '/japan/refunds', '/japan/estimate'] : ['/', '/bids', '/money', '/aps']).map((t) => all.value.find((i) => i.to === t)!).filter(Boolean))
 // the longest menu address that fits wins, so Japan company does not also light up Orders & money
 const current = computed(() => all.value.map((i) => i.to).filter((t) => (t === '/' ? route.path === '/' : route.path === t || route.path.startsWith(t + '/'))).sort((a, b) => b.length - a.length)[0] || '')
 const isOn = (it: Item) => it.to === current.value
 const moreOpen = ref(false)
+// the menu is long: each heading opens and closes its screens (the one you are on stays open)
+const GICON: Record<string, string> = { Orders: 'orders', Dealers: 'users', Cars: 'cars', Money: 'costing', Office: 'chart', Japan: 'orders', Staff: 'account' }
+const opened = ref<string[]>([])
+onMounted(() => { try { opened.value = JSON.parse(localStorage.getItem('hub-menu-open') || '[]') } catch { opened.value = [] } })
+const isOpen = (g: { title: string; items: Item[] }) => !g.title || opened.value.includes(g.title) || g.items.some(isOn)
+const gBadge = (g: { items: Item[] }) => g.items.reduce((n, i) => n + (i.badge || 0), 0)
+function toggle(g: { title: string; items: Item[] }) {
+  if (g.items.some(isOn)) return
+  opened.value = opened.value.includes(g.title) ? opened.value.filter((x) => x !== g.title) : [...opened.value, g.title]
+  try { localStorage.setItem('hub-menu-open', JSON.stringify(opened.value)) } catch { /* private mode */ }
+}
+const groupsEl = ref<HTMLElement>(), pillEl = ref<HTMLElement>()
+const { move: movePill } = useSlidePill(groupsEl, pillEl, '.gl.on', true, () => current.value)
+watch([groups, opened], () => nextTick(() => movePill(false)))
 watch(() => route.path, () => { moreOpen.value = false })
 
 async function loadCounts() {
@@ -88,11 +107,16 @@ async function logout() { await signOut(); await navigateTo('/login') }
 
 <style scoped>
 .hubside { overflow-y: auto; }
-.groups { display: flex; flex-direction: column; gap: 1px; }
+.groups { position: relative; display: flex; flex-direction: column; gap: 1px; }
+.groups .pill { height: 30px; border-radius: 9px; }
+.gbtn { width: 100%; background: none; border: 0; cursor: pointer; text-align: left; font-family: inherit; color: inherit; }
+.gbtn:hover { background: var(--s2); } .gl.top, .gl.nested { padding-right: 34px; }   /* the badges line up with the ones on the group headings, which have an arrow after them */
+.gl.nested { padding-left: 37px; color: var(--mu); } .gl.nested:hover { color: var(--tx); } .gl.nested.on { color: #1a0b05; }
+.chev { width: 14px; height: 14px; transition: transform .25s; } .chev.flip { transform: rotate(90deg); }
 .gt { font-size: 11px; letter-spacing: 1px; text-transform: uppercase; color: var(--mu); padding: 10px 10px 3px; }
-.gl { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 9px; font-size: 13.5px; }
+.gl { position: relative; z-index: 1; display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 9px; font-size: 13.5px; }
 .gl:hover { background: var(--s2); }
-.gl.on { background: var(--ac); color: #1a0b05; font-weight: 700; }
+.gl.on { color: #1a0b05; font-weight: 700; } .gl.on:hover { background: none; }
 .gi { display: inline-flex; width: 17px; height: 17px; flex: none; }
 .gi :deep(svg) { width: 100%; height: 100%; }
 .n { font-size: 10.5px; background: var(--acbg); color: var(--ac2); border-radius: 20px; padding: 1px 7px; font-weight: 700; }

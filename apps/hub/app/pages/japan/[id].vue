@@ -11,10 +11,10 @@
 
       <JpPipeline :key="'pipe' + f.id + f.round" :file="f" :stages="roundSteps" :inside="inside" :ticks="ticks" :money="moneyNow" :ship="shipNow" :problems="problems" :busy="busy" @mark="onMark" @tick="onTick" @changed="stamp++; load(true)" />
 
-      <div class="tabs" role="tablist" :aria-label="t('Sections', 'セクション')">
-        <span class="glider" :style="glide" />
-        <button v-for="x in TABS" :key="x.key" ref="tabBtns" type="button" role="tab" :class="{ on: tab === x.key }" :aria-selected="tab === x.key" @click="tab = x.key">{{ t(x.en, x.ja) }}</button>
-      </div>
+      <ScrollRow class="tabrow"><div ref="tabsEl" class="tabs" role="tablist" :aria-label="t('Sections', 'セクション')">
+        <div ref="pillEl" class="pill" />
+        <button v-for="x in TABS" :key="x.key" type="button" role="tab" :class="{ on: tab === x.key }" :aria-selected="tab === x.key" @click="tab = x.key">{{ t(x.en, x.ja) }}</button>
+      </div></ScrollRow>
 
       <div v-if="tab === 'over'" key="over" class="pane">
         <JpTodo :file="f" :stages="roundSteps" :inside="inside" :ticks="ticks" :busy="busy" @tick="onTick" />
@@ -147,11 +147,9 @@ const ticks = computed(() => new Set(tickRows.value.filter((x) => x.round === ro
 const line = computed(() => pipelineOf(f.value, roundSteps.value.map((s) => s.stage), inside.value.map((p) => p.step)))
 // ── the tabs ──
 const TABS = [{ key: 'over', en: 'Overview', ja: '概要' }, { key: 'costs', en: 'Costs', ja: '費用' }, { key: 'money', en: 'Money', ja: '入出金' }, { key: 'ship', en: 'Shipping & documents', ja: '船積み・書類' }]
-const tab = ref('over'), tabBtns = ref<HTMLElement[]>([])
-const glide = ref<Record<string, string>>({})
-const place = () => { const b = tabBtns.value[TABS.findIndex((x) => x.key === tab.value)]; if (b) glide.value = { left: b.offsetLeft + 'px', width: b.offsetWidth + 'px' } }
-watch(tab, () => nextTick(place)); watch(() => f.value?.id, () => nextTick(place))
-onMounted(() => window.addEventListener('resize', place)); onBeforeUnmount(() => window.removeEventListener('resize', place))
+const tab = ref('over')
+const tabsEl = ref<HTMLElement>(), pillEl = ref<HTMLElement>()
+useSlidePill(tabsEl, pillEl, 'button.on', false, () => tab.value + (f.value?.id || '') + (t('a', 'b')))
 const where = computed(() => standing(f.value, line.value.now))
 const price = computed(() => dealerCarPrice(f.value))
 
@@ -267,17 +265,18 @@ async function removeStep(u: any) {
   busy.value = false
 }
 
-onMounted(async () => { await load(); await loadPipe(); await nextTick(); place() })
+onMounted(async () => { await load(); await loadPipe() })
 </script>
 
 <style scoped>
-.tabs { position: relative; display: flex; gap: 4px; background: var(--s1); border: 1px solid var(--line); border-radius: 12px; padding: 5px; margin: 14px 0; overflow-x: auto; }
+.tabrow { margin: 14px 0; }
+.tabs { position: relative; display: flex; gap: 4px; background: var(--s1); border: 1px solid var(--line); border-radius: 12px; padding: 5px; min-width: max-content; }
+.tabs .pill { top: 5px; bottom: 5px; height: auto; right: auto; border-radius: 9px; }
 .tabs button { position: relative; z-index: 1; flex: 1 0 auto; background: none; border: 0; color: var(--mu); font: inherit; padding: 9px 18px; border-radius: 9px; cursor: pointer; transition: color .25s; white-space: nowrap; }
-.tabs button:hover { color: var(--tx); } .tabs button.on { color: #fff; font-weight: 600; }
-.glider { position: absolute; z-index: 0; top: 5px; bottom: 5px; border-radius: 9px; background: var(--ac); transition: left .3s cubic-bezier(.4, .1, .2, 1), width .3s cubic-bezier(.4, .1, .2, 1); box-shadow: 0 4px 14px rgba(255, 107, 53, .3); }
+.tabs button:hover { color: var(--tx); } .tabs button.on { color: var(--onac, #1a0b05); font-weight: 700; }
 .pane { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); animation: rise .35s ease; }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-@media (prefers-reduced-motion: reduce) { .pane { animation: none; } .glider { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .pane { animation: none; } }
 .cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 14px; align-items: start; }
 .kv { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--line); }
 .kv b { text-align: right; }

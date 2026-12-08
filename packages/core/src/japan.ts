@@ -28,7 +28,7 @@ export const STEP_TASKS: Record<PipelineStep, { key: string; en: string; ja: str
   bidding: [{ key: 'bid', en: 'Bid placed or car bought', ja: '入札または購入' }, { key: 'result', en: 'Result recorded', ja: '結果を記録' }],
   won: [{ key: 'inspection', en: 'Inspection done', ja: '検査完了' }, { key: 'paid_auction', en: 'Auction fee and car price paid', ja: 'オークション手数料と車両代を支払い' }, { key: 'to_port', en: 'Transfer to port arranged', ja: '港への搬送を手配' }],
   sold: [{ key: 'buyer', en: 'Buyer chosen from the dealer list', ja: '買い手をディーラー一覧から選択' }, { key: 'price', en: 'Price and deposit agreed', ja: '価格と手付金を合意' }],
-  invoice: [{ key: 'company', en: 'Invoice made out to the right company', ja: '請求先の会社を確認' }, { key: 'issued', en: 'Invoice issued and sent to the dealer', ja: '請求書を発行し送付' }],
+  invoice: [{ key: 'company', en: 'Invoice made out to the right company', ja: '請求先の会社を確認' }, { key: 'issued', en: 'Invoice issued, and sent to the dealer by us', ja: '請求書を発行し、当社からディーラーへ送付' }],
   deposit: [{ key: 'seen', en: 'Deposit seen in our bank', ja: '手付金の入金を確認' }, { key: 'receipt', en: 'Receipt recorded', ja: '入金を記録' }],
   port: [{ key: 'photos', en: 'Port photos taken', ja: '港で写真撮影' }, { key: 'engine', en: 'Engine number noted', ja: 'エンジン番号を確認' },
     { key: 'parts', en: 'Gear knob and carpet removed (couriered separately)', ja: 'シフトノブ・マットを外す(別便で送付)' }, { key: 'plates', en: 'Number plates removed (for deregistration)', ja: 'ナンバープレートを外す(抹消登録用)' },
