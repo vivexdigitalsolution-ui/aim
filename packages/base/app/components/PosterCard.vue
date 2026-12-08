@@ -205,7 +205,7 @@ async function copyImage() {
 
 <style scoped>
 .pd-overlay { position: fixed; inset: 0; z-index: 10050; background: rgba(0, 0, 0, .55); display: flex; align-items: center; justify-content: center; padding: 16px; }
-.pd-box { background: var(--card, #fff); color: var(--tx, #111); border-radius: 12px; width: min(1040px, 100%); max-height: 94vh; display: flex; flex-direction: column; box-shadow: 0 12px 40px rgba(0, 0, 0, .4); }
+.pd-box { background: var(--s1, var(--card, #fff)); color: var(--tx, #111); border-radius: 12px; width: min(1040px, 100%); max-height: 94vh; display: flex; flex-direction: column; box-shadow: 0 12px 40px rgba(0, 0, 0, .4); }
 .pd-head { display: flex; align-items: center; justify-content: space-between; padding: 8px 12px 0; border-bottom: 1px solid var(--line, #ddd); }
 .pd-title { margin: 0; padding: 10px 6px; font-size: 15px; }
 .pd-x { border: none; background: transparent; font-size: 24px; line-height: 1; cursor: pointer; color: inherit; }
