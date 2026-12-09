@@ -41,7 +41,7 @@
           <label class="f">Skip cars closing within (hours)<NumInput v-model="s.skip_hours" aria-label="Skip cars closing within hours" /></label>
           <label class="f">Which cars first<select v-model="s.order_by" aria-label="Which cars first"><option value="km">Lowest mileage</option><option value="year">Newest year</option><option value="random">Random</option></select></label>
           <label class="f">Type of sale<select v-model="s.kinds" aria-label="Type of sale"><option value="both">Bidding + One price</option><option value="bid">Bidding only</option><option value="one_price">One price only</option></select></label>
-          <label class="f ck2"><span>Only cars that already have a docket</span><span class="row" style="gap: 8px; justify-content: flex-start"><input v-model="s.need_docket" type="checkbox" class="ck" /> <span class="muted small">{{ s.need_docket ? 'Yes: they can be priced at once' : 'No: some will need a docket chosen' }}</span></span></label>
+          <label class="f">Cars without a saved docket<select v-model="s.need_docket" aria-label="Cars without a saved docket"><option :value="false">Include them</option><option :value="true">Leave them out</option></select></label>
         </div>
         <div class="f" style="margin-top: 14px">Auction grades to include
           <div class="chips" role="group" aria-label="Auction grades">
@@ -51,7 +51,7 @@
         <div class="row wrap" style="gap: 10px; margin-top: 14px; justify-content: flex-start">
           <button class="btn" :disabled="busy" @click="saveRules">Save the rules</button>
           <button class="btn ghost" :disabled="busy" @click="presets">Back to the standard rules</button>
-          <span class="muted small">Standard: 5 models, 5 cars each, up to 30,000 km, grades 4.5 / 5 / 6, both types.</span>
+          <span class="muted small">Standard: 5 models, 5 cars each, up to 30,000 km, grades 4.5 / 5 / 6, both types, cars without a docket included.</span>
         </div>
       </div>
 
@@ -86,8 +86,8 @@ import { fmtMytDateTime } from '@aim/core'
 
 const db = useDb()
 const err = ref(''), msg = ref(''), busy = ref(false), loading = ref(true)
-const GRADES: [string, string][] = [['S', 'S (unused)'], ['6', '6'], ['5', '5'], ['4.5', '4.5'], ['4', '4'], ['3.5', '3.5'], ['3', '3'], ['R', 'R (repaired)'], ['none', 'No grade']]
-const STANDARD = { models_per_day: 5, cars_per_model: 5, max_km: 30000, grades: ['4.5', '5', '6'], cooldown_days: 3, skip_hours: 6, order_by: 'km', kinds: 'both', need_docket: true }
+const GRADES: [string, string][] = [['S', 'S'], ['6', '6'], ['5', '5'], ['4.5', '4.5'], ['4', '4'], ['3.5', '3.5'], ['3', '3'], ['R', 'R']]
+const STANDARD = { models_per_day: 5, cars_per_model: 5, max_km: 30000, grades: ['4.5', '5', '6'], cooldown_days: 3, skip_hours: 6, order_by: 'km', kinds: 'both', need_docket: false }
 const s = reactive<any>({ ...STANDARD, last_run_at: null, last_run_models: [] })
 const favs = ref<any[]>([])
 const pickedCars = computed(() => (s.last_run_models || []).reduce((a: number, m: any) => a + Number(m.cars || 0), 0))
@@ -100,7 +100,7 @@ const bo = useCarFilterOptions(), po = useCarFilterOptions()
 const brands = computed(() => [...new Set([...bo.brands.value, ...po.brands.value])].sort())
 const models = computed(() => [...new Set([...bo.models.value, ...po.models.value])].sort((a, b) => a.localeCompare(b, 'en', { numeric: true })))
 const modelsLoading = computed(() => bo.modelsLoading.value || po.modelsLoading.value)
-const loadModels = (b: string) => Promise.all([bo.loadModels('bidding', b), po.loadModels('one_price', b)])
+const loadModels = (b: string) => quietly(() => Promise.all([bo.loadModels('bidding', b), po.loadModels('one_price', b)]))
 const nb = ref(''), nm = ref('')
 const listError = (e: any) => { err.value = 'The make and model lists could not be loaded: ' + e.message }
 
@@ -149,7 +149,7 @@ async function removeFav(f: any) {
 }
 
 onMounted(async () => {
-  bo.loadBrands('bidding').catch(listError); po.loadBrands('one_price').catch(listError)
+  quietly(() => Promise.all([bo.loadBrands('bidding'), po.loadBrands('one_price')])).catch(listError)      // quietly: the lists fill in behind the page, no loading box
   try { await loadAll() } catch (e: any) { err.value = /does not exist|schema cache/i.test(e.message) ? 'Run migration 113 in the Supabase SQL editor first.' : e.message } finally { loading.value = false }
 })
 </script>

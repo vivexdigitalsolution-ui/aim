@@ -172,8 +172,8 @@ const union = (a: string[], b: string[]) => [...new Set([...a, ...b])].sort((x, 
 const brands = computed(() => (kindSel.value === 'bidding' ? bo.brands.value : kindSel.value === 'one_price' ? po.brands.value : union(bo.brands.value, po.brands.value)))
 const models = computed(() => (kindSel.value === 'bidding' ? bo.models.value : kindSel.value === 'one_price' ? po.models.value : union(bo.models.value, po.models.value)))
 const modelsLoading = computed(() => bo.modelsLoading.value || po.modelsLoading.value)
-async function loadBrands() { await Promise.all([kindSel.value !== 'one_price' ? bo.loadBrands('bidding') : null, kindSel.value !== 'bidding' ? po.loadBrands('one_price') : null]) }
-async function loadModels(brandName: string) { await Promise.all([kindSel.value !== 'one_price' ? bo.loadModels('bidding', brandName) : null, kindSel.value !== 'bidding' ? po.loadModels('one_price', brandName) : null]) }
+async function loadBrands() { await quietly(() => Promise.all([kindSel.value !== 'one_price' ? bo.loadBrands('bidding') : null, kindSel.value !== 'bidding' ? po.loadBrands('one_price') : null])) }
+async function loadModels(brandName: string) { await quietly(() => Promise.all([kindSel.value !== 'one_price' ? bo.loadModels('bidding', brandName) : null, kindSel.value !== 'bidding' ? po.loadModels('one_price', brandName) : null])) }
 async function kindChanged() {
   model.value = ''
   try { await loadBrands() } catch (e: any) { listError(e) }

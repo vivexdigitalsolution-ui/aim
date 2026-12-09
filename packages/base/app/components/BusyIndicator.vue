@@ -4,7 +4,7 @@
       <div v-if="show" class="busy-bar" aria-hidden="true"><i /></div>
     </Transition>
     <Transition name="bp">
-      <div v-if="show && waited >= 2" class="busy-pill" :class="{ long: waited >= 12 }">
+      <div v-if="show && waited >= 6" class="busy-pill" :class="{ long: waited >= 12 }">
         <span class="spin lg" aria-hidden="true"></span>
         <span class="txt">
           <b>{{ waited >= 12 ? 'Still working ...' : 'Loading ...' }}</b>
@@ -19,7 +19,7 @@
 
 <script setup lang="ts">
 // Every request to the database (and every page change) counts. Under half a second nothing shows, so quick screens stay calm;
-// after that a bar runs along the top, after 2 s a box says the page is loading, and when it drags on the box says so and offers a reload.
+// after that a bar runs along the top, after 6 s a small box (it never dims or blocks the page) says the page is loading, and when it drags on the box says so and offers a reload.
 const count = useBusy()
 const router = useRouter()
 const show = ref(false), waited = ref(0)
@@ -50,7 +50,7 @@ onBeforeUnmount(() => { for (const t of [showT, hideT]) if (t) clearTimeout(t); 
 .busy-bar { position: fixed; left: 0; right: 0; top: 0; height: 3px; z-index: 5000; overflow: hidden; background: color-mix(in srgb, var(--ac, #ff6a3d) 22%, transparent); pointer-events: none; }
 .busy-bar i { position: absolute; top: 0; bottom: 0; width: 38%; background: var(--ac, #ff6a3d); border-radius: 3px; box-shadow: 0 0 10px var(--ac, #ff6a3d); animation: busyslide 1.15s ease-in-out infinite; }
 @keyframes busyslide { 0% { left: -40%; } 100% { left: 102%; } }
-.busy-pill { position: fixed; z-index: 4999; left: 50%; top: 42%; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 2px; max-width: min(440px, calc(100vw - 24px)); padding: 12px 18px; border-radius: 16px; border: 1px solid var(--ac, #ff6a3d); background: color-mix(in srgb, var(--s1, #15161b) 92%, transparent); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); box-shadow: 0 0 0 100vmax rgba(0, 0, 0, .28), 0 10px 34px rgba(0, 0, 0, .5); color: var(--tx, #fff); pointer-events: none; flex-wrap: wrap; }
+.busy-pill { position: fixed; z-index: 4999; left: 50%; top: 42%; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 2px; max-width: min(440px, calc(100vw - 24px)); padding: 12px 18px; border-radius: 16px; border: 1px solid var(--ac, #ff6a3d); background: color-mix(in srgb, var(--s1, #15161b) 92%, transparent); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); box-shadow: 0 10px 34px rgba(0, 0, 0, .5); color: var(--tx, #fff); pointer-events: none; flex-wrap: wrap; }
 .busy-pill .txt { display: flex; flex-direction: column; min-width: 0; }
 .busy-pill b { font-size: 14px; } .busy-pill small { color: var(--mu, #aaa); font-size: 12.5px; line-height: 1.35; }
 .busy-pill .sl { flex-basis: 100%; margin-top: 6px; font-size: 11px; word-break: break-all; opacity: .8; }

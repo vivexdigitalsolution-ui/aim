@@ -101,7 +101,7 @@ async function loadCounts() {
   if (l.count != null) newLeads.value = l.count
 }
 let timer: ReturnType<typeof setInterval> | null = null
-const tick = () => { if (!showShell.value || !isStaff.value) return; loadCounts(); loadStatus().catch(() => {}) }
+const tick = () => { if (!showShell.value || !isStaff.value) return; quietly(() => Promise.all([loadCounts(), loadStatus().catch(() => {})])) }      // quietly: a refresh in the background shows no loading box
 watch(showShell, tick)
 onMounted(() => { tick(); timer = setInterval(tick, 60_000) })
 onBeforeUnmount(() => { if (timer) clearInterval(timer) })

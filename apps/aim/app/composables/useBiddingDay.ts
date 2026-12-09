@@ -118,7 +118,7 @@ export function useBiddingDay(opts: { onePrice?: boolean } = {}) {
       tick.value = Date.now()
       n++
       const ended = day.mode === 'today' && day.at && Date.now() >= new Date(day.at).getTime()
-      if (ended || jstDate() !== loadedFor || n % 60 === 0) load().catch(() => {})
+      if (ended || jstDate() !== loadedFor || n % 60 === 0) quietly(load).catch(() => {})
     }, 1000)
   })
   onBeforeUnmount(() => { if (timer) clearInterval(timer) })

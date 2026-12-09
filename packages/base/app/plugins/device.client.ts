@@ -7,7 +7,7 @@ export default defineNuxtPlugin((nuxtApp) => {
       const { state } = useDeviceLock()
       if (document.visibilityState !== 'visible' || !user.value || profile.value?.role !== 'ap_holder' || profile.value.status !== 'active') return
       if (useRoute().path === '/verify') return
-      await checkDevice()
+      await quietly(() => checkDevice())
       if (state.value === 'verify') await navigateTo('/verify')
       else if (state.value === 'suspended') await navigateTo('/pending')
     })

@@ -77,7 +77,7 @@ async function loadCounts() {
   if (a.count != null) alertCount.value = a.count
 }
 let timer: ReturnType<typeof setInterval> | null = null
-onMounted(() => { loadCounts(); if (profile.value?.role === 'ap_holder') loadMyCars(); timer = setInterval(loadCounts, 60_000) })
+onMounted(() => { quietly(loadCounts); if (profile.value?.role === 'ap_holder') loadMyCars(); timer = setInterval(() => quietly(loadCounts), 60_000) })
 onBeforeUnmount(() => { if (timer) clearInterval(timer) })
 async function logout() { await signOut(); await navigateTo('/login') }
 </script>

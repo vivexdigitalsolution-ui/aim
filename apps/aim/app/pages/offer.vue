@@ -5,7 +5,7 @@
 
     <div v-if="err" class="err" style="margin-bottom: 10px">{{ err }}</div>
     <div v-if="msg" class="okmsg" style="margin-bottom: 10px">{{ msg }}</div>
-    <div v-if="autoCount" class="card autobar"><b>{{ autoCount }} car{{ autoCount === 1 ? '' : 's' }} picked by the Daily list.</b> <span class="muted small">Check the prices and the dockets, take off what you do not want, then publish.</span> <NuxtLink to="/autolist" class="ac small">Daily list settings</NuxtLink></div>
+    <div v-if="autoCount" class="card autobar"><b>{{ autoCount }} car{{ autoCount === 1 ? '' : 's' }} picked by the Daily list.</b> <span class="muted small">Check the prices and the dockets, take off what you do not want, then publish.</span> <NuxtLink to="/autolist" class="ac small">Daily list settings</NuxtLink> <button v-if="guessed.length" class="btn sm" :disabled="busy" @click="saveGuessed">Save the {{ guessed.length }} guessed docket{{ guessed.length === 1 ? '' : 's' }}</button></div>
     <div v-if="loading" class="muted"><span class="spin" aria-hidden="true"></span>Loading ...</div>
     <div v-else-if="!rows.length" class="card muted">No car picked yet. Open <NuxtLink to="/cars" class="ac">Cars</NuxtLink> and press <b>＋ Recommend</b> on the cars you want to offer.</div>
 
@@ -79,7 +79,8 @@
               <div class="dkl">
                 <span class="muted small">Docket</span>
                 <b>{{ r.docket ? r.docket.model : 'none yet' }}</b>
-                <span v-if="r.preview && !r.op" class="chip warn">Not saved yet</span>
+                <span v-if="r.guess" class="chip warn">Guessed: the only docket that fits</span>
+                <span v-else-if="r.preview && !r.op" class="chip warn">Not saved yet</span>
                 <span v-else-if="r.preview" class="chip">Used for this offer</span>
               </div>
               <div class="dka">
@@ -122,6 +123,17 @@ const intro = ref(''), wa = ref(''), token = ref(''), published = ref<string | n
 const waOk = computed(() => wa.value.replace(/[^0-9]/g, '').length >= 8)      // customers need a number to reach us on
 // a car can go out when it has a price. A bidding car's docket must be saved first; a One price car's may be only tried (it cannot be saved: its docket comes with the car)
 const canSend = (r: any) => r.p.importMyr != null && (!r.preview || r.op)
+const guessed = computed(() => rows.value.filter((r) => r.guess && r.preview && !r.op))
+async function saveGuessed() {
+  const list = guessed.value
+  if (!await askYes(`Save the docket for ${list.length} car${list.length === 1 ? '' : 's'}? Each one is the only docket that fits that car's make, model and engine. You can still change any of them.`, { title: 'Save the guessed dockets', ok: 'Save them' })) return
+  busy.value = true; err.value = ''; let bad = 0
+  for (const r of list) {
+    try { const cost = await dk.save(r.docket, { ...monthLot(r), pickedMonth: r.noMonth ? r.month : 0 }, 'chosen on the Offer report: the only docket that fits'); r.duty = cost ? cost.duty_myr : r.duty; r.preview = false; r.guess = false; reprice(r) } catch { bad++ }
+  }
+  board.loaded.value = false; busy.value = false
+  msg.value = `Saved ${list.length - bad} docket(s).` + (bad ? ` ${bad} could not be saved: open the car and press Save docket.` : '')
+}
 const autoCount = computed(() => rows.value.filter((r) => r.auto).length)
 const pubCount = computed(() => rows.value.filter(canSend).length)
 // the link goes out on the public AIM address (the hub is for staff only); when testing on this PC it stays on this PC
@@ -216,6 +228,13 @@ async function build() {
     }
     reprice(r)
     built.push(r)
+  }
+  // a bidding car with no docket yet: when exactly one docket fits its make, model and engine, use it (tried, not saved: "Save the guessed dockets" keeps them)
+  for (const r of built) {
+    if (r.op || r.docket || r.duty != null || !(r.month || r.lot.mfg_month)) continue
+    const pool = docketPool(refData.dockets, { ...r.lot, mfg_month: r.month || r.lot.mfg_month }).pool
+    if (pool.length !== 1) continue
+    try { const t = await dk.trial(pool[0]!, monthLot(r)); if (t.cost) { r.docket = pool[0]; r.duty = t.cost.duty_myr; r.preview = true; r.guess = true; reprice(r) } } catch { /* the docket can be picked on the card */ }
   }
   // the cars the Daily list picked (before migration 113 these columns do not exist: no Auto badges then)
   const au = new Set<string>()
