@@ -31,6 +31,17 @@
       </div>
 
       <div class="card sect">
+        <div class="row wrap" style="gap: 12px; justify-content: space-between; align-items: center">
+          <div style="min-width: 0; flex: 1 1 320px">
+            <h2 style="margin: 0 0 4px">Build it every morning</h2>
+            <div class="muted small">When this is On, the list is built by itself at 08:00 Malaysia time and staff get an alert: "Today's Recommend list is ready". You still check the prices, press Publish and send the link to the AP holders.</div>
+            <div class="muted small" style="margin-top: 4px">{{ s.last_auto_at ? 'Last morning run: ' + fmtMytDateTime(s.last_auto_at) + ' MYT (' + (s.last_auto_note || 'done') + ').' : 'It has not run by itself yet.' }}</div>
+          </div>
+          <div class="seg" role="group" aria-label="Build every morning"><button type="button" :class="{ on: s.auto_on }" :disabled="busy" @click="setAuto(true)">On</button><button type="button" :class="{ on: !s.auto_on }" :disabled="busy" @click="setAuto(false)">Off</button></div>
+        </div>
+      </div>
+
+      <div class="card sect">
         <h2>The rules</h2>
         <p class="muted small" style="margin: 0 0 12px">Every number can be changed. They apply the next time you build.</p>
         <div class="g4">
@@ -129,6 +140,11 @@ async function clearPicks() {
   if (!await askYes('Take the cars the machine picked off the Recommend list? Your own picks stay.', { title: 'Take the auto picks off', ok: 'Take them off' })) return
   await run(async () => { const { error } = await db.rpc('auto_pick_clear'); if (error) throw error; msg.value = 'The auto picks are off the Recommend list.'; await loadAll() })
 }
+const setAuto = (v: boolean) => run(async () => {
+  const { error } = await db.from('auto_pick_settings').update({ auto_on: v }).eq('id', true)
+  if (error) throw new Error(/auto_on|schema cache/i.test(error.message) ? 'Run migration 115 in the Supabase SQL editor first.' : error.message)
+  s.auto_on = v; msg.value = v ? 'On: the list will be built every morning at 08:00 Malaysia time.' : 'Off: the list is built only when you press the button.'
+})
 const toggleGrade = (g: string) => { s.grades = s.grades.includes(g) ? s.grades.filter((x: string) => x !== g) : [...s.grades, g] }
 const saveRules = () => run(async () => {
   if (!s.grades.length) throw new Error('Choose at least one grade.')
@@ -164,6 +180,9 @@ onMounted(async () => {
 .ck { width: 20px; height: 20px; flex: none; accent-color: var(--ac); }
 .ck2 .row { flex-wrap: wrap; } .ck2 .row span { min-width: 0; overflow-wrap: anywhere; }
 .ck2 { align-content: end; } .ck2 > span:first-child { line-height: 1.3; } .ck2 .row { min-height: 40px; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; flex: none; }
+.seg button { min-height: 40px; min-width: 72px; padding: 0 18px; background: transparent; color: var(--mu); border: 0; font-weight: 700; cursor: pointer; }
+.seg button.on { background: var(--ac); color: var(--onac, #1a0b05); }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .gc { min-height: 40px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--mu); font-weight: 600; cursor: pointer; }
 .gc.on { background: var(--ac); border-color: var(--ac); color: var(--onac, #1a0b05); }
