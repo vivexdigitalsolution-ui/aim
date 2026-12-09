@@ -4,7 +4,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
   if (to.path.startsWith('/t/') || to.path === '/reset') return
   // a walk-in buyer's introducer pages: no sign-in
   // the promo list for AP holders who have no login yet: the secret link is the key
-  if (to.path.startsWith('/p/')) return
+  if (to.path.startsWith('/p/') || to.path.startsWith('/w/')) return      // /w/ = the walk-in customer link
   if (to.path.startsWith('/r/') || to.path.startsWith('/confirm-intro/')) return
   await init()
   // the Terms, the Privacy Policy and About PAW-J: open to everyone, signed in or not

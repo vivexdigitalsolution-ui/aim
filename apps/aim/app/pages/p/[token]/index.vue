@@ -6,6 +6,8 @@
       <p class="muted" style="margin: 6px 0 0">It may have been replaced. Please ask us for the new link.</p>
     </div>
 
+    <LinkEnded v-else-if="list.expired" :whatsapp="list.whatsapp" />
+
     <template v-else>
       <div class="hd">
         <h1>Japan auction cars for you</h1>
@@ -15,16 +17,21 @@
       <div v-if="!list.items.length" class="card muted">{{ list.published_at ? 'Every car on this list has closed. Please ask us for the newest list.' : 'This list is not ready yet. Please ask us to send the link again in a moment.' }}</div>
 
       <div class="grid pl">
-        <NuxtLink v-for="c in list.items" :key="c.lot_id" :to="{ path: `/p/${token}/${c.lot_id}`, query: refCode ? { ref: refCode } : {} }" class="card car">
-          <div class="ph shield"><img v-if="c.photo" :src="c.photo" loading="lazy" alt="" /><span v-else class="muted small">no photo</span><span class="kb" :class="{ op: c.kind === 'one_price' }">{{ c.kind === 'one_price' ? 'One price' : 'Bidding' }}</span></div>
-          <div class="bd">
-            <b>{{ c.title }}</b>
-            <div class="muted small">{{ [c.year, c.km != null ? c.km.toLocaleString('en-US') + ' km' : null, c.grade ? 'Grade ' + grade(c.grade) : null].filter(Boolean).join(' · ') }}</div>
-            <div class="muted small">{{ c.venue }}<template v-if="c.closes_at"> · {{ c.kind === 'one_price' ? 'offer ends in' : 'closes in' }} {{ left(c.closes_at) }}</template></div>
-            <div class="imp"><span>Import price</span><b>RM {{ n(c.import_myr) }}</b></div>
-            <span class="btn ghost sm more">View car</span>
+        <div v-for="c in list.items" :key="c.lot_id" class="card car">
+          <NuxtLink :to="carTo(c)" class="lk">
+            <div class="ph shield"><img v-if="c.photo" :src="c.photo" loading="lazy" alt="" /><span v-else class="muted small">no photo</span><span class="kb" :class="{ op: c.kind === 'one_price' }">{{ c.kind === 'one_price' ? 'One price' : 'Bidding' }}</span></div>
+            <div class="bd">
+              <b>{{ c.title }}</b>
+              <div class="muted small">{{ [c.year, c.km != null ? c.km.toLocaleString('en-US') + ' km' : null, c.grade ? 'Grade ' + grade(c.grade) : null].filter(Boolean).join(' · ') }}</div>
+              <div class="muted small">{{ c.venue }}<template v-if="c.closes_at"> · {{ c.kind === 'one_price' ? 'offer ends in' : 'closes in' }} {{ left(c.closes_at) }}</template></div>
+              <div class="imp"><span>Import price</span><b>RM {{ n(c.import_myr) }}</b></div>
+            </div>
+          </NuxtLink>
+          <div class="act">
+            <WaButton v-if="waDigits" :href="waFor(c)" sm>WhatsApp: I want this car</WaButton>
+            <NuxtLink :to="carTo(c)" class="btn ghost sm det">Details</NuxtLink>
           </div>
-        </NuxtLink>
+        </div>
       </div>
       <p class="muted small" style="margin-top: 16px">Import price = the car, agent fee and shipping, duty, port clearance, inland transfer and AP fee, at the prices when this list was made{{ list.published_at ? ' (' + fmtMytDateTime(list.published_at) + ' MYT)' : '' }}. The final auction price can be higher or lower. Add your own margin.</p>
     </template>
@@ -89,6 +96,10 @@ const loading = ref(true)
 const grade = (g: string) => String(g).trim().replace(/^(\d+(?:\.\d+)?)[A-Z]$/, '$1')      // 4.5B is shown as 4.5
 const n = (v: number | null | undefined) => (v == null ? '—' : Math.round(Number(v)).toLocaleString('en-US'))
 const left = (iso: string) => timeLeft(iso, now.value).label
+const carTo = (c: any) => ({ path: `/p/${token}/${c.lot_id}`, query: refCode ? { ref: refCode } : {} })
+// the WhatsApp button: opens a chat to our number with the car and its page link already written, so we know which car they mean
+const waDigits = computed(() => String(list.value?.whatsapp || '').replace(/[^0-9]/g, ''))
+const waFor = (c: any) => `https://wa.me/${waDigits.value}?text=${encodeURIComponent('Hi, I am interested in ' + (c.title || 'this car') + (c.year ? ', ' + c.year : '') + (c.import_myr != null ? '. Import price RM ' + n(c.import_myr) : '') + '.\n' + location.origin + `/p/${token}/${c.lot_id}` + (refCode ? '?ref=' + encodeURIComponent(refCode) : ''))}`
 onMounted(async () => {
   try { const { data } = await db.rpc('promo_get', { p_token: token }); list.value = data } catch { list.value = null } finally { loading.value = false }
   // the welcome box opens once for each visit (the About PAW-J button opens it again)
@@ -99,7 +110,11 @@ watch(welcome, async (v) => { if (v) { await nextTick(); box.value?.focus() } })
 
 <style scoped>
 .pl { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
-.car { padding: 0; overflow: hidden; display: flex; flex-direction: column; text-decoration: none; color: inherit; }
+.car { padding: 0; overflow: hidden; display: flex; flex-direction: column; color: inherit; }
+.lk { display: flex; flex-direction: column; text-decoration: none; color: inherit; flex: 1; }
+.act { display: flex; gap: 8px; padding: 0 14px 14px; }
+.act :deep(.wab) { flex: 1.6; min-width: 0; padding: 0 8px; font-size: 13px; white-space: normal; text-align: center; line-height: 1.15; }
+.det { flex: 1; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; height: 40px; text-decoration: none; }
 .ph { aspect-ratio: 4 / 3; background: var(--s2); display: grid; place-items: center; overflow: hidden; position: relative; }
 .ph img { width: 100%; height: 100%; object-fit: cover; }
 .bd { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 3px; }
@@ -107,8 +122,7 @@ watch(welcome, async (v) => { if (v) { await nextTick(); box.value?.focus() } })
 .kb.op { background: var(--ac); color: var(--onac, #1a0b05); }
 .imp { display: flex; justify-content: space-between; align-items: baseline; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
 .imp span { color: var(--mu); font-size: 13px; } .imp b { font-size: 18px; }
-.more { margin-top: 10px; width: 100%; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; height: 38px; font-size: 14px; }
-.car:hover .more { border-color: var(--ac); color: var(--ac); }
+.car:hover .det { border-color: var(--ac); color: var(--ac); }
 
 .hd { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .hd h1 { margin: 0; }

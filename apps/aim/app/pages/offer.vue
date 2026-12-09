@@ -24,6 +24,7 @@
         <div class="row wrap pubrow" style="gap: 10px; justify-content: flex-start">
           <label class="f" style="margin: 0; flex: 1 1 280px">Words at the top of the page<input v-model="intro" maxlength="600" placeholder="Japan auction cars picked for you. Tell us which one you like." /></label>
           <label class="f" style="margin: 0">Our WhatsApp number (needed)<input v-model="wa" inputmode="tel" placeholder="60123456789" style="width: 190px" :aria-invalid="!waOk" /></label>
+          <label class="f" style="margin: 0">Link works for<select v-model.number="hours" aria-label="How long the link works"><option :value="24">1 day</option><option :value="48">2 days</option><option :value="72">3 days</option><option :value="168">7 days</option><option :value="336">14 days</option></select></label>
           <button class="btn" :disabled="busy || !waOk || !rows.some(canSend)" :title="waOk ? '' : 'Type our WhatsApp number first'" @click="publish">Publish {{ pubCount }} {{ pubCount === 1 ? 'car' : 'cars' }}</button>
         </div>
         <div v-if="!waOk" class="muted small" style="margin-top: 6px">Type our WhatsApp number (with the country code, for example 60123456789) to publish: it is the number customers reach us on.</div>
@@ -33,6 +34,13 @@
           <a :href="link" target="_blank" rel="noopener" class="btn ghost sm lbtn">Open</a>
           <button class="btn ghost sm lbtn" :disabled="busy" @click="newLink">New link</button>
         </div>
+        <div v-if="link && endsAt" class="row wrap" style="gap: 8px; margin-top: 8px; justify-content: flex-start; align-items: center">
+          <span class="chip" :class="ended ? 'warn' : 'ok'">{{ ended ? 'The link has ended' : 'The link ends in ' + endsIn }}</span>
+          <span class="muted small">{{ fmtMytDateTime(endsAt) }} MYT. After that the page shows "this link has ended" and our WhatsApp number.</span>
+          <button class="btn ghost sm" :disabled="busy" @click="setEnd(24)">+24 h</button>
+          <button v-if="!ended" class="btn ghost sm" :disabled="busy" @click="endNow">End now</button>
+        </div>
+        <div v-else-if="link" class="muted small" style="margin-top: 8px">This link was made before link times existed and never ends. Publish again to give it an end time.</div>
         <div v-if="published" class="muted small" style="margin-top: 6px">Last published {{ fmtMytDateTime(published) }} MYT. {{ liveCars }} car(s) still open on the page. Prices on the page are the ones at that time.</div>
       </div>
 
@@ -94,7 +102,7 @@
 </template>
 
 <script setup lang="ts">
-import { offerPricing, fmtMytDateTime, docketLine, docketPool } from '@aim/core'
+import { offerPricing, fmtMytDateTime, docketLine, docketPool, timeLeft } from '@aim/core'
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
@@ -106,6 +114,9 @@ const dk = useDocketSave()
 const refs = useReference()
 const rows = ref<any[]>([]), loading = ref(true), busy = ref(false), err = ref(''), msg = ref(''), copied = ref(false)
 const title = ref('Japan auction cars: import prices')
+const hours = ref(72), endsAt = ref<string | null>(null), nowT = useNow()      // how long the link works, and when it ends
+const ended = computed(() => !!endsAt.value && new Date(endsAt.value).getTime() <= nowT.value)
+const endsIn = computed(() => (endsAt.value ? timeLeft(endsAt.value, nowT.value).label : ''))
 const intro = ref(''), wa = ref(''), token = ref(''), published = ref<string | null>(null), liveCars = ref(0), linkCopied = ref(false)
 const waOk = computed(() => wa.value.replace(/[^0-9]/g, '').length >= 8)      // customers need a number to reach us on
 // a car can go out when it has a price. A bidding car's docket must be saved first; a One price car's may be only tried (it cannot be saved: its docket comes with the car)
@@ -114,7 +125,7 @@ const pubCount = computed(() => rows.value.filter(canSend).length)
 // the link goes out on the public AIM address (the hub is for staff only); when testing on this PC it stays on this PC
 const linkBase = () => (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? location.origin : outsiderUrl())
 const link = computed(() => (token.value && import.meta.client ? `${linkBase()}/p/${token.value}` : ''))
-async function loadLink() { const { data } = await db.rpc('promo_link_get'); if (data) { token.value = data.token; intro.value = data.intro || ''; wa.value = data.whatsapp || ''; published.value = data.published_at; liveCars.value = data.cars } }
+async function loadLink() { const { data } = await db.rpc('promo_link_get'); if (data) { token.value = data.token; intro.value = data.intro || ''; wa.value = data.whatsapp || ''; published.value = data.published_at; endsAt.value = data.expires_at || null; liveCars.value = data.cars } }
 async function publish() {
   if (!waOk.value) { err.value = 'Type our WhatsApp number first, so customers can reach us.'; return }
   const ok = rows.value.filter(canSend)
@@ -124,12 +135,14 @@ async function publish() {
     const cars = ok.map((r) => ({ lot_id: r.lot.id, kind: r.op ? 'one_price' : 'bid', title: `${r.lot.brand} ${r.model}`, year: r.lot.mfg_year, km: r.lot.mileage_km, grade: r.lot.grade, venue: r.lot.venue, body_myr: Math.round(r.p.bodyMyr), agent_myr: Math.round(r.p.agentMyr), import_myr: Math.round(r.p.importMyr), basis: r.basis,
       // the whole working, so the customer's page can show it and let them try their own CIF and fees
       body_jpy: r.p.bodyJpy, agent_jpy: r.p.agentJpy, rate: board.rate.value, duty_myr: Math.round(r.duty), port_myr: Math.round(board.fees.value.portMyr), inland_myr: Math.round(board.fees.value.inlandMyr), ap_fee_myr: Math.round(board.fees.value.apFeeMyr) }))
-    const { data, error } = await db.rpc('promo_publish', { p_rows: cars, p_intro: intro.value, p_whatsapp: wa.value })
+    const { data, error } = await db.rpc('promo_publish', { p_rows: cars, p_intro: intro.value, p_whatsapp: wa.value, p_hours: hours.value })
     if (error) throw error
     msg.value = `Published ${data} car(s). The link is ready to send.` + (ok.length < rows.value.length ? ` ${rows.value.length - ok.length} car(s) without a price, or with a docket not saved yet, were left out.` : '')
     await loadLink()
   } catch (e: any) { err.value = e.message } finally { busy.value = false }
 }
+async function setEnd(h: number) { busy.value = true; err.value = ''; try { const { error } = await db.rpc('promo_link_expiry', { p_hours: h }); if (error) throw error; await loadLink() } catch (e: any) { err.value = e.message } finally { busy.value = false } }
+async function endNow() { if (!await askYes('The link stops working now. Anyone who opens it will see "this link has ended". End it?', { title: 'End the link', ok: 'End now', danger: true })) return; await setEnd(0) }
 async function newLink() {
   if (!await askYes('The old link stops working at once. Anyone who has it will see "not valid". Make a new link?', { title: 'New link', ok: 'Make a new link' })) return
   busy.value = true

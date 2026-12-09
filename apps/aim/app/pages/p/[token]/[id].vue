@@ -2,6 +2,7 @@
   <div>
     <BackLink :to="`/p/${token}${refCode ? '?ref=' + encodeURIComponent(refCode) : ''}`">All cars</BackLink>
     <div v-if="loading" class="muted" style="margin-top: 14px"><span class="spin" aria-hidden="true"></span>Loading ...</div>
+    <LinkEnded v-else-if="car?.expired" :whatsapp="car.whatsapp" />
     <div v-else-if="!car" class="card" style="margin-top: 14px">
       <h2>This car is not available any more</h2>
       <p class="muted" style="margin: 6px 0 0">Its auction has closed, or the link was replaced. Please ask us for the newest list.</p>
@@ -52,10 +53,10 @@
         <div v-if="sent" class="okmsg">Thank you. We have your details and will contact you soon.</div>
         <template v-else>
           <div class="row wrap" style="gap: 8px; justify-content: flex-start">
+            <WaButton v-if="car.whatsapp" :href="waLink">WhatsApp: I want this car</WaButton>
             <button v-if="!onePrice" type="button" class="btn cb" :class="{ ghost: !!car.whatsapp, sel: kind === 'bid' }" @click="pick('bid')">I want to bid</button>
             <button type="button" class="btn cb" :class="{ ghost: true, sel: kind === 'buy' }" @click="pick('buy')">I want to buy</button>
             <button type="button" class="btn cb" :class="{ ghost: true, sel: kind === 'ask' }" @click="pick('ask')">Ask a question</button>
-            <a v-if="car.whatsapp" :href="waLink" target="_blank" rel="noopener" class="btn cb wa">WhatsApp us</a>
           </div>
           <form v-if="kind" class="frm" @submit.prevent="send">
             <label class="f">Your name<input v-model="f.name" required maxlength="120" autocomplete="name" /></label>
