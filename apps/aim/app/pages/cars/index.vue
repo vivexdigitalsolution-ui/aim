@@ -36,7 +36,6 @@
     <div class="muted small" style="margin: 12px 2px">{{ loading ? 'Loading ...' : total + ' car' + (total === 1 ? '' : 's') }}<template v-if="kind === 'bidding' && (nFeat || ftext)"> · with {{ [...featKeys.map(nameOf), ftext ? '“' + ftext + '”' : ''].filter(Boolean).join(' + ') }} <button class="lnkbtn" @click="clearFeat">clear</button></template><template v-if="hide && !loading && shown.length < cars.length"> · {{ cars.length - shown.length }} viewed hidden</template></div>
 
     <div class="grid cars" :class="{ reloading }" :aria-busy="reloading">
-      <div v-if="reloading" class="ldov" role="status"><div class="ldc"><span class="spin lg" aria-hidden="true"></span><span><b>Loading cars ...</b><small>Getting the list for you. One moment.</small></span></div></div>
       <component :is="isBack(c.id) ? 'div' : LinkTag" v-for="c in shown" :key="c.id" v-bind="isBack(c.id) ? {} : { to: c.op ? `/one-price/${c.id}` : `/cars/${c.id}` }" class="card car" :class="{ seen: viewed.has(c.id), 'turn-out': turn.get(c.id) === 'out', 'turn-in': turn.get(c.id) === 'in' }" @click="!isBack(c.id) && viewed.mark(c.id)">
         <div class="ph"><img v-if="c.photos?.[0]" :src="c.photos[0]" loading="lazy" alt="" /><span v-else>no photo</span>
           <span class="gl loc">{{ c.venue }}</span>
@@ -154,7 +153,7 @@ async function star(id: string, op = false) { try { await watch.toggle(id, op) }
 // the margin at the usual winning price (staff and Member plan); the cars page shows only this one number
 const marginMap = computed(() => {
   const m = new Map<string, number>()
-  if (!board.loaded.value) return m
+  if (!board.lots.value.length) return m
   for (const l of board.lots.value) { const e = board.evaluate(l, { targetPct: 12, reconMyr: 3000, apFeeMyr: board.fees.value.apFeeMyr }); if (e.atHistory) m.set(l.id, e.atHistory.profitMyr) }
   return m
 })
@@ -372,6 +371,7 @@ async function fetchPage(from: number) {
   total.value = count || 0
   flags.load((data || []).map((r: any) => r.id)).catch(() => {})
   loadCardPrices(data || [])
+  if (hasFeature('margin_tools')) board.loadFor(data || []).catch(() => {})      // the margin for the cars on screen only, not all 10,000+ open cars
   return data || []
 }
 // ── Find by feature (Member plan): what is on the car, read from its auction sheet. The cars page filters on it; the cards do not show it, the car page does ──
@@ -433,7 +433,6 @@ onMounted(async () => {
   url.restore(); viewed.load()
   watch.load().catch(() => {})
   recs.load().catch(() => {})
-  if (hasFeature('margin_tools')) board.load().catch(() => {})
   try {
     await loadRate()
     await loadPrefs()

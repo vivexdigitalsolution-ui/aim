@@ -24,7 +24,6 @@
     <div class="muted small" style="margin: 12px 2px">{{ loading ? 'Loading ...' : total + ' car' + (total === 1 ? '' : 's') }}<template v-if="hide && !loading && shown.length < cars.length"> · {{ cars.length - shown.length }} viewed hidden</template></div>
 
     <div class="grid cars" :class="{ reloading }" :aria-busy="reloading">
-      <div v-if="reloading" class="ldov" role="status"><div class="ldc"><span class="spin lg" aria-hidden="true"></span><span><b>Loading cars ...</b><small>Getting the list for you. One moment.</small></span></div></div>
       <NuxtLink v-for="c in shown" :key="c.id" :to="c.op ? `/one-price/${c.id}` : `/car/${c.id}`" class="card car" :class="{ seen: viewed.has(c.id) }" @click="viewed.mark(c.id)">
         <div class="ph"><img v-if="c.photos?.[0] && !broken.has(c.id)" :src="c.photos[0]" loading="lazy" alt="" @error="broken.add(c.id)" /><span v-else>no photo</span>
           <span v-if="c.venue" class="glass loc">{{ c.venue }}</span>

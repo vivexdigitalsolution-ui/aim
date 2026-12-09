@@ -72,18 +72,8 @@ export function useMarginBoard() {
     }
   }
 
-  async function load(force = false) {
-    if (loaded.value && !force) return
-    await loadFees()
-
-    const open: any[] = []
-    for (let from = 0; ; from += 1000) {
-      const { data, error } = await db.from('lots').select('id,brand,model,model_code,grade,color,mfg_year,mileage_km,start_price_jpy,photos,venue,auction_date,lot_no,bid_deadline')
-        .gt('bid_deadline', new Date().toISOString()).eq('my_eligible', true).order('bid_deadline').order('id').range(from, from + 999)
-      if (error) throw error
-      open.push(...(data || []))
-      if ((data || []).length < 1000) break
-    }
+  /** Turns lots (as read from the lots table) into board lots: catalog link, duty, market row, usual winning price. */
+  async function buildLots(open: any[], fresh = true): Promise<BoardLot[]> {
     const ids = open.map((l) => l.id)
     const cat = new Map<string, any>(), cost = new Map<string, number>(), parts = new Map<string, { dutyMyr: number; portMyr: number; inlandMyr: number }>()
     for (const part of chunks(ids, 100)) {
@@ -109,6 +99,8 @@ export function useMarginBoard() {
     }
 
     // market rows: the newest CarzNexus snapshot, plus every hand-entered (manual) price; a manual price overrides the snapshot for the same car and year
+    let mk: IdMarketRow[] = marketRows.value
+    if (fresh || !mk.length) {
     const latest = await db.from('market_stats').select('as_of').eq('source', 'carznexus').order('as_of', { ascending: false }).limit(1)
     marketAsOf.value = latest.data?.[0]?.as_of || null
     const fetchRows = async (q: () => any) => {
@@ -124,8 +116,9 @@ export function useMarginBoard() {
     const num = (r: any): IdMarketRow => ({ ...r, min_myr: Number(r.min_myr), p25_myr: Number(r.p25_myr), median_myr: Number(r.median_myr), p75_myr: Number(r.p75_myr), max_myr: Number(r.max_myr) })
     const snap = marketAsOf.value ? (await fetchRows(() => db.from('market_stats').select('*').eq('source', 'carznexus').eq('as_of', marketAsOf.value!))).map(num) : []
     const manual = (await fetchRows(() => db.from('market_stats').select('*').eq('source', 'manual').order('as_of', { ascending: false }))).map(num)
-    const mk: IdMarketRow[] = mergeManualRows(snap, manual)
+    mk = mergeManualRows(snap, manual)
     marketRows.value = mk
+    }
 
     const out: BoardLot[] = open.map((l) => {
       const c = cat.get(l.id)
@@ -139,10 +132,43 @@ export function useMarginBoard() {
     // the usual winning price, like for like (core historyPrice): the past sales of the same make and the very same model name (the trim is
     // part of it), from the year before to the year after. historyPrice then narrows them by chassis code, score, year, mileage and colour.
     await loadHistory(out.filter((l) => l.market && l.dutyMyr != null && l.mfg_year))
+    return out
+  }
+
+  async function load(force = false) {
+    if (loaded.value && !force) return
+    await loadFees()
+
+    const open: any[] = []
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await db.from('lots').select('id,brand,model,model_code,grade,color,mfg_year,mileage_km,start_price_jpy,photos,venue,auction_date,lot_no,bid_deadline')
+        .gt('bid_deadline', new Date().toISOString()).eq('my_eligible', true).order('bid_deadline').order('id').range(from, from + 999)
+      if (error) throw error
+      open.push(...(data || []))
+      if ((data || []).length < 1000) break
+    }
+    const out = await buildLots(open)
 
     lots.value = out
     stats.value = { open: out.length, noLink: out.filter((l) => l.level === 'none').length, noMarket: out.filter((l) => !l.market).length, noDuty: out.filter((l) => l.dutyMyr == null).length }
     loaded.value = true
+  }
+
+  /** Just the given cars (the ones on screen): the same numbers as load(), without reading all 10,000+ open cars. Adds them to lots; does not mark the board as fully loaded. */
+  async function loadFor(rows: any[]) {
+    const have = new Set(lots.value.map((l) => l.id))
+    const ids = [...new Set(rows.filter((r) => !r.op && !have.has(r.id)).map((r) => r.id as string))]
+    if (!ids.length) return
+    if (!(rate.value > 0)) await loadFees()
+    const got: any[] = []
+    for (const part of chunks(ids, 100)) {
+      const { data, error } = await db.from('lots').select('id,brand,model,model_code,grade,color,mfg_year,mileage_km,start_price_jpy,photos,venue,auction_date,lot_no,bid_deadline').in('id', part)
+      if (error) throw error
+      got.push(...(data || []))
+    }
+    const out = await buildLots(got, false)
+    const seen = new Set(lots.value.map((l) => l.id))
+    lots.value = [...lots.value, ...out.filter((l) => !seen.has(l.id))]
   }
 
   /** The numbers for one lot under the chosen target margin and recon cost. Pure: no database. */
@@ -157,5 +183,5 @@ export function useMarginBoard() {
     return { ...l, sellMyr, confidence, maxBid, headroom: l.history ? maxBid - l.history.price : null, atHistory: at ? { profitMyr: at.profitMyr, marginPct: at.marginPct, landedMyr: at.landedMyr } : null }
   }
 
-  return { lots, rate, fees, marketAsOf, marketRows, stats, loaded, load, loadFees, loadHistory, evaluate }
+  return { lots, rate, fees, marketAsOf, marketRows, stats, loaded, load, loadFor, loadFees, loadHistory, evaluate }
 }

@@ -10,7 +10,12 @@ export default defineNuxtPlugin(() => {
   if (!supabaseUrl || !supabaseKey) throw new Error('Supabase is not configured: set NUXT_PUBLIC_SUPABASE_URL and NUXT_PUBLIC_SUPABASE_KEY in .env')
   // every request is counted, so the busy bar can tell the person the page is working (BusyIndicator)
   const busy = useBusy()
-  const tracked: typeof fetch = async (...a) => { busy.value++; try { return await fetch(...a) } finally { busy.value = Math.max(0, busy.value - 1) } }
+  const pending = busyPending()
+  const tracked: typeof fetch = async (...a) => {
+    const u = String(typeof a[0] === 'string' ? a[0] : (a[0] as any)?.url || a[0]), t0 = Date.now(), rec = { u: (() => { try { return decodeURIComponent(u) } catch { return u } })().replace(/^https?:\/\/[^/]+/, '').slice(0, 140), t0 }
+    busy.value++; pending.push(rec)
+    try { return await fetch(...a) } finally { busy.value = Math.max(0, busy.value - 1); const i = pending.indexOf(rec); if (i >= 0) pending.splice(i, 1) }
+  }
   const supabase = createClient(supabaseUrl, supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false }, global: { fetch: tracked } })
   return { provide: { supabase } }
 })
