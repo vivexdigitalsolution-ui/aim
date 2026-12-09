@@ -17,9 +17,9 @@
           <NuxtLink :to="`/w/${token}/${c.lot_id}`" class="lk">
             <div class="ph shield"><img v-if="c.photo" :src="c.photo" loading="lazy" alt="" /><span v-else class="muted small">no photo</span></div>
             <div class="bd">
-              <b>{{ c.title }}</b>
+              <div><span v-if="c.kind === 'one_price'" class="kb">One price</span> <b>{{ c.title }}</b></div>
               <div class="muted small">{{ [c.year, c.km != null ? c.km.toLocaleString('en-US') + ' km' : null, c.grade ? 'Grade ' + grade(c.grade) : null].filter(Boolean).join(' · ') }}</div>
-              <div class="muted small">{{ c.venue }}<template v-if="c.closes_at"> · closes in {{ left(c.closes_at) }}</template></div>
+              <div class="muted small">{{ c.venue }}<template v-if="c.closes_at"> · {{ c.kind === 'one_price' ? 'offer ends in' : 'closes in' }} {{ left(c.closes_at) }}</template></div>
               <div class="imp"><span>Total import price</span><b>RM {{ n(c.total_myr) }}</b></div>
             </div>
           </NuxtLink>
@@ -64,6 +64,7 @@ onMounted(async () => {
 .bd { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 3px; }
 .imp { display: flex; justify-content: space-between; align-items: baseline; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
 .imp span { color: var(--mu); font-size: 13px; } .imp b { font-size: 19px; color: var(--ac); }
+.kb { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 9px; border-radius: 999px; background: var(--ac); color: var(--onac, #1a0b05); margin-right: 4px; }
 .act { display: flex; gap: 8px; padding: 0 14px 14px; }
 .act :deep(.wab) { flex: 1; min-width: 0; }
 .det { flex: 1; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; height: 40px; text-decoration: none; }

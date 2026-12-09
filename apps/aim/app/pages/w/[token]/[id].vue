@@ -15,7 +15,8 @@
       </div>
 
       <div class="card" style="margin-top: 14px">
-        <div class="muted small">{{ car.venue }}<template v-if="car.closes_at"> · closes in {{ left(car.closes_at) }}</template></div>
+        <div class="muted small">{{ car.venue }}<template v-if="car.closes_at"> · {{ car.kind === 'one_price' ? 'offer ends in' : 'closes in' }} {{ left(car.closes_at) }}</template></div>
+        <span v-if="car.kind === 'one_price'" class="kb">One price</span>
         <h1 style="margin-top: 4px">{{ car.title || car.brand + ' ' + car.model }}</h1>
         <div class="kv"><div v-for="r in specs" :key="r[0]"><small>{{ r[0] }}</small><b>{{ r[1] }}</b></div></div>
       </div>
@@ -76,5 +77,6 @@ onMounted(async () => {
 .bkr .lb { display: grid; gap: 1px; min-width: 0; color: var(--mu); } .bkr .lb small { font-size: 12px; color: var(--mu2); }
 .bkr .vl { flex: none; font-variant-numeric: tabular-nums; }
 .bkr.sum { border-top: 2px solid var(--line); border-bottom: 0; font-size: 18px; } .bkr.sum .lb { color: inherit; } .tot { color: var(--ac); font-size: 22px; }
+.kb { display: inline-block; margin-top: 6px; font-size: 11px; font-weight: 700; padding: 2px 9px; border-radius: 999px; background: var(--ac); color: var(--onac, #1a0b05); }
 .card .wbig { width: 100%; height: 50px; font-size: 15px; }
 </style>
