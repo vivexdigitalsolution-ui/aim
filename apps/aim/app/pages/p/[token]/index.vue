@@ -14,6 +14,10 @@
         <button type="button" class="btn ghost sm about" @click="welcome = true">About PAW-J</button>
       </div>
       <p class="sub" style="white-space: pre-line">{{ list.intro || 'Cars from the Japan auctions that we picked for AP holders. Open a car to see the photos and the import price. Tell us which one you like and we will look after you.' }}</p>
+      <div v-if="list.items.length && waDigits" class="more top">
+        <div><b>Want more models, or the full list?</b><span class="muted small">This page shows only a small part of what is at the Japan auctions today. We can send you every model and grade with import prices. Tell us what you are looking for.</span></div>
+        <WaButton :href="moreWa" class="morebtn">WhatsApp: send me more models</WaButton>
+      </div>
       <div v-if="!list.items.length" class="card muted">{{ list.published_at ? 'Every car on this list has closed. Please ask us for the newest list.' : 'This list is not ready yet. Please ask us to send the link again in a moment.' }}</div>
 
       <div class="grid pl">
@@ -32,6 +36,10 @@
             <NuxtLink :to="carTo(c)" class="btn ghost sm det">Details</NuxtLink>
           </div>
         </div>
+      </div>
+      <div v-if="list.items.length && waDigits" class="more end">
+        <div><b>Want more models, or the full list?</b><span class="muted small">This page shows only a small part of what is at the Japan auctions today. We can send you every model and grade with import prices. Tell us what you are looking for.</span></div>
+        <WaButton :href="moreWa" class="morebtn">WhatsApp: send me more models</WaButton>
       </div>
       <p class="muted small" style="margin-top: 16px">Import price = the car, agent fee and shipping, duty, port clearance, inland transfer and AP fee, at the prices when this list was made{{ list.published_at ? ' (' + fmtMytDateTime(list.published_at) + ' MYT)' : '' }}. The final auction price can be higher or lower. Add your own margin.</p>
     </template>
@@ -99,6 +107,7 @@ const left = (iso: string) => timeLeft(iso, now.value).label
 const carTo = (c: any) => ({ path: `/p/${token}/${c.lot_id}`, query: refCode ? { ref: refCode } : {} })
 // the WhatsApp button: opens a chat to our number with the car and its page link already written, so we know which car they mean
 const waDigits = computed(() => String(list.value?.whatsapp || '').replace(/[^0-9]/g, ''))
+const moreWa = computed(() => `https://wa.me/${waDigits.value}?text=${encodeURIComponent('Hi, I saw your recommended list. I would like to see more models, or the full list. I am looking for: ')}`)
 const waFor = (c: any) => `https://wa.me/${waDigits.value}?text=${encodeURIComponent('Hi, I am interested in ' + (c.title || 'this car') + (c.year ? ', ' + c.year : '') + (c.import_myr != null ? '. Import price RM ' + n(c.import_myr) : '') + '.\n' + location.origin + `/p/${token}/${c.lot_id}` + (refCode ? '?ref=' + encodeURIComponent(refCode) : ''))}`
 onMounted(async () => {
   try { const { data } = await db.rpc('promo_get', { p_token: token }); list.value = data } catch { list.value = null } finally { loading.value = false }
@@ -109,6 +118,11 @@ watch(welcome, async (v) => { if (v) { await nextTick(); box.value?.focus() } })
 </script>
 
 <style scoped>
+.more { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; border: 1px solid var(--ac); border-radius: 14px; padding: 14px 16px; background: color-mix(in srgb, var(--ac) 8%, var(--s1)); margin: 4px 0 16px; }
+.more > div { flex: 1 1 280px; display: grid; gap: 4px; min-width: 0; } .more b { font-size: 16px; }
+.more.end { margin-top: 18px; }
+.more :deep(.morebtn) { flex: 0 1 300px; min-height: 46px; }
+@media (max-width: 560px) { .more :deep(.morebtn) { flex: 1 1 100%; } }
 .pl { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
 .car { padding: 0; overflow: hidden; display: flex; flex-direction: column; color: inherit; }
 .lk { display: flex; flex-direction: column; text-decoration: none; color: inherit; flex: 1; }

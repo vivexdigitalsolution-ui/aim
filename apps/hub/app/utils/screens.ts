@@ -17,6 +17,7 @@ export const SCREENS: Screen[] = [
   { key: "margin", label: "Margin analysis", group: "Cars", to: "/margin", def: "M" },
   { key: "explorer", label: "Market explorer", group: "Cars", to: "/explorer", def: "MS" },
   { key: "offer", label: "Recommend list", group: "Cars", to: "/offer", def: "MS" },
+  { key: "autolist", label: "Daily list", group: "Cars", to: "/autolist", def: "MS" },
   { key: "walkin", label: "Walk-in customers", group: "Cars", to: "/customers", def: "MS" },
   { key: "cif", label: "CIF rates", group: "Cars", to: "/cif", def: "M" },
   { key: "docket", label: "Docket review", group: "Cars", to: "/review", def: "MS" },

@@ -5,6 +5,7 @@
 
     <div v-if="err" class="err" style="margin-bottom: 10px">{{ err }}</div>
     <div v-if="msg" class="okmsg" style="margin-bottom: 10px">{{ msg }}</div>
+    <div v-if="autoCount" class="card autobar"><b>{{ autoCount }} car{{ autoCount === 1 ? '' : 's' }} picked by the Daily list.</b> <span class="muted small">Check the prices and the dockets, take off what you do not want, then publish.</span> <NuxtLink to="/autolist" class="ac small">Daily list settings</NuxtLink></div>
     <div v-if="loading" class="muted"><span class="spin" aria-hidden="true"></span>Loading ...</div>
     <div v-else-if="!rows.length" class="card muted">No car picked yet. Open <NuxtLink to="/cars" class="ac">Cars</NuxtLink> and press <b>＋ Recommend</b> on the cars you want to offer.</div>
 
@@ -48,7 +49,7 @@
         <div v-for="r in rows" :key="r.key" class="card car">
           <div class="ph"><PhotoCarousel :photos="r.lot.photos" :sheet="r.lot.sheet_url" /></div>
           <div class="body">
-            <div class="row"><span class="kb" :class="{ op: r.op }" :title="r.op ? 'Fixed price, the first buyer takes it' : 'Bid at the auction'">{{ r.op ? 'One price' : 'Bidding' }}</span><button class="btn ghost sm noprint" title="Take off the list" @click="remove(r)">✕</button></div>
+            <div class="row"><span v-if="r.auto" class="kb autob" title="Picked by the Daily list">Auto</span><span class="kb" :class="{ op: r.op }" :title="r.op ? 'Fixed price, the first buyer takes it' : 'Bid at the auction'">{{ r.op ? 'One price' : 'Bidding' }}</span><button class="btn ghost sm noprint" title="Take off the list" @click="remove(r)">✕</button></div>
             <b class="nm">{{ r.lot.brand }} {{ r.model }}</b>
             <div class="muted small">{{ [r.lot.mfg_year, r.lot.mileage_km != null ? r.lot.mileage_km.toLocaleString('en-US') + ' km' : null, r.lot.grade ? 'Grade ' + r.lot.grade : null, r.lot.venue].filter(Boolean).join(' · ') }}</div>
             <table v-if="r.p.importMyr != null" class="spec top">
@@ -121,6 +122,7 @@ const intro = ref(''), wa = ref(''), token = ref(''), published = ref<string | n
 const waOk = computed(() => wa.value.replace(/[^0-9]/g, '').length >= 8)      // customers need a number to reach us on
 // a car can go out when it has a price. A bidding car's docket must be saved first; a One price car's may be only tried (it cannot be saved: its docket comes with the car)
 const canSend = (r: any) => r.p.importMyr != null && (!r.preview || r.op)
+const autoCount = computed(() => rows.value.filter((r) => r.auto).length)
 const pubCount = computed(() => rows.value.filter(canSend).length)
 // the link goes out on the public AIM address (the hub is for staff only); when testing on this PC it stays on this PC
 const linkBase = () => (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? location.origin : outsiderUrl())
@@ -215,6 +217,12 @@ async function build() {
     reprice(r)
     built.push(r)
   }
+  // the cars the Daily list picked (before migration 113 these columns do not exist: no Auto badges then)
+  const au = new Set<string>()
+  const [a1, a2] = await Promise.all([db.from('recommend_picks').select('lot_id').eq('auto', true).limit(2000), db.from('recommend_picks_one_price').select('one_price_id').eq('auto', true).limit(2000)])
+  for (const x of a1.data || []) au.add(x.lot_id)
+  for (const x of a2.data || []) au.add(x.one_price_id)
+  for (const r of built) r.auto = au.has(r.key)
   rows.value = built.sort((a: any, b: any) => (a.lot.brand + a.model).localeCompare(b.lot.brand + b.model))
 }
 
@@ -309,6 +317,8 @@ onMounted(async () => { try { await Promise.all([build(), loadLink().catch(() =>
 .ph { padding: 12px 14px 0; }
 .body { padding: 12px 14px 14px; }
 .spec { width: 100%; border-collapse: collapse; margin-top: 8px; } .spec td { padding: 5px 0; border-bottom: 1px solid var(--line); } .spec td:first-child { color: var(--mu); }
+.autobar { margin-bottom: 14px; display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: baseline; border-color: var(--ac); }
+.kb.autob { background: transparent; color: var(--ac); margin-right: 6px; }
 .kb { display: inline-block; font-size: 11.5px; font-weight: 700; letter-spacing: .3px; padding: 3px 10px; border-radius: 999px; background: var(--ac); border: 1px solid var(--ac); color: var(--onac, #1a0b05); }
 .nm { display: block; margin-top: 6px; }
 .mrow { display: grid; gap: 4px; }
