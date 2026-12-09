@@ -58,7 +58,7 @@
         <!-- closing soon -->
         <div class="card">
           <div class="row"><div class="sect">Closing soon</div><NuxtLink to="/cars?sort=closing" class="small">View all</NuxtLink></div>
-          <div v-if="loading" class="muted">Loading ...</div>
+          <div v-if="loading" class="muted"><span class="spin" aria-hidden="true"></span>Loading ...</div>
           <div class="strip">
             <NuxtLink v-for="c in soon" :key="c.id" :to="`/car/${c.id}`" class="mini">
               <div class="ph"><img v-if="c.photos?.[0] && !broken.has(c.id)" :src="c.photos[0]" loading="lazy" alt="" @error="broken.add(c.id)" /><span v-else>no photo</span>

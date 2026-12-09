@@ -88,7 +88,7 @@
         </div>
       </div>
 
-      <div v-if="loading" class="muted" style="margin-top: 10px">Loading ...</div>
+      <div v-if="loading" class="muted" style="margin-top: 10px"><span class="spin" aria-hidden="true"></span>Loading ...</div>
       <div v-if="groups.length" class="scroll">
         <table class="tbl">
           <thead><tr><th>Source</th><th>Make / model</th><th>Years</th><th>Scores</th><th>Narrowed by</th><th>Scrapes · last run</th><th></th></tr></thead>

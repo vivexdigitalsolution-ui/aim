@@ -4,7 +4,7 @@
     <p class="sub">Type in a Malaysian price you have checked yourself. It is used for Today for you and Margin analysis straight away, and it overrides the CarzNexus figure for the same car and year. Delete it to fall back to CarzNexus.</p>
     <div v-if="err" class="err" style="margin-bottom: 12px">{{ err }}</div>
     <div v-if="done" class="okmsg" style="margin-bottom: 12px">{{ done }}</div>
-    <div v-if="loading" class="muted">Loading ...</div>
+    <div v-if="loading" class="muted"><span class="spin" aria-hidden="true"></span>Loading ...</div>
 
     <template v-else>
       <!-- cars waiting for a price -->

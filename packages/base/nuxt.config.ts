@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 
 export default defineNuxtConfig({
   ssr: false,
-  css: [fileURLToPath(new URL('./app/assets/money.css', import.meta.url))],
+  css: ['money', 'busy'].map((f) => fileURLToPath(new URL(`./app/assets/${f}.css`, import.meta.url))),
   runtimeConfig: {
     public: {
       appKind: 'full',

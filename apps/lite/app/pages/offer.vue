@@ -5,7 +5,7 @@
 
     <div v-if="err" class="err" style="margin-bottom: 10px">{{ err }}</div>
     <div v-if="msg" class="okmsg" style="margin-bottom: 10px">{{ msg }}</div>
-    <div v-if="loading" class="muted">Loading ...</div>
+    <div v-if="loading" class="muted"><span class="spin" aria-hidden="true"></span>Loading ...</div>
     <div v-else-if="!rows.length" class="card muted">No car picked yet. Open <NuxtLink to="/cars" class="ac">Cars</NuxtLink> and press <b>＋ Recommend</b> on the cars you want to offer.</div>
 
     <template v-else>

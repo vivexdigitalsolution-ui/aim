@@ -12,7 +12,7 @@
     </div>
 
     <div v-if="err" class="err" style="margin-bottom: 10px">{{ err }}</div>
-    <div v-if="loading" class="muted">{{ t('Loading ...', '読み込み中 ...') }}</div>
+    <div v-if="loading" class="muted"><span class="spin" aria-hidden="true"></span>{{ t('Loading ...', '読み込み中 ...') }}</div>
     <div v-else-if="!shown.length" class="card muted">{{ t('Nothing here.', '該当なし') }}</div>
     <div v-else class="grid">
       <NuxtLink v-for="f in shown" :key="f.id" :to="`/japan/${f.id}`" class="card file">

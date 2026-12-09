@@ -21,7 +21,7 @@
 
       <div class="card" aria-label="Accounts">
         <h2>Accounts <span class="muted small">({{ rows.length }})</span></h2>
-        <div v-if="loading" class="muted">Loading ...</div>
+        <div v-if="loading" class="muted"><span class="spin" aria-hidden="true"></span>Loading ...</div>
         <div class="tw"><table v-if="!loading" class="t">
           <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>Added</th><th class="actcell"><span class="sr">Actions</span></th></tr></thead>
           <tbody>

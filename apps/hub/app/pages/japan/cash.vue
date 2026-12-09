@@ -4,7 +4,7 @@
     <h1>{{ t('Cash flow', '資金繰り') }}</h1>
     <p class="sub">{{ t('Money expected in and out from the car files. It is not your bank balance.', '車両ファイル上の入出金予定です。銀行残高ではありません。') }}</p>
     <div v-if="err" class="err" style="margin-bottom: 10px">{{ err }}</div>
-    <div v-if="loading" class="muted">{{ t('Loading ...', '読み込み中 ...') }}</div>
+    <div v-if="loading" class="muted"><span class="spin" aria-hidden="true"></span>{{ t('Loading ...', '読み込み中 ...') }}</div>
     <template v-else-if="rows">
       <div class="tiles">
         <div class="card tile" :aria-label="t('Coming in, next 30 days', '今後30日の入金予定')"><div class="muted small">{{ t('Coming in, next 30 days', '今後30日の入金予定') }}</div><b class="up">{{ yen(sum.in30) }}</b></div>

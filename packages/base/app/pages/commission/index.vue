@@ -10,7 +10,7 @@
     </div>
     <div v-if="err" class="err" style="margin-bottom: 12px">{{ err }}</div>
     <div v-if="msg" class="okmsg" role="status" style="margin-bottom: 12px">{{ msg }}</div>
-    <div v-if="loading" class="muted">Loading ...</div>
+    <div v-if="loading" class="muted"><span class="spin" aria-hidden="true"></span>Loading ...</div>
     <template v-else-if="data">
       <div class="omtiles">
         <div class="omtile" data-tone="warn"><b>{{ commRM(sum('earned')) }}</b><span>to approve</span></div>

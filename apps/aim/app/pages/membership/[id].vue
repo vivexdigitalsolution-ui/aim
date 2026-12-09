@@ -2,7 +2,7 @@
   <div style="max-width: 980px">
     <NuxtLink to="/membership" class="ac">‹ All members</NuxtLink>
     <div v-if="err" class="err" style="margin: 12px 0">{{ err }}</div>
-    <div v-if="loading" class="muted">Loading ...</div>
+    <div v-if="loading" class="muted"><span class="spin" aria-hidden="true"></span>Loading ...</div>
     <template v-else-if="row">
       <h1 style="margin-top: 8px">{{ row.name }}</h1>
       <p class="sub">{{ row.contact }}</p>

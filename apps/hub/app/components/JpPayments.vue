@@ -20,7 +20,7 @@
       <h3>{{ t('We pay', '当社の支払') }}</h3>
       <p class="muted small">{{ t('What we pay out, with its due date, the day paid, and the invoice and receipt files, is in the Costs tab. Paid so far: ', '当社の支払(期限・支払日・請求書・領収書)は「費用」タブにあります。支払済み: ') }}<b>{{ yen(gave) }}</b></p>
     </template>
-    <div v-else class="muted small">{{ t('Loading ...', '読み込み中 ...') }}</div>
+    <div v-else class="muted small"><span class="spin" aria-hidden="true"></span>{{ t('Loading ...', '読み込み中 ...') }}</div>
   </div>
 </template>
 

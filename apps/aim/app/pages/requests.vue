@@ -28,7 +28,7 @@
     <div class="row wrap" style="gap: 8px; margin-bottom: 12px; justify-content: flex-start">
       <span v-for="t in tabs" :key="t.key" class="chip tag" :class="{ on: tab === t.key }" @click="tab = t.key">{{ t.label }} ({{ count(t.key) }})</span>
     </div>
-    <div v-if="loading" class="muted">Loading ...</div>
+    <div v-if="loading" class="muted"><span class="spin" aria-hidden="true"></span>Loading ...</div>
     <div v-else-if="!shown.length" class="card muted">{{ isStaff ? 'Nothing here.' : 'No requests yet.' }}</div>
 
     <div class="grid">

@@ -4,7 +4,7 @@
     <h1>Segments</h1>
     <p class="sub">The kinds of car a dealer can pick on their buy list (SUV, MPV ...). You decide which cars belong to each. A car belongs to a segment when its make matches and its model name contains the model you list. Leave the model empty to include every model of that make. The starter list is a first guess: please check it.</p>
     <div v-if="err" class="err" style="margin-bottom: 12px">{{ err }}</div>
-    <div v-if="loading" class="muted">Loading ...</div>
+    <div v-if="loading" class="muted"><span class="spin" aria-hidden="true"></span>Loading ...</div>
     <template v-else>
       <div class="grid">
         <div v-for="s in segments" :key="s.key" class="card">

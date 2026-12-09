@@ -34,7 +34,7 @@
           </div>
 
           <div class="mp-body">
-            <div v-if="loading" class="mp-empty">Loading ...</div>
+            <div v-if="loading" class="mp-empty"><span class="spin" aria-hidden="true"></span>Loading ...</div>
             <div v-else-if="!shown.length" class="mp-empty">{{ q ? 'Nothing matches “' + q + '”.' : emptyText }}</div>
             <section v-for="g in shown" :key="g.key" class="mp-group">
               <header v-if="g.label" class="mp-gh">

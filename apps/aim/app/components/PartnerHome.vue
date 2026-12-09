@@ -4,7 +4,7 @@
     <p class="sub">Bring dealers to AIM and Lite. Earn {{ commRM(d?.fee) }} for each car a dealer you brought buys, delivered and paid within {{ d?.months ?? 2 }} months of their sign-up.</p>
     <div v-if="err" class="err" style="margin-bottom: 12px">{{ err }}</div>
     <div v-if="msg" class="okmsg" role="status" style="margin-bottom: 12px">{{ msg }}</div>
-    <div v-if="loading && !d" class="muted">Loading ...</div>
+    <div v-if="loading && !d" class="muted"><span class="spin" aria-hidden="true"></span>Loading ...</div>
     <template v-if="d">
       <div class="omtiles">
         <div class="omtile"><b>{{ d.dealers.length }}</b><span>dealers signed up</span></div>

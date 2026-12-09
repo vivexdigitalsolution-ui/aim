@@ -35,7 +35,8 @@
     <div v-if="err" class="err" style="margin-top: 12px">{{ err }}</div>
     <div class="muted small" style="margin: 12px 2px">{{ loading ? 'Loading ...' : total + ' car' + (total === 1 ? '' : 's') }}<template v-if="kind === 'bidding' && (nFeat || ftext)"> · with {{ [...featKeys.map(nameOf), ftext ? '“' + ftext + '”' : ''].filter(Boolean).join(' + ') }} <button class="lnkbtn" @click="clearFeat">clear</button></template><template v-if="hide && !loading && shown.length < cars.length"> · {{ cars.length - shown.length }} viewed hidden</template></div>
 
-    <div class="grid cars">
+    <div class="grid cars" :class="{ reloading }" :aria-busy="reloading">
+      <div v-if="reloading" class="ldov" role="status"><div class="ldc"><span class="spin lg" aria-hidden="true"></span><span><b>Loading cars ...</b><small>Getting the list for you. One moment.</small></span></div></div>
       <component :is="isBack(c.id) ? 'div' : LinkTag" v-for="c in shown" :key="c.id" v-bind="isBack(c.id) ? {} : { to: c.op ? `/one-price/${c.id}` : `/cars/${c.id}` }" class="card car" :class="{ seen: viewed.has(c.id), 'turn-out': turn.get(c.id) === 'out', 'turn-in': turn.get(c.id) === 'in' }" @click="!isBack(c.id) && viewed.mark(c.id)">
         <div class="ph"><img v-if="c.photos?.[0]" :src="c.photos[0]" loading="lazy" alt="" /><span v-else>no photo</span>
           <span class="gl loc">{{ c.venue }}</span>
@@ -94,8 +95,8 @@
       <div class="modal card" role="dialog" aria-label="Find by feature">
         <div class="mhead"><h2>Find by feature</h2><button class="x" aria-label="Close" @click="fOpen = false">✕</button></div>
         <p class="muted small" style="margin: 0 0 10px">Every auction sheet is read, so you can filter by what is on the car, not only the model. Choose one or more options: a car must have all of them.</p>
-        <input v-model="dText" placeholder="Search the sheet text: Vellfire, Executive Lounge, TRD ..." @keyup.enter="applyFeat" />
-        <input v-model="dFind" class="optfind" placeholder="Find an option ..." />
+        <div class="sbox mbox"><input v-model="dText" placeholder="Search the sheet text: Vellfire, Executive Lounge, TRD ..." aria-label="Search the sheet text" @keyup.enter="applyFeat" /><button v-if="dText" class="clr" type="button" aria-label="Clear the sheet text" title="Clear" @click="clearText"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" /></svg></button></div>
+        <div class="sbox mbox"><input v-model="dFind" class="optfind" placeholder="Find an option ..." aria-label="Find an option" /><button v-if="dFind" class="clr" type="button" aria-label="Clear" title="Clear" @click="dFind = ''"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" /></svg></button></div>
         <div class="mbody">
           <div v-if="fLoad" class="muted">Loading the options ...</div>
           <div v-else-if="fErr" class="err">{{ fErr }}</div>
@@ -163,7 +164,7 @@ const prefId = ref(''), hide = ref(0), feat = ref(''), ftext = ref('')
 const viewed = useViewed()
 const flags = useCarFlags()
 const url = useUrlFilters('cars', { q, brand, model, kind, yearFrom, yearTo, maxRm, sort, pref: prefId, hide, feat, ftext }, { sort: 'closing' })
-const cars = ref<any[]>([]), total = ref(0), loading = ref(true), err = ref('')
+const cars = ref<any[]>([]), total = ref(0), loading = ref(true), reloading = ref(true), err = ref('')
 // the make and model lists come from the open cars of the chosen type of sale
 const { brands, models, modelsLoading, modelColumn, loadBrands, loadModels } = useCarFilterOptions()
 // the chosen value stays in its list while the list is loading (a filter remembered from before)
@@ -415,6 +416,8 @@ const chips = computed(() => {
   return [...c.entries()].filter(([k, n]) => CATALOG.some((d) => d.key === k) || (n >= 3 && learnedNames.value.has(k))).map(([key, n]) => ({ key, n, label: nameOf(key) })).filter((x) => !f || x.label.toLowerCase().includes(f) || draft.value.has(x.key)).sort((a, b) => b.n - a.n)
 })
 function toggleDraft(k: string) { const s = new Set(draft.value); s.has(k) ? s.delete(k) : s.add(k); draft.value = s }
+// the cross in the sheet-text box: empties it and, when a text search is on, drops it and refreshes the list (the pop-up stays open)
+async function clearText() { dText.value = ''; if (ftext.value) { ftext.value = ''; await reload() } }
 async function applyFeat() { feat.value = [...draft.value].join(','); ftext.value = dText.value.trim(); fOpen.value = false; await reload() }
 async function clearFeat() { feat.value = ''; ftext.value = ''; await reload() }
 // "Hide viewed": the cars opened before are left out; the page loads more by itself until it has a screenful
@@ -422,7 +425,7 @@ const shown = computed(() => (hide.value ? cars.value.filter((c) => !viewed.has(
 let autoMore = 0
 vueWatch([shown, loading], async () => { if (hide.value && !loading.value && shown.value.length < 12 && cars.value.length < total.value && autoMore < 6) { autoMore++; await more() } })
 function setHide(v: number) { hide.value = v; reload() }
-async function reload() { autoMore = 0; prefId.value = activePref.value?.id || ''; url.save(); loading.value = true; err.value = ''; try { cars.value = await fetchPage(0) } catch (e: any) { err.value = e.message } finally { loading.value = false } }
+async function reload() { autoMore = 0; prefId.value = activePref.value?.id || ''; url.save(); loading.value = true; reloading.value = true; err.value = ''; try { cars.value = await fetchPage(0) } catch (e: any) { err.value = e.message } finally { loading.value = false; reloading.value = false } }
 async function more() { loading.value = true; try { cars.value = [...cars.value, ...(await fetchPage(cars.value.length))] } catch (e: any) { err.value = e.message } finally { loading.value = false } }
 
 onMounted(async () => {
@@ -445,6 +448,7 @@ onMounted(async () => {
 <style scoped>
 .filters { display: flex; flex-wrap: wrap; gap: 10px; }
 .sbox { position: relative; flex: 1; min-width: 180px; display: flex; } .sbox input { width: 100%; padding-right: 36px; }
+.mbox { margin-bottom: 8px; } .mbox input { margin: 0; }
 .clr { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 24px; height: 24px; border-radius: 50%; border: 0; background: var(--s3); color: var(--mu); cursor: pointer; display: grid; place-items: center; padding: 0; }
 .clr svg { width: 11px; height: 11px; display: block; } .clr:hover, .clr:focus-visible { background: var(--ac); color: var(--onac, #1a0b05); }
 .cars { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); row-gap: 0; }
@@ -531,4 +535,9 @@ onMounted(async () => {
 }
 @media (max-width: 760px) { .pills { flex-wrap: wrap; } .cars { grid-template-columns: 1fr 1fr; gap: 10px; } .filters input, .filters select { flex: 1 1 140px; } }
 @media (max-width: 460px) { .cars { grid-template-columns: 1fr; } }
+.cars.reloading { position: relative; min-height: 260px; }
+.cars.reloading > .card { opacity: .35; filter: saturate(.6); transition: opacity .2s; pointer-events: none; }
+.ldov { position: absolute; inset: 0; z-index: 6; display: flex; justify-content: center; align-items: flex-start; padding-top: 70px; pointer-events: none; }
+.ldc { position: sticky; top: 110px; display: flex; align-items: center; gap: 2px; padding: 14px 22px; border-radius: 16px; border: 1px solid var(--ac); background: color-mix(in srgb, var(--s1, #15161b) 94%, transparent); box-shadow: 0 10px 34px rgba(0, 0, 0, .5); }
+.ldc span:last-child { display: flex; flex-direction: column; } .ldc b { font-size: 15px; } .ldc small { color: var(--mu); font-size: 12.5px; }
 </style>

@@ -7,7 +7,7 @@
     <div class="row wrap" style="gap: 8px; margin-bottom: 14px; justify-content: flex-start">
       <span v-for="x in tabs" :key="x.key" class="chip tag" :class="{ on: tab === x.key }" @click="tab = x.key">{{ x.label }} <small>{{ countOf(x.key) }}</small></span>
     </div>
-    <div v-if="loading" class="muted">{{ t('Loading ...', '読み込み中 ...') }}</div>
+    <div v-if="loading" class="muted"><span class="spin" aria-hidden="true"></span>{{ t('Loading ...', '読み込み中 ...') }}</div>
     <template v-else>
       <div class="card sum"><span>{{ t('Still waiting', '還付待ち合計') }}</span><b>{{ yen(totalOf('waiting')) }}</b><span v-if="rate > 0" class="muted small">RM {{ Math.round(totalOf('waiting') * rate).toLocaleString('en-US') }}</span><span v-if="late" class="chip warn">{{ t(`${late} past the expected date`, `予定日超過 ${late}件`) }}</span></div>
       <div v-if="!shown.length" class="card muted">{{ t('Nothing here.', '該当なし') }}</div>

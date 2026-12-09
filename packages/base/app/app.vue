@@ -3,4 +3,5 @@
     <NuxtPage />
   </NuxtLayout>
   <AskDialog />
+  <BusyIndicator />
 </template>

@@ -25,7 +25,7 @@
     <div class="row wrap" style="gap: 8px; margin-bottom: 10px; justify-content: flex-start">
       <select v-model="only" :aria-label="t('Show one cost', '費目で絞り込み')" style="max-width: 320px"><option value="">{{ t('All costs', 'すべての費目') }}</option><option v-for="i in costItems" :key="i.key" :value="i.key">{{ item(i.key, i.label) }}</option></select>
     </div>
-    <div v-if="loading" class="muted">{{ t('Loading ...', '読み込み中 ...') }}</div>
+    <div v-if="loading" class="muted"><span class="spin" aria-hidden="true"></span>{{ t('Loading ...', '読み込み中 ...') }}</div>
     <div v-else-if="!shown.length" class="card muted">{{ t('No rates yet.', '料金が未登録です。') }}</div>
     <div v-else class="card">
       <div v-for="r in shown" :key="r.id" class="line" :class="{ old: r.valid_from > today() }">

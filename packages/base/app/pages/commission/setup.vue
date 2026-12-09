@@ -4,7 +4,7 @@
     <h1 style="margin-top: 8px">Commission setup</h1>
     <p class="sub">Who earns what on each car, in ringgit. A change applies to new orders only.</p>
     <div v-if="err" class="err" style="margin-bottom: 12px">{{ err }}</div>
-    <div v-if="loading" class="muted">Loading ...</div>
+    <div v-if="loading" class="muted"><span class="spin" aria-hidden="true"></span>Loading ...</div>
     <template v-else-if="d">
       <div class="card" aria-label="Roles">
         <h2>Roles</h2>

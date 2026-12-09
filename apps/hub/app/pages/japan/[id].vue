@@ -3,7 +3,7 @@
     <JpNav />
     <BackLink to="/japan">{{ t('Car files', '車両ファイル') }}</BackLink>
     <div v-if="err" class="err" style="margin-bottom: 10px">{{ err }}</div>
-    <div v-if="loading" class="muted">{{ t('Loading ...', '読み込み中 ...') }}</div>
+    <div v-if="loading" class="muted"><span class="spin" aria-hidden="true"></span>{{ t('Loading ...', '読み込み中 ...') }}</div>
     <div v-else-if="!f" class="card muted">{{ t('This file was not found.', 'ファイルが見つかりません。') }}</div>
     <template v-else>
       <h1>{{ f.no }} · {{ [f.brand, f.model, f.mfg_year].filter(Boolean).join(' ') }}</h1>

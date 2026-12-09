@@ -3,7 +3,7 @@
     <h1>Earnings</h1>
     <p class="sub">{{ d?.under ? `Your dealers' commission is paid to ${d.under}, who shares it with you.` : `Commission on cars your dealers buy: ${commRM(d?.fee)} each, delivered and paid within ${d?.months ?? 2} months of their sign-up.` }}</p>
     <div v-if="err" class="err" style="margin-bottom: 12px">{{ err }}</div>
-    <div v-if="loading && !d" class="muted">Loading ...</div>
+    <div v-if="loading && !d" class="muted"><span class="spin" aria-hidden="true"></span>Loading ...</div>
     <template v-if="d && !d.under">
       <div class="omtiles">
         <div class="omtile"><b>{{ commRM(sum(['waiting'])) }}</b><span>not earned yet</span></div>

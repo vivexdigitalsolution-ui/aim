@@ -10,7 +10,7 @@
 
     <div v-if="err" class="err noprint" style="margin-bottom: 10px">{{ err }}</div>
     <div v-if="msg" class="okmsg noprint" style="margin-bottom: 10px">{{ msg }}</div>
-    <div v-if="loading" class="muted">Loading ...</div>
+    <div v-if="loading" class="muted"><span class="spin" aria-hidden="true"></span>Loading ...</div>
     <div v-else-if="missing" class="card muted">The CIF table is not set up yet. Run <b>supabase/migrations/51_cif_rates.sql</b> in the Supabase SQL editor.</div>
 
     <!-- the poster: what a dealer sees and prints -->

@@ -3,7 +3,7 @@
     <h1>Favourites</h1>
     <p class="muted" style="margin: 0 0 16px">Cars you saved. We send you an alert when one of them is about to close. Press the heart on a car to add or remove it.</p>
     <div v-if="err" class="err" style="margin-bottom: 12px">{{ err }}</div>
-    <div v-if="loading" class="muted">Loading ...</div>
+    <div v-if="loading" class="muted"><span class="spin" aria-hidden="true"></span>Loading ...</div>
     <div v-else-if="!cars.length" class="card muted">No favourite yet. <NuxtLink to="/cars">Browse the cars</NuxtLink> and press the heart on the ones you like.</div>
     <div v-else class="grid cars">
       <NuxtLink v-for="c in cars" :key="c.id" :to="c.op ? `/one-price/${c.id}` : `/car/${c.id}`" class="card car">

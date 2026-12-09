@@ -3,7 +3,7 @@
     <h1>Company profile</h1>
     <p class="sub">One place for the company's details: the facts shown to partners and staff, and everything printed on a dealer invoice. Invoice changes apply to invoices issued from now on.</p>
     <div v-if="err" class="err" style="margin-bottom: 12px">{{ err }}</div>
-    <div v-if="loading" class="muted">Loading ...</div>
+    <div v-if="loading" class="muted"><span class="spin" aria-hidden="true"></span>Loading ...</div>
     <form v-else-if="d" novalidate @submit.prevent="save">
       <p v-if="!isAdmin" class="card muted">Read only: only an admin can change this page.</p>
       <p v-if="noProfile" class="card warnline">The extra company facts (Japanese name, licence, website and so on) need database update 105. Until it is run, only the invoice details can be saved.</p>

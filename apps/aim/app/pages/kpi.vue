@@ -7,7 +7,7 @@
     <div class="row wrap" style="gap: 8px; margin-bottom: 14px; justify-content: flex-start">
       <span v-for="p in periods" :key="p.key" class="chip tag" :class="{ on: period === p.key }" @click="period = p.key">{{ p.label }}</span>
     </div>
-    <div v-if="loading" class="muted">Loading ...</div>
+    <div v-if="loading" class="muted"><span class="spin" aria-hidden="true"></span>Loading ...</div>
 
     <template v-else>
       <div class="grid kpis">

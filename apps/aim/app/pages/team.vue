@@ -4,7 +4,7 @@
     <p class="sub">Your own marketing people. Each gets their own invite link. Their dealers and commission come to your company; sharing it with them is up to you.</p>
     <div v-if="err" class="err" style="margin-bottom: 12px">{{ err }}</div>
     <div v-if="ok" class="okmsg" role="status" style="margin-bottom: 12px">{{ ok }}</div>
-    <div v-if="loading && !d" class="muted">Loading ...</div>
+    <div v-if="loading && !d" class="muted"><span class="spin" aria-hidden="true"></span>Loading ...</div>
     <template v-if="d">
       <div class="card" aria-label="Team">
         <h2>People</h2>

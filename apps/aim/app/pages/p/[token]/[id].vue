@@ -1,7 +1,7 @@
 <template>
   <div>
     <BackLink :to="`/p/${token}${refCode ? '?ref=' + encodeURIComponent(refCode) : ''}`">All cars</BackLink>
-    <div v-if="loading" class="muted" style="margin-top: 14px">Loading ...</div>
+    <div v-if="loading" class="muted" style="margin-top: 14px"><span class="spin" aria-hidden="true"></span>Loading ...</div>
     <div v-else-if="!car" class="card" style="margin-top: 14px">
       <h2>This car is not available any more</h2>
       <p class="muted" style="margin: 6px 0 0">Its auction has closed, or the link was replaced. Please ask us for the newest list.</p>

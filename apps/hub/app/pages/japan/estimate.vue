@@ -4,7 +4,7 @@
     <h1>{{ t('Export cost estimate', '輸出費用見積') }}</h1>
     <p class="sub">{{ t('What it should cost to export a car bought at this auction house through this port, from the rates you entered. The car price is not included.', '登録した料金表から、指定の会場で落札した車両をこの港から輸出する費用を計算します。車両代は含みません。') }}</p>
     <div v-if="err" class="err" style="margin-bottom: 10px">{{ err }}</div>
-    <div v-if="loading" class="muted">{{ t('Loading ...', '読み込み中 ...') }}</div>
+    <div v-if="loading" class="muted"><span class="spin" aria-hidden="true"></span>{{ t('Loading ...', '読み込み中 ...') }}</div>
     <template v-else>
       <div class="card">
         <div class="grid2">

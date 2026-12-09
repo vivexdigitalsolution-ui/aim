@@ -13,7 +13,7 @@
       <button class="btn" :disabled="!model || busy" @click="run">Show</button>
     </div>
 
-    <div v-if="busy" class="muted" style="margin-top: 14px">Loading ...</div>
+    <div v-if="busy" class="muted" style="margin-top: 14px"><span class="spin" aria-hidden="true"></span>Loading ...</div>
     <div v-else-if="shown && !comps.length" class="card muted" style="margin-top: 14px">
       No comparable listings for this car yet{{ manual ? '' : '.' }}<template v-if="manual"> — but a hand-checked price exists: RM {{ n(manual.p25_myr) }} – {{ n(manual.p75_myr) }}, typical RM {{ n(manual.median_myr) }} ({{ manual.as_of }}).</template>
       <div class="small" style="margin-top: 6px">Listings appear here once CarzNexus has linked its cars to the catalog and the market snapshot has run.</div>

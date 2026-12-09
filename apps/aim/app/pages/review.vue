@@ -5,7 +5,7 @@
 
     <div v-if="err" class="err" style="margin-bottom: 10px">{{ err }}</div>
     <div v-if="done" class="okmsg" style="margin-bottom: 10px">{{ done }}</div>
-    <div v-if="loading" class="muted">Loading ...</div>
+    <div v-if="loading" class="muted"><span class="spin" aria-hidden="true"></span>Loading ...</div>
     <div v-else-if="!rows.length" class="card muted">Nothing to check. Every car either has a trusted docket or none.</div>
 
     <div class="grid">

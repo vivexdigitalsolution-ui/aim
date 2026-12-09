@@ -18,7 +18,7 @@
       </label>
     </div>
 
-    <div v-if="loading" class="muted" style="margin-top: 14px">Loading ...</div>
+    <div v-if="loading" class="muted" style="margin-top: 14px"><span class="spin" aria-hidden="true"></span>Loading ...</div>
     <div v-else-if="!rows.length" class="card muted" style="margin-top: 14px">No results. Try fewer filters{{ f.brand || f.model ? ' or a shorter model name' : '' }}.</div>
 
     <template v-else>

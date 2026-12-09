@@ -1,7 +1,7 @@
 <template>
   <div class="om ompublic">
     <div class="ombrand">Public Auto World</div>
-    <div v-if="loading" class="muted">Loading ...</div>
+    <div v-if="loading" class="muted"><span class="spin" aria-hidden="true"></span>Loading ...</div>
     <p v-else-if="!name" class="card">This link is not valid any more. Please contact us directly.</p>
     <template v-else>
       <h1>Looking for a car from Japan?</h1>

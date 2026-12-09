@@ -7,7 +7,7 @@
       <label class="f" style="margin: 0">{{ t('Month', '対象月') }}<input v-model="month" type="month" @change="load" /></label>
     </div>
     <div v-if="err" class="err" role="alert" style="margin-bottom: 10px">{{ err }}</div>
-    <div v-if="loading" class="muted">{{ t('Loading ...', '読み込み中 ...') }}</div>
+    <div v-if="loading" class="muted"><span class="spin" aria-hidden="true"></span>{{ t('Loading ...', '読み込み中 ...') }}</div>
     <template v-else-if="data">
       <div class="tiles">
         <div class="card tile" :aria-label="t('Cars won', '落札台数')"><span class="muted small">{{ t('Cars won', '落札台数') }}</span><b>{{ cars.length }}</b></div>

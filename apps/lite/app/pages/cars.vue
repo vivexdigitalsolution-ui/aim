@@ -4,7 +4,7 @@
     <p class="muted" style="margin: 0 0 16px">Open cars with the price in yen. Place a bid order on any car before it closes.</p>
 
     <div class="card filters">
-      <div class="sbox"><input v-model="q" placeholder="Search make or model" @keyup.enter="reload" /><button v-if="q" class="clr" type="button" aria-label="Clear the search" title="Clear" @click="clearQ">×</button></div>
+      <div class="sbox"><input v-model="q" placeholder="Search make or model" @keyup.enter="reload" /><button v-if="q" class="clr" type="button" aria-label="Clear the search" title="Clear" @click="clearQ"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" /></svg></button></div>
       <select v-model="kind" aria-label="Type of sale" @change="kindChanged"><option value="bidding">Bidding</option><option value="one_price">One price</option></select>
       <select v-model="brand" aria-label="Make" @change="brandChanged"><option value="">All makes</option><option v-for="b in brandOptions" :key="b" :value="b">{{ b }}</option></select>
       <select v-model="model" aria-label="Model" :disabled="!brand" :title="brand ? '' : 'Choose a make first'" @change="reload"><option value="">{{ !brand ? 'Select a make first' : modelsLoading ? 'Loading models ...' : 'All models' }}</option><option v-for="m in modelOptions" :key="m" :value="m">{{ m }}</option></select>
@@ -23,7 +23,8 @@
     <div v-if="err" class="err" style="margin-top: 12px">{{ err }}</div>
     <div class="muted small" style="margin: 12px 2px">{{ loading ? 'Loading ...' : total + ' car' + (total === 1 ? '' : 's') }}<template v-if="hide && !loading && shown.length < cars.length"> · {{ cars.length - shown.length }} viewed hidden</template></div>
 
-    <div class="grid cars">
+    <div class="grid cars" :class="{ reloading }" :aria-busy="reloading">
+      <div v-if="reloading" class="ldov" role="status"><div class="ldc"><span class="spin lg" aria-hidden="true"></span><span><b>Loading cars ...</b><small>Getting the list for you. One moment.</small></span></div></div>
       <NuxtLink v-for="c in shown" :key="c.id" :to="c.op ? `/one-price/${c.id}` : `/car/${c.id}`" class="card car" :class="{ seen: viewed.has(c.id) }" @click="viewed.mark(c.id)">
         <div class="ph"><img v-if="c.photos?.[0] && !broken.has(c.id)" :src="c.photos[0]" loading="lazy" alt="" @error="broken.add(c.id)" /><span v-else>no photo</span>
           <span v-if="c.venue" class="glass loc">{{ c.venue }}</span>
@@ -73,7 +74,7 @@ const q = ref(''), brand = ref(''), model = ref(''), yearFrom = ref(0), yearTo =
 const viewed = useViewed()
 const flags = useCarFlags()
 const url = useUrlFilters('lite-cars', { q, brand, model, kind, yearFrom, yearTo, maxRm, sort, hide }, { sort: 'closing' })
-const cars = ref<any[]>([]), total = ref(0), loading = ref(true), err = ref('')
+const cars = ref<any[]>([]), total = ref(0), loading = ref(true), reloading = ref(true), err = ref('')
 // the make and model lists come from the open cars of the chosen type of sale
 const { brands, models, modelsLoading, modelColumn, loadBrands, loadModels } = useCarFilterOptions()
 // the chosen value stays in its list while the list is loading (a filter remembered from before)
@@ -199,7 +200,7 @@ let autoMore = 0
 vueWatch([shown, loading], async () => {
   if (hide.value && !loading.value && shown.value.length < 12 && cars.value.length < total.value && autoMore < 6) { autoMore++; await more() }
 })
-async function reload() { autoMore = 0; url.save(); loading.value = true; err.value = ''; try { cars.value = await fetchPage(0) } catch (e: any) { err.value = e.message } finally { loading.value = false } }
+async function reload() { autoMore = 0; url.save(); loading.value = true; reloading.value = true; err.value = ''; try { cars.value = await fetchPage(0) } catch (e: any) { err.value = e.message } finally { loading.value = false; reloading.value = false } }
 async function more() { loading.value = true; try { cars.value = [...cars.value, ...(await fetchPage(cars.value.length))] } catch (e: any) { err.value = e.message } finally { loading.value = false } }
 
 onMounted(async () => {
@@ -218,7 +219,8 @@ onMounted(async () => {
 .filters { display: flex; flex-wrap: wrap; gap: 10px; }
 .maxp { width: 150px; }
 .sbox { position: relative; flex: 1; min-width: 180px; display: flex; } .sbox input { width: 100%; padding-right: 36px; }
-.clr { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 26px; height: 26px; border-radius: 50%; border: 0; background: var(--s3); color: var(--mu); font-size: 18px; line-height: 1; cursor: pointer; display: grid; place-items: center; padding: 0; } .clr:hover { background: var(--line); color: var(--tx); }
+.clr svg { width: 11px; height: 11px; display: block; }
+.clr { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 24px; height: 24px; border-radius: 50%; border: 0; background: var(--s3); color: var(--mu); line-height: 1; cursor: pointer; display: grid; place-items: center; padding: 0; } .clr:hover, .clr:focus-visible { background: var(--ac); color: var(--onac, #1a0b05); }
 .cars { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); row-gap: 0; }
 .car { padding: 0; overflow: hidden; color: inherit; transition: box-shadow .2s, transform .2s; display: grid; grid-template-rows: subgrid; grid-row: span 4; row-gap: 0; margin-bottom: 16px; }
 .car:hover { box-shadow: 0 8px 24px rgba(20, 30, 60, .1); transform: translateY(-2px); }
@@ -257,4 +259,9 @@ onMounted(async () => {
   .filters input, .filters select, .filters .btn { width: 100%; min-width: 0; }
 }
 @media (max-width: 460px) { .cars { grid-template-columns: 1fr; } }
+.cars.reloading { position: relative; min-height: 260px; }
+.cars.reloading > .card { opacity: .35; filter: saturate(.6); transition: opacity .2s; pointer-events: none; }
+.ldov { position: absolute; inset: 0; z-index: 6; display: flex; justify-content: center; align-items: flex-start; padding-top: 70px; pointer-events: none; }
+.ldc { position: sticky; top: 110px; display: flex; align-items: center; gap: 2px; padding: 14px 22px; border-radius: 16px; border: 1px solid var(--ac); background: color-mix(in srgb, var(--s1, #15161b) 94%, transparent); box-shadow: 0 10px 34px rgba(0, 0, 0, .5); }
+.ldc span:last-child { display: flex; flex-direction: column; } .ldc b { font-size: 15px; } .ldc small { color: var(--mu); font-size: 12.5px; }
 </style>

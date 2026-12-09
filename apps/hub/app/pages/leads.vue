@@ -10,7 +10,7 @@
     </div>
 
     <input v-model="q" class="srch" placeholder="Search a name, phone, car, lot number or ref" aria-label="Search the leads" />
-    <div v-if="loading" class="muted">Loading ...</div>
+    <div v-if="loading" class="muted"><span class="spin" aria-hidden="true"></span>Loading ...</div>
     <div v-else-if="!shown.length" class="card muted">Nothing here.</div>
     <div v-else class="grid">
       <div v-for="x in shown" :key="x.id" class="card lead">

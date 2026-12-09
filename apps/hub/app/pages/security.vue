@@ -4,7 +4,7 @@
     <p class="sub">Two-step sign-in: after the password, a 6-digit code from an authenticator app on the person's phone.</p>
     <div v-if="err" class="err" style="margin-bottom: 12px">{{ err }}</div>
     <div v-if="done" class="okmsg" role="status" style="margin-bottom: 12px">{{ done }}</div>
-    <div v-if="loading" class="muted">Loading ...</div>
+    <div v-if="loading" class="muted"><span class="spin" aria-hidden="true"></span>Loading ...</div>
     <template v-else-if="data">
       <div class="card box" aria-label="Your second step">
         <h2>Your phone</h2>

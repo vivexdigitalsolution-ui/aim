@@ -4,7 +4,7 @@
     <h1>Watchlist</h1>
     <p class="sub">Cars you starred. We send you an alert when one of them is about to close. Open a car and press the star to add or remove it.</p>
     <div v-if="err" class="err" style="margin-bottom: 12px">{{ err }}</div>
-    <div v-if="loading" class="muted">Loading ...</div>
+    <div v-if="loading" class="muted"><span class="spin" aria-hidden="true"></span>Loading ...</div>
     <div v-else-if="!cars.length" class="card muted">Nothing starred yet. <NuxtLink to="/cars" class="ac">Browse the cars</NuxtLink> and press the star on the ones you like.</div>
     <div v-else class="grid cars">
       <NuxtLink v-for="c in cars" :key="c.id" :to="c.op ? `/one-price/${c.id}` : `/cars/${c.id}`" class="card car">

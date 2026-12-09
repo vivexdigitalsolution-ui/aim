@@ -43,7 +43,7 @@
 
       <div class="card" aria-label="Distributors">
         <h2>Distributors <span class="muted small">({{ d?.distributors?.length || 0 }})</span></h2>
-        <div v-if="loading" class="muted">Loading ...</div>
+        <div v-if="loading" class="muted"><span class="spin" aria-hidden="true"></span>Loading ...</div>
         <p v-else-if="!d?.distributors?.length" class="muted small">None yet.</p>
         <div v-for="x in d?.distributors || []" :key="x.id" class="prow">
           <div class="who"><b>{{ x.name }}</b><span class="muted small">{{ x.email }}</span><span class="chip" :class="x.status === 'active' ? 'ok' : 'warn'">{{ x.status }}</span></div>

@@ -12,7 +12,7 @@
       <button class="btn ghost sm" :disabled="!unread" @click="markAll">Mark all read</button>
     </div>
 
-    <div v-if="loading" class="muted">Loading ...</div>
+    <div v-if="loading" class="muted"><span class="spin" aria-hidden="true"></span>Loading ...</div>
     <div v-else-if="!rows.length" class="card muted">No alerts yet.</div>
     <div class="grid">
       <NuxtLink v-for="r in rows" :key="r.id" :to="r.link || '/'" class="card al" :class="{ unread: !r.read_at }" @click="markRead(r)">

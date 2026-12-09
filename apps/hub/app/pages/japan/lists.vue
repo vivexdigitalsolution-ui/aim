@@ -4,7 +4,7 @@
     <h1>{{ t('Lists', 'リスト') }}</h1>
     <p class="sub">{{ t('Shipping companies and ports are created here once, then chosen on each car file. Nobody types them again, so the same company is never spelled two ways.', '船会社と積出港はここで一度登録し、各車両ファイルで選択します。表記ゆれを防ぎます。') }}</p>
     <div v-if="err" class="err" role="alert" style="margin-bottom: 10px">{{ err }}</div>
-    <div v-if="loading" class="muted">{{ t('Loading ...', '読み込み中 ...') }}</div>
+    <div v-if="loading" class="muted"><span class="spin" aria-hidden="true"></span>{{ t('Loading ...', '読み込み中 ...') }}</div>
     <div v-else class="grid">
       <div v-for="g in GROUPS" :key="g.kind" class="card" :aria-label="t(g.en, g.ja)">
         <h2>{{ t(g.en, g.ja) }}</h2>

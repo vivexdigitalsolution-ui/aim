@@ -2,7 +2,7 @@
   <div>
     <h1>Margin analysis</h1>
     <div v-if="err" class="err">{{ err }}</div>
-    <div v-if="loading" class="muted">Loading ...</div>
+    <div v-if="loading" class="muted"><span class="spin" aria-hidden="true"></span>Loading ...</div>
 
     <!-- ONE CAR: what a bid earns -->
     <template v-else-if="car">

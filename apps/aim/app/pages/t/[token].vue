@@ -1,6 +1,6 @@
 <template>
   <div>
-    <div v-if="loading" class="muted">Loading ...</div>
+    <div v-if="loading" class="muted"><span class="spin" aria-hidden="true"></span>Loading ...</div>
     <div v-else-if="!list" class="card">
       <h2>This link is not valid any more</h2>
       <p class="muted" style="margin: 6px 0 0">It may have expired or been replaced. Ask us for a new one.</p>

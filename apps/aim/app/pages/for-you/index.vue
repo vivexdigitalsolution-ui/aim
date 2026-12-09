@@ -12,7 +12,7 @@
       <label class="small muted"><input v-model="likedOnly" type="checkbox" style="width: auto; height: auto" /> Only cars I like ({{ liked.size }})</label>
     </div>
 
-    <div v-if="loading" class="muted">Loading ...</div>
+    <div v-if="loading" class="muted"><span class="spin" aria-hidden="true"></span>Loading ...</div>
     <div v-else-if="!shown.length" class="card muted">{{ cars.length ? 'No car fits that choice.' : 'We have no matching car open right now. Please ask our team: we can look for more.' }}</div>
     <div class="grid cars">
       <NuxtLink v-for="c in shown" :key="c.id" :to="`/for-you/${c.id}`" class="card car">

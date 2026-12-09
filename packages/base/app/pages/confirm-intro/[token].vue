@@ -1,7 +1,7 @@
 <template>
   <div class="om ompublic">
     <div class="ombrand">Public Auto World</div>
-    <div v-if="loading" class="muted">Loading ...</div>
+    <div v-if="loading" class="muted"><span class="spin" aria-hidden="true"></span>Loading ...</div>
     <p v-else-if="!d" class="card">This link is not valid.</p>
     <template v-else>
       <h1>Who introduced you?</h1>

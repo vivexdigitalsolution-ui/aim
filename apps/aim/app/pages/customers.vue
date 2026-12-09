@@ -40,7 +40,7 @@
     </div>
 
     <h2 style="margin-bottom: 10px">Passes</h2>
-    <div v-if="loading" class="muted">Loading ...</div>
+    <div v-if="loading" class="muted"><span class="spin" aria-hidden="true"></span>Loading ...</div>
     <div v-else-if="!rows.length" class="card muted">None yet.</div>
     <div class="grid">
       <div v-for="p in rows" :key="p.id" class="card">

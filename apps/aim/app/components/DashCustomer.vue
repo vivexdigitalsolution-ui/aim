@@ -27,7 +27,7 @@
 
     <section class="card">
       <div class="row between"><h2>Cars for you</h2><NuxtLink v-if="cars.length > 6" to="/for-you" class="small">See all {{ cars.length }}</NuxtLink></div>
-      <div v-if="loading" class="muted small" style="margin-top: 8px">Loading ...</div>
+      <div v-if="loading" class="muted small" style="margin-top: 8px"><span class="spin" aria-hidden="true"></span>Loading ...</div>
       <div v-else-if="!cars.length" class="muted" style="margin-top: 8px">We have no matching car open right now. Please ask our team: we can look for more.</div>
       <div v-else class="cars">
         <NuxtLink v-for="c in cars.slice(0, 6)" :key="c.id" :to="`/for-you/${c.id}`" class="mini">

@@ -32,7 +32,7 @@
       </div>
     </div>
 
-    <div v-if="loading" class="muted">Loading ...</div>
+    <div v-if="loading" class="muted"><span class="spin" aria-hidden="true"></span>Loading ...</div>
     <div v-else-if="!list.length" class="card muted">No saved preference yet.</div>
     <div class="grid">
       <div v-for="p in list" :key="p.id" class="card">

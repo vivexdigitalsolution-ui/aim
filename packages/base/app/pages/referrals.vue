@@ -4,7 +4,7 @@
     <p v-if="d" class="sub">Earn {{ commRM(d.fee) }} for each car bought by a new buyer you bring, delivered and paid within {{ d.months }} months. One level only.</p>
     <div v-if="err" class="err" style="margin-bottom: 12px">{{ err }}</div>
     <div v-if="msg" class="okmsg" role="status" style="margin-bottom: 12px">{{ msg }}</div>
-    <div v-if="loading" class="muted">Loading ...</div>
+    <div v-if="loading" class="muted"><span class="spin" aria-hidden="true"></span>Loading ...</div>
     <template v-else-if="d">
       <p v-if="d.status === 'pending'" class="card">Your application is with us. Your link works once it is approved.</p>
       <p v-if="d.status === 'suspended'" class="card warnline">Your introducer agreement is suspended<template v-if="d.note">: {{ d.note }}</template>.</p>

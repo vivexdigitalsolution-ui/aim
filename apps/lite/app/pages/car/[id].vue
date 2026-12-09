@@ -2,7 +2,7 @@
   <div>
     <a href="/cars" class="backlink" @click.prevent="back"><RailIcon name="back" />All cars</a>
     <div v-if="err" class="err" style="margin-top: 10px">{{ err }}</div>
-    <div v-if="loading" class="muted" style="margin-top: 14px">Loading ...</div>
+    <div v-if="loading" class="muted" style="margin-top: 14px"><span class="spin" aria-hidden="true"></span>Loading ...</div>
     <div v-else-if="!car" class="card muted" style="margin-top: 14px">This car is no longer available.</div>
 
     <div v-else class="grid two" style="margin-top: 10px">

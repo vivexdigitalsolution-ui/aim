@@ -7,7 +7,7 @@
     <template v-else>
       <div v-if="err" class="err" role="alert" style="margin-bottom: 12px">{{ err }}</div>
       <div v-if="ok" class="okmsg" role="status" style="margin-bottom: 12px">{{ ok }}</div>
-      <div v-if="loading" class="muted">Loading ...</div>
+      <div v-if="loading" class="muted"><span class="spin" aria-hidden="true"></span>Loading ...</div>
 
       <template v-else>
         <div v-if="missing" class="card warn" role="alert">The access list is not in the database yet. Run database file 102 first.</div>

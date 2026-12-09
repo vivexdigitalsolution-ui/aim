@@ -3,7 +3,7 @@
     <h1>My network</h1>
     <p class="sub">Every dealer that signed up through you or your team, and who brought each one.</p>
     <div v-if="err" class="err" style="margin-bottom: 12px">{{ err }}</div>
-    <div v-if="loading && !d" class="muted">Loading ...</div>
+    <div v-if="loading && !d" class="muted"><span class="spin" aria-hidden="true"></span>Loading ...</div>
     <template v-if="d">
       <div class="omtiles">
         <div class="omtile"><b>{{ d.dealers.length }}</b><span>dealers</span></div>

@@ -4,7 +4,7 @@
     <p class="sub">Plan settings. A new price applies to new purchases and renewals; time already paid keeps its price.</p>
     <nav class="mtabs"><NuxtLink to="/membership">Members</NuxtLink><NuxtLink to="/membership/settings" class="on" aria-current="page">Plan settings</NuxtLink><NuxtLink to="/membership/versions">Versions</NuxtLink></nav>
     <div v-if="err" class="err" style="margin-bottom: 12px">{{ err }}</div>
-    <div v-if="loading" class="muted">Loading ...</div>
+    <div v-if="loading" class="muted"><span class="spin" aria-hidden="true"></span>Loading ...</div>
     <form v-else-if="form" class="mform" novalidate @submit.prevent="review">
       <div v-if="!isAdmin" class="mwarn">You can look. Only an admin can change the plan settings.</div>
       <div v-else class="mwarn">A change to a feature or limit applies to everyone on that plan as soon as you save.</div>

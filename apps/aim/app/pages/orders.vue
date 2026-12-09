@@ -4,7 +4,7 @@
     <h1>My bid orders</h1>
     <p class="sub">Your orders and what happened to them.</p>
     <div v-if="err" class="err">{{ err }}</div>
-    <div v-if="loading" class="muted">Loading ...</div>
+    <div v-if="loading" class="muted"><span class="spin" aria-hidden="true"></span>Loading ...</div>
     <div v-else-if="!orders.length && !others.length" class="card muted">No bid orders yet. Open a car in <NuxtLink to="/today" class="ac">Today for you</NuxtLink> and place one.</div>
 
     <div class="grid">

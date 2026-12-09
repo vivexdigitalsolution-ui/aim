@@ -2,7 +2,7 @@
   <div class="om">
     <NuxtLink to="/money" class="ac">‹ Orders &amp; money</NuxtLink>
     <div v-if="err" class="err" style="margin: 10px 0">{{ err }}</div>
-    <div v-if="loading" class="muted">Loading ...</div>
+    <div v-if="loading" class="muted"><span class="spin" aria-hidden="true"></span>Loading ...</div>
     <template v-else-if="o">
       <h1 style="margin-top: 8px">{{ o.no }} · {{ o.party_name }}</h1>
       <p class="sub">{{ o.car }} · {{ isStock ? 'Company stock, not sold yet' : isDealer ? 'Dealer order (JPY)' : (o.is_stock ? 'Company stock sold to an end user (RM), ' : 'Customer order (RM), ') + (o.pay_type === 'loan' ? 'bank loan' : 'cash') }}</p>

@@ -4,7 +4,7 @@
     <h1>{{ t('Commission setup', 'コミッション設定') }}</h1>
     <p class="sub">{{ t('For each salesperson: a percentage of our mark-ups on a car, plus a fixed amount per car if you want one. The CIF mark-up is the CIF charged less freight and insurance paid; the inland mark-up is the inland charged less inland transport paid. A loss on one counts as nothing.', '営業担当ごとに、車両の上乗せ分に対する割合と、必要に応じて1台あたりの定額を設定します。CIF上乗せ分はCIF請求額から海上運賃・保険料を引いた額、陸送上乗せ分は陸送請求額から陸送費を引いた額です。マイナスの場合は0とします。') }}</p>
     <div v-if="err" class="err" style="margin-bottom: 10px">{{ err }}</div>
-    <div v-if="loading" class="muted">{{ t('Loading ...', '読み込み中 ...') }}</div>
+    <div v-if="loading" class="muted"><span class="spin" aria-hidden="true"></span>{{ t('Loading ...', '読み込み中 ...') }}</div>
     <template v-else-if="people">
       <div class="grid">
         <div v-for="p in people" :key="p.id" class="card" :aria-label="p.name">

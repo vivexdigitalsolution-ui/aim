@@ -5,7 +5,7 @@
     <p class="sub">What you owe, what you have paid, and where each car is.</p>
     <div v-if="err" class="err" style="margin-bottom: 12px">{{ err }}</div>
     <div v-if="msg" class="okmsg" role="status" style="margin-bottom: 12px">{{ msg }}</div>
-    <div v-if="loading" class="muted">Loading ...</div>
+    <div v-if="loading" class="muted"><span class="spin" aria-hidden="true"></span>Loading ...</div>
     <template v-else-if="d">
       <MoneyWarning />
       <div v-if="held && memberPays.length" class="card" aria-label="Membership payments">
