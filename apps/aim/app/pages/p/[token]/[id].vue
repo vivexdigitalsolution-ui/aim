@@ -14,7 +14,7 @@
       </div>
 
       <div class="card" style="margin-top: 14px">
-        <div class="muted small">{{ car.venue }} · closes in {{ left(car.closes_at) }}</div>
+        <div class="muted small"><span class="kb" :class="{ op: onePrice }">{{ onePrice ? 'One price' : 'Bidding' }}</span> {{ car.venue }}<template v-if="car.closes_at"> · {{ onePrice ? 'offer ends in' : 'closes in' }} {{ left(car.closes_at) }}</template></div>
         <h1 style="margin-top: 4px">{{ car.title || car.brand + ' ' + car.model }}</h1>
         <div class="kv">
           <div v-for="r in specs" :key="r[0]"><small>{{ r[0] }}</small><b>{{ r[1] }}</b></div>
@@ -42,16 +42,17 @@
           <tr><td>Agent fee &amp; shipping</td><td class="r">RM {{ n(car.agent_myr) }}</td></tr>
           <tr class="sum"><td><b>Import price</b></td><td class="r"><b>RM {{ n(car.import_myr) }}</b></td></tr>
         </table>
-        <div class="muted small" style="margin-top: 8px">{{ car.basis }}. A guide, not a promise: the final price is set at the auction. Prices as at {{ fmtMytDateTime(car.published_at) }} MYT.</div>
+        <div class="muted small" style="margin-top: 8px">{{ car.basis }}. A guide, not a promise: {{ onePrice ? 'the One price is fixed, duty and fees as shown' : 'the final price is set at the auction' }}. Prices as at {{ fmtMytDateTime(car.published_at) }} MYT.</div>
       </div>
 
       <div class="card cta" style="margin-top: 14px">
         <h2>Interested in this car?</h2>
+        <p v-if="onePrice" class="muted small" style="margin: 4px 0 8px">This is a One price car: it is sold at its fixed price to the first buyer, with no bidding. The first to confirm gets it.</p>
         <p class="muted small" style="margin: 4px 0 12px">Tell us and we will contact you. To bid or buy you need an account with us: we will send you the invitation, agree the terms of payment and the CIF price of this car with you first, then we bid or buy for you.</p>
         <div v-if="sent" class="okmsg">Thank you. We have your details and will contact you soon.</div>
         <template v-else>
           <div class="row wrap" style="gap: 8px; justify-content: flex-start">
-            <button type="button" class="btn cb" :class="{ ghost: !!car.whatsapp, sel: kind === 'bid' }" @click="pick('bid')">I want to bid</button>
+            <button v-if="!onePrice" type="button" class="btn cb" :class="{ ghost: !!car.whatsapp, sel: kind === 'bid' }" @click="pick('bid')">I want to bid</button>
             <button type="button" class="btn cb" :class="{ ghost: true, sel: kind === 'buy' }" @click="pick('buy')">I want to buy</button>
             <button type="button" class="btn cb" :class="{ ghost: true, sel: kind === 'ask' }" @click="pick('ask')">Ask a question</button>
             <a v-if="car.whatsapp" :href="waLink" target="_blank" rel="noopener" class="btn cb wa">WhatsApp us</a>
@@ -82,6 +83,7 @@ const token = route.params.token as string
 const lot = route.params.id as string
 const refCode = (route.query.ref as string) || ''
 const car = ref<any>(null), loading = ref(true), pi = ref(0)
+const onePrice = computed(() => car.value?.kind === 'one_price')
 const kind = ref<'' | 'ask' | 'bid' | 'buy'>(''), sent = ref(false), busy = ref(false), err = ref('')
 // the working: CIF (yen) and three fees (RM) start at ours and can be typed over
 const cifIn = ref<number | null>(null), portOwn = ref<number | null>(null), inlandOwn = ref<number | null>(null), apOwn = ref<number | null>(null)
@@ -114,7 +116,7 @@ const refNo = computed(() => lot.replace(/-/g, '').slice(0, 8).toUpperCase())
 const carUrl = computed(() => (import.meta.client ? `${location.origin}${route.path}${refCode ? '?ref=' + encodeURIComponent(refCode) : ''}` : ''))
 const waText = computed(() => {
   const c = car.value || {}, g = gradeParts.value
-  const lines = [`Hello, I am interested in this car from your Japan auction list:`, '', c.title || `${c.brand} ${c.model}`,
+  const lines = [`Hello, I am interested in this ${onePrice.value ? 'One price' : 'auction'} car from your Japan auction list:`, '', c.title || `${c.brand} ${c.model}`,
     [c.year, c.km != null ? Number(c.km).toLocaleString('en-US') + ' km' : null, g.auction ? 'Grade ' + g.auction + (g.interior ? ' / Int. ' + g.interior : '') : null, c.venue].filter(Boolean).join(' · '),
     `Reference: ${refNo.value}`]
   if (bk.value) lines.push(`Import price shown: RM ${n(bk.value.total)}` + (changed.value ? ` (my figures: CIF ¥${n(cifBox.value)}, port RM ${n(portIn.value)}, carrier fee RM ${n(inlandIn.value)}, AP fee RM ${n(apIn.value)})` : ''))
@@ -138,6 +140,7 @@ onMounted(async () => {
 </script>
 
 <style scoped>
+.kb { display: inline-block; font-size: 11.5px; font-weight: 700; letter-spacing: .3px; padding: 3px 10px; border-radius: 999px; background: var(--s2); border: 1px solid var(--line); color: var(--mu); margin-right: 4px; } .kb.op { background: var(--ac); border-color: var(--ac); color: var(--onac, #1a0b05); }
 .hero { aspect-ratio: 4 / 3; background: var(--s2); border-radius: 10px; overflow: hidden; display: grid; place-items: center; }
 .hero img { width: 100%; height: 100%; object-fit: contain; }
 .thumbs { display: flex; gap: 6px; overflow-x: auto; margin-top: 8px; }

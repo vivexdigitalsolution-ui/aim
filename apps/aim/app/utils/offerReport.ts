@@ -5,7 +5,7 @@ export interface ReportCar {
   brand: string; model: string; code: string | null
   year: number | null; month: number | null; fuel: string | null; color: string | null
   mileage: number | null; engine_cc: number | null; transmission: string | null; drive: string | null
-  grade: string | null; venue: string; lot_no: string
+  grade: string | null; venue: string; lot_no: string; one_price?: boolean
   auction_date: string; deadline_time: string       // the bid deadline in Malaysia time: date 'YYYY-MM-DD', time 'HH:mm'
   doors: number | null; seats: number | null; inspection_until: string | null      // inspection_until 'YYYY-MM'
   // last column: history price in yen and how the import price is built
@@ -135,7 +135,7 @@ function cardHtml(c: ReportCar, view: ReportView = 'offer'): string {
         <div><h4>Selling Points:</h4><p>${nl(c.sales_points)}</p></div>
         <div><h4>Inspection Note:</h4><p>${nl(c.inspector_report)}</p></div>
       </div>
-      <div class="au"><h4>Auction:</h4><div class="d">${fmtDate(c.auction_date)}</div><div class="t">${esc(c.deadline_time)}</div><div class="m">Bid deadline<br>Malaysia time</div><div class="v">${esc(c.venue)}</div>
+      <div class="au"><h4>${c.one_price ? 'One price:' : 'Auction:'}</h4><div class="d">${fmtDate(c.auction_date)}</div><div class="t">${esc(c.deadline_time)}</div><div class="m">${c.one_price ? 'Offer ends<br>Malaysia time' : 'Bid deadline<br>Malaysia time'}</div><div class="v">${esc(c.venue)}</div>
         <div class="hp"><h4>${view === 'customer' ? 'Body Price:' : 'Body Price (History):'}</h4>${c.history_price_jpy ? `<div class="y">${flagJp(2.8)}<span>${fmtJpy(c.history_price_jpy)}</span></div>${c.body_myr != null ? `<div class="y">${flagMy(2.8)}<span>${fmtRM(c.body_myr)}</span></div>` : ''}` : DASH}</div></div>
       ${priceColumn(c, view)}
     </div>

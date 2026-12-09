@@ -16,11 +16,11 @@
 
       <div class="grid pl">
         <NuxtLink v-for="c in list.items" :key="c.lot_id" :to="{ path: `/p/${token}/${c.lot_id}`, query: refCode ? { ref: refCode } : {} }" class="card car">
-          <div class="ph shield"><img v-if="c.photo" :src="c.photo" loading="lazy" alt="" /><span v-else class="muted small">no photo</span></div>
+          <div class="ph shield"><img v-if="c.photo" :src="c.photo" loading="lazy" alt="" /><span v-else class="muted small">no photo</span><span class="kb" :class="{ op: c.kind === 'one_price' }">{{ c.kind === 'one_price' ? 'One price' : 'Bidding' }}</span></div>
           <div class="bd">
             <b>{{ c.title }}</b>
             <div class="muted small">{{ [c.year, c.km != null ? c.km.toLocaleString('en-US') + ' km' : null, c.grade ? 'Grade ' + grade(c.grade) : null].filter(Boolean).join(' · ') }}</div>
-            <div class="muted small">{{ c.venue }} · closes in {{ left(c.closes_at) }}</div>
+            <div class="muted small">{{ c.venue }}<template v-if="c.closes_at"> · {{ c.kind === 'one_price' ? 'offer ends in' : 'closes in' }} {{ left(c.closes_at) }}</template></div>
             <div class="imp"><span>Import price</span><b>RM {{ n(c.import_myr) }}</b></div>
             <span class="btn ghost sm more">View car</span>
           </div>
@@ -45,7 +45,7 @@
           </div>
           <div class="wwhy">
             <b>Why we are sharing this list</b>
-            <p>These are cars from the coming Japan auctions that we picked for AP holders. Each shows its import price: the car, agent fee and shipping, duty, port, inland transfer and AP fee. Open any car, then tell us if you want to ask a question, bid or buy. We will contact you, invite you to register, and agree the terms of payment and the CIF price for each car before we bid or buy for you.</p>
+            <p>These are cars from the Japan auctions that we picked for AP holders: some are bid for at the auction, some are One price cars sold at a fixed price to the first buyer. Each shows its import price: the car, agent fee and shipping, duty, port, inland transfer and AP fee. Open any car, then tell us if you want to ask a question, bid or buy. We will contact you, invite you to register, and agree the terms of payment and the CIF price for each car before we bid or buy for you.</p>
           </div>
           <div class="wjoin">
             <b>Join the AIM members</b>
@@ -103,6 +103,8 @@ watch(welcome, async (v) => { if (v) { await nextTick(); box.value?.focus() } })
 .ph { aspect-ratio: 4 / 3; background: var(--s2); display: grid; place-items: center; overflow: hidden; position: relative; }
 .ph img { width: 100%; height: 100%; object-fit: cover; }
 .bd { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 3px; }
+.kb { position: absolute; left: 10px; top: 10px; font-size: 11.5px; font-weight: 700; letter-spacing: .3px; padding: 4px 11px; border-radius: 999px; background: rgba(0, 0, 0, .66); color: #fff; }
+.kb.op { background: var(--ac); color: var(--onac, #1a0b05); }
 .imp { display: flex; justify-content: space-between; align-items: baseline; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
 .imp span { color: var(--mu); font-size: 13px; } .imp b { font-size: 18px; }
 .more { margin-top: 10px; width: 100%; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; height: 38px; font-size: 14px; }

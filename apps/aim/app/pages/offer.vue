@@ -1,7 +1,7 @@
 <template>
   <div>
     <h1>Offer report</h1>
-    <p class="sub">The cars you picked with <b>＋ Recommend</b> on the Cars page. Send this list to AP holders who are not our customers yet: each car shows the body price, agent fee and shipping, and the import price. They add their own margin.</p>
+    <p class="sub">The cars you picked with <b>＋ Recommend</b> on the Cars page, bidding cars and One price cars together (each card says which). Send this list to AP holders who are not our customers yet: each car shows the body price, agent fee and shipping, and the import price. They add their own margin.</p>
 
     <div v-if="err" class="err" style="margin-bottom: 10px">{{ err }}</div>
     <div v-if="msg" class="okmsg" style="margin-bottom: 10px">{{ msg }}</div>
@@ -20,11 +20,11 @@
 
       <div class="card" style="margin-bottom: 14px">
         <h2>Show these cars to AP holders without a login</h2>
-        <p class="muted small" style="margin: 4px 0 10px">Publish puts the cars above on one web page (photos, details and the import price, no auction sheet). Send the link by WhatsApp or email. Each car has buttons to ask us a question, or to say they want to bid or buy: it comes to <NuxtLink to="/offer/leads" class="ac">AP leads</NuxtLink> for you to follow up. Publish again whenever you change the list.</p>
+        <p class="muted small" style="margin: 4px 0 10px">Publish puts the cars above, bidding and One price together, on one web page (photos, details and the import price, no auction sheet). Send the link by WhatsApp or email. Each car has buttons to ask us a question, or to say they want to bid or buy: it comes to <NuxtLink to="/offer/leads" class="ac">AP leads</NuxtLink> for you to follow up. Publish again whenever you change the list.</p>
         <div class="row wrap pubrow" style="gap: 10px; justify-content: flex-start">
           <label class="f" style="margin: 0; flex: 1 1 280px">Words at the top of the page<input v-model="intro" maxlength="600" placeholder="Japan auction cars picked for you. Tell us which one you like." /></label>
           <label class="f" style="margin: 0">Our WhatsApp number (needed)<input v-model="wa" inputmode="tel" placeholder="60123456789" style="width: 190px" :aria-invalid="!waOk" /></label>
-          <button class="btn" :disabled="busy || !waOk || !rows.some((r) => r.p.importMyr != null && !r.preview)" :title="waOk ? '' : 'Type our WhatsApp number first'" @click="publish">Publish {{ pubCount }} {{ pubCount === 1 ? 'car' : 'cars' }}</button>
+          <button class="btn" :disabled="busy || !waOk || !rows.some(canSend)" :title="waOk ? '' : 'Type our WhatsApp number first'" @click="publish">Publish {{ pubCount }} {{ pubCount === 1 ? 'car' : 'cars' }}</button>
         </div>
         <div v-if="!waOk" class="muted small" style="margin-top: 6px">Type our WhatsApp number (with the country code, for example 60123456789) to publish: it is the number customers reach us on.</div>
         <div v-if="link" class="row wrap linkrow" style="gap: 8px; margin-top: 12px; justify-content: flex-start; align-items: center">
@@ -33,14 +33,15 @@
           <a :href="link" target="_blank" rel="noopener" class="btn ghost sm lbtn">Open</a>
           <button class="btn ghost sm lbtn" :disabled="busy" @click="newLink">New link</button>
         </div>
-        <div v-if="published" class="muted small" style="margin-top: 6px">Last published {{ fmtMytDateTime(published) }} MYT. {{ liveCars }} car(s) still open for bidding on the page. Prices on the page are the ones at that time.</div>
+        <div v-if="published" class="muted small" style="margin-top: 6px">Last published {{ fmtMytDateTime(published) }} MYT. {{ liveCars }} car(s) still open on the page. Prices on the page are the ones at that time.</div>
       </div>
 
       <div class="grid offer">
-        <div v-for="r in rows" :key="r.lot.id" class="card car">
+        <div v-for="r in rows" :key="r.key" class="card car">
           <div class="ph"><PhotoCarousel :photos="r.lot.photos" :sheet="r.lot.sheet_url" /></div>
           <div class="body">
-            <div class="row"><b>{{ r.lot.brand }} {{ r.lot.model }}</b><button class="btn ghost sm noprint" title="Take off the list" @click="remove(r.lot.id)">✕</button></div>
+            <div class="row"><span class="kb" :class="{ op: r.op }" :title="r.op ? 'Fixed price, the first buyer takes it' : 'Bid at the auction'">{{ r.op ? 'One price' : 'Bidding' }}</span><button class="btn ghost sm noprint" title="Take off the list" @click="remove(r)">✕</button></div>
+            <b class="nm">{{ r.lot.brand }} {{ r.model }}</b>
             <div class="muted small">{{ [r.lot.mfg_year, r.lot.mileage_km != null ? r.lot.mileage_km.toLocaleString('en-US') + ' km' : null, r.lot.grade ? 'Grade ' + r.lot.grade : null, r.lot.venue].filter(Boolean).join(' · ') }}</div>
             <table v-if="r.p.importMyr != null" class="spec top">
               <tr><td>Body price</td><td class="r">RM {{ myr(r.p.bodyMyr) }}</td></tr>
@@ -69,12 +70,15 @@
               <div class="dkl">
                 <span class="muted small">Docket</span>
                 <b>{{ r.docket ? r.docket.model : 'none yet' }}</b>
-                <span v-if="r.preview" class="chip warn">Not saved yet</span>
+                <span v-if="r.preview && !r.op" class="chip warn">Not saved yet</span>
+                <span v-else-if="r.preview" class="chip">Used for this offer</span>
               </div>
               <div class="dka">
-                <button v-if="r.preview" class="btn sm" :disabled="r.busy" @click="saveDocket(r)">Save docket</button>
+                <button v-if="r.preview && !r.op" class="btn sm" :disabled="r.busy" @click="saveDocket(r)">Save docket</button>
                 <button class="btn ghost sm" @click="r.pickOpen = !r.pickOpen">{{ r.pickOpen ? 'Close' : r.docket ? 'Change docket' : 'Choose docket' }}</button>
               </div>
+              <label v-if="r.noMonth" class="mrow"><span class="muted small">Registered month (not in the auction data)</span>
+                <select v-model.number="r.month" aria-label="Registered month" @change="setMonth(r)"><option :value="0">Month</option><option v-for="(m, i) in MONTHS" :key="m" :value="i + 1">{{ m }} {{ r.lot.mfg_year }}</option></select></label>
               <div v-if="r.pickOpen" class="panel">
                 <input v-model="r.search" placeholder="Search this make's dockets (name or code)" aria-label="Search dockets" />
                 <button v-for="d in dk.candidates(r.lot, r.search)" :key="d.id" class="opt" :disabled="r.busy" @click="tryDocket(r, d)"><b>{{ d.model }}</b><span class="muted small">{{ d.cc ? d.cc + ' cc' : '' }}</span></button>
@@ -90,7 +94,9 @@
 </template>
 
 <script setup lang="ts">
-import { offerPricing, fmtMytDateTime, docketLine } from '@aim/core'
+import { offerPricing, fmtMytDateTime, docketLine, docketPool } from '@aim/core'
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
 const db = useDb()
 const { user } = useAuth()
@@ -102,18 +108,20 @@ const rows = ref<any[]>([]), loading = ref(true), busy = ref(false), err = ref('
 const title = ref('Japan auction cars: import prices')
 const intro = ref(''), wa = ref(''), token = ref(''), published = ref<string | null>(null), liveCars = ref(0), linkCopied = ref(false)
 const waOk = computed(() => wa.value.replace(/[^0-9]/g, '').length >= 8)      // customers need a number to reach us on
-const pubCount = computed(() => rows.value.filter((r) => r.p.importMyr != null && !r.preview).length)
+// a car can go out when it has a price. A bidding car's docket must be saved first; a One price car's may be only tried (it cannot be saved: its docket comes with the car)
+const canSend = (r: any) => r.p.importMyr != null && (!r.preview || r.op)
+const pubCount = computed(() => rows.value.filter(canSend).length)
 // the link goes out on the public AIM address (the hub is for staff only); when testing on this PC it stays on this PC
 const linkBase = () => (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? location.origin : outsiderUrl())
 const link = computed(() => (token.value && import.meta.client ? `${linkBase()}/p/${token.value}` : ''))
 async function loadLink() { const { data } = await db.rpc('promo_link_get'); if (data) { token.value = data.token; intro.value = data.intro || ''; wa.value = data.whatsapp || ''; published.value = data.published_at; liveCars.value = data.cars } }
 async function publish() {
   if (!waOk.value) { err.value = 'Type our WhatsApp number first, so customers can reach us.'; return }
-  const ok = rows.value.filter((r) => r.p.importMyr != null && !r.preview)
+  const ok = rows.value.filter(canSend)
   if (!ok.length) { err.value = 'No car has a price yet, so there is nothing to publish.'; return }
   busy.value = true; err.value = ''; msg.value = ''
   try {
-    const cars = ok.map((r) => ({ lot_id: r.lot.id, title: `${r.lot.brand} ${r.lot.model}`, year: r.lot.mfg_year, km: r.lot.mileage_km, grade: r.lot.grade, venue: r.lot.venue, body_myr: Math.round(r.p.bodyMyr), agent_myr: Math.round(r.p.agentMyr), import_myr: Math.round(r.p.importMyr), basis: r.basis,
+    const cars = ok.map((r) => ({ lot_id: r.lot.id, kind: r.op ? 'one_price' : 'bid', title: `${r.lot.brand} ${r.model}`, year: r.lot.mfg_year, km: r.lot.mileage_km, grade: r.lot.grade, venue: r.lot.venue, body_myr: Math.round(r.p.bodyMyr), agent_myr: Math.round(r.p.agentMyr), import_myr: Math.round(r.p.importMyr), basis: r.basis,
       // the whole working, so the customer's page can show it and let them try their own CIF and fees
       body_jpy: r.p.bodyJpy, agent_jpy: r.p.agentJpy, rate: board.rate.value, duty_myr: Math.round(r.duty), port_myr: Math.round(board.fees.value.portMyr), inland_myr: Math.round(board.fees.value.inlandMyr), ap_fee_myr: Math.round(board.fees.value.apFeeMyr) }))
     const { data, error } = await db.rpc('promo_publish', { p_rows: cars, p_intro: intro.value, p_whatsapp: wa.value })
@@ -133,11 +141,11 @@ const myr = (n: number | null) => (n == null ? '–' : Math.round(n).toLocaleStr
 function reprice(r: any) {
   // the car price: the recommended bid (what the same model and trim sold for), as on the Cars page and the car page; else the usual winning price; else the starting price
   const start = r.lot.start_price_jpy > 0 ? r.lot.start_price_jpy : null
-  const body = r.rec || r.hist || start
-  r.startOnly = !r.rec && !r.hist && !!start
-  r.p = offerPricing({ historyJpy: body, rate: board.rate.value, dutyMyr: r.duty, portMyr: board.fees.value.portMyr, inlandMyr: board.fees.value.inlandMyr, apFeeMyr: board.fees.value.apFeeMyr })
-  r.why = !body ? 'no usual winning price or starting price' : r.duty == null ? 'no docket yet: choose one below' : 'no exchange rate'
-  r.basis = r.rec ? 'Body price = recommended bid (what the same model and trim sold for)' : r.hist ? `Body price = usual winning price (${r.histN} recent sales)` : body ? 'Body price = starting price: no comparable sales, so the real price may be higher' : ''
+  const body = r.op ? (r.lot.price_jpy > 0 ? Number(r.lot.price_jpy) : null) : r.rec || r.hist || start      // a One price car is sold at its price
+  r.startOnly = !r.op && !r.rec && !r.hist && !!start
+  r.p = offerPricing({ historyJpy: body, rate: board.rate.value, dutyMyr: r.duty, portMyr: board.fees.value.portMyr, inlandMyr: board.fees.value.inlandMyr, apFeeMyr: board.fees.value.apFeeMyr, onePrice: r.op })
+  r.why = !body ? (r.op ? 'the One price is not open yet' : 'no usual winning price or starting price') : r.duty == null ? (r.noMonth && !r.month ? 'no docket or registered month yet: choose them below' : 'no docket yet: choose one below') : 'no exchange rate'
+  r.basis = r.op ? 'Body price = the One price (fixed; the first buyer takes the car)' : r.rec ? 'Body price = recommended bid (what the same model and trim sold for)' : r.hist ? `Body price = usual winning price (${r.histN} recent sales)` : body ? 'Body price = starting price: no comparable sales, so the real price may be higher' : ''
 }
 async function build() {
   await Promise.all([board.load(), recs.load(true)])
@@ -154,58 +162,88 @@ async function build() {
     const { data } = await db.from('lot_docket_decisions').select('lot_id,docket_id').in('lot_id', ids.slice(i, i + 100))
     for (const d of data || []) if (d.docket_id) dec.set(d.lot_id, d.docket_id)
   }
+  const opLots: any[] = []      // the One price cars still on offer
+  for (let i = 0; i < recs.opIds.value.length; i += 100) {
+    const { data, error } = await openOffers(db.from('one_price_lots').select('*').in('id', recs.opIds.value.slice(i, i + 100)))
+    if (error) throw error
+    opLots.push(...(data || []))
+  }
   const rec = new Map<string, number>()
   for (let i = 0; i < lots.length; i += 60) {
     const { data } = await db.rpc('lite_card_prices', { p_ids: lots.slice(i, i + 60).map((l) => l.id) })
     for (const x of data || []) if (x.price_jpy > 0) rec.set(x.id, Number(x.price_jpy))
   }
   const byId = new Map(board.lots.value.map((l) => [l.id, l]))
-  rows.value = lots.map((lot) => {
+  const built: any[] = lots.map((lot) => {
     const b = byId.get(lot.id)
-    const r = reactive<any>({ lot, rec: rec.get(lot.id) || null, hist: b?.history?.price || null, histN: b?.history?.n, duty: b?.dutyMyr ?? null, docket: refData.dockets.find((d) => d.id === dec.get(lot.id)) || null, preview: false, pickOpen: false, search: '', busy: false, note: '', noteOk: false, showBk: false, p: null, why: '', basis: '' })
+    const month = Number(lot.mfg_month || lot.first_reg_month) || 0
+    const r = reactive<any>({ key: lot.id, op: false, model: lot.model, month, noMonth: !month, lot, rec: rec.get(lot.id) || null, hist: b?.history?.price || null, histN: b?.history?.n, duty: b?.dutyMyr ?? null, docket: refData.dockets.find((d) => d.id === dec.get(lot.id)) || null, preview: false, pickOpen: false, search: '', busy: false, note: '', noteOk: false, showBk: false, p: null, why: '', basis: '' })
     reprice(r)
     return r
-  }).sort((a: any, b: any) => (a.lot.brand + a.lot.model).localeCompare(b.lot.brand + b.lot.model))
+  })
+  for (const o of opLots) {
+    // a One price car: the fixed price is the body price; its docket comes with the car (or the one docket that fits)
+    const lot = { ...o, trim: o.grade, grade: o.auction_grade, bid_deadline: o.deadline, lot_no: null }
+    const month = Number(o.mfg_month || o.first_reg_month) || 0
+    const r = reactive<any>({ key: o.id, op: true, model: [o.model, o.grade].filter(Boolean).join(' '), month, noMonth: !month, lot, rec: null, hist: null, histN: 0, duty: null, docket: null, preview: false, pickOpen: false, search: '', busy: false, note: '', noteOk: false, showBk: false, p: null, why: '', basis: '' })
+    const own = o.docket_id ? refData.dockets.find((d) => d.id === o.docket_id) : null
+    const pool = own ? [own] : docketPool(refData.dockets, lot).pool
+    if (pool.length === 1) {
+      r.docket = pool[0]
+      if (month) { try { const t = await dk.trial(pool[0]!, lot); if (t.cost) r.duty = t.cost.duty_myr } catch { /* the docket can be picked below */ } }
+    }
+    reprice(r)
+    built.push(r)
+  }
+  rows.value = built.sort((a: any, b: any) => (a.lot.brand + a.model).localeCompare(b.lot.brand + b.model))
 }
+
+// the car with the registered month staff picked (when the auction data has none)
+const monthLot = (r: any) => ({ ...r.lot, mfg_month: r.month || r.lot.mfg_month })
+async function setMonth(r: any) { if (r.docket) await tryDocket(r, r.docket); else { r.note = ''; } }
 
 /** A docket picked on the card: the price comes out at once so it can be checked; nothing is saved until "Save docket". */
 async function tryDocket(r: any, d: any) {
   r.busy = true; r.note = ''; r.noteOk = false
   try {
-    const t = await dk.trial(d, r.lot)
+    const t = await dk.trial(d, monthLot(r))
     if (!t.cost) { r.note = 'The duty cannot be worked out with this docket: ' + (t.notes.join('; ') || 'register date or exchange rate missing') + '.'; return }
     r.docket = d; r.duty = t.cost.duty_myr; r.preview = true; r.pickOpen = false; r.search = ''
     reprice(r); r.showBk = true
-    r.note = 'Check the breakdown above. Press Save docket to keep it for this car.'; r.noteOk = true
+    r.note = r.op ? 'Check the breakdown above. A One price car keeps the docket that came with it, so this one is used for this offer only.' : 'Check the breakdown above. Press Save docket to keep it for this car.'; r.noteOk = true
   } catch (e: any) { err.value = e.message } finally { r.busy = false }
 }
 async function saveDocket(r: any) {
   r.busy = true; err.value = ''
   try {
     if (!await dk.confirm(r.docket, r.lot, r.duty)) return
-    const cost = await dk.save(r.docket, r.lot, 'chosen by staff on the Offer report')
+    const cost = await dk.save(r.docket, { ...monthLot(r), pickedMonth: r.noMonth ? r.month : 0 }, 'chosen by staff on the Offer report')
     r.duty = cost ? cost.duty_myr : null; r.preview = false; reprice(r)
     r.note = cost ? `Docket saved. Duty ${myr(cost.duty_myr)}. The same car will use it next time.` : 'Docket saved, but the duty could not be worked out.'; r.noteOk = true
     board.loaded.value = false
   } catch (e: any) { err.value = e.message } finally { r.busy = false }
 }
 
-async function remove(id: string) { try { await recs.toggle(id); rows.value = rows.value.filter((r) => r.lot.id !== id) } catch (e: any) { err.value = e.message } }
+async function remove(r: any) { try { await recs.toggle(r.lot.id, r.op); rows.value = rows.value.filter((x) => x.key !== r.key) } catch (e: any) { err.value = e.message } }
 async function clearAll() {
   if (!await askYes('Take every car off the list?', { title: 'Clear the list', ok: 'Take all off', danger: true })) return
   busy.value = true
-  try { const { error } = await db.from('recommend_picks').delete().in('lot_id', recs.ids.value); if (error) throw error; recs.ids.value = []; rows.value = [] } catch (e: any) { err.value = e.message } finally { busy.value = false }
+  try {
+    if (recs.ids.value.length) { const { error } = await db.from('recommend_picks').delete().in('lot_id', recs.ids.value); if (error) throw error }
+    if (recs.opIds.value.length) { const { error } = await db.from('recommend_picks_one_price').delete().in('one_price_id', recs.opIds.value); if (error) throw error }
+    recs.ids.value = []; recs.opIds.value = []; rows.value = []
+  } catch (e: any) { err.value = e.message } finally { busy.value = false }
 }
 function text() {
-  const ok = rows.value.filter((r) => r.p.importMyr != null && !r.preview)
-  return [title.value, '', ...ok.map((r, i) => `${i + 1}. ${r.lot.brand} ${r.lot.model} ${r.lot.mfg_year || ''}${r.lot.grade ? ' · grade ' + r.lot.grade : ''}${r.lot.mileage_km != null ? ' · ' + r.lot.mileage_km.toLocaleString('en-US') + ' km' : ''}\n   Body RM ${myr(r.p.bodyMyr)} + agent & shipping RM ${myr(r.p.agentMyr)} = import price RM ${myr(r.p.importMyr)}`), '', 'Import price includes duty, port clearance, inland transfer and AP fee. Add your own margin.'].join('\n')
+  const ok = rows.value.filter(canSend)
+  return [title.value, '', ...ok.map((r, i) => `${i + 1}. ${r.op ? '[One price] ' : '[Bidding] '}${r.lot.brand} ${r.model} ${r.lot.mfg_year || ''}${r.lot.grade ? ' · grade ' + r.lot.grade : ''}${r.lot.mileage_km != null ? ' · ' + r.lot.mileage_km.toLocaleString('en-US') + ' km' : ''}\n   Body RM ${myr(r.p.bodyMyr)} + agent & shipping RM ${myr(r.p.agentMyr)} = import price RM ${myr(r.p.importMyr)}`), '', 'Import price includes duty, port clearance, inland transfer and AP fee. Add your own margin.'].join('\n')
 }
 async function copyText() { try { await navigator.clipboard.writeText(text()); copied.value = true; setTimeout(() => (copied.value = false), 2000) } catch { err.value = 'Could not copy. Select the cars and copy by hand.' } }
 // Print / save as PDF: the same A4 landscape report as the old auction project, three cars to a page, with the photos, the auction sheet and the whole price working
 const myTime = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kuala_Lumpur', hour: '2-digit', minute: '2-digit', hour12: false })
 const myDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kuala_Lumpur' })
 async function printPage() {
-  const ok = rows.value.filter((r) => r.p.importMyr != null && !r.preview)
+  const ok = rows.value.filter(canSend)
   if (!ok.length) { err.value = 'No car has a price yet, so there is nothing to print. Choose a docket on the cars without a price.'; return }
   busy.value = true; err.value = ''; msg.value = ''
   try {
@@ -214,15 +252,15 @@ async function printPage() {
       const l = r.lot, ph = reportPhotos(l.photos), dl = r.docket ? docketLine(r.docket, l.mfg_year, l.mfg_month || l.first_reg_month) : null
       const code = l.model_code ? String(l.model_code).replace(/^[0-9A-Z]{2,4}-/, '') : ''
       return {
-        brand: l.brand, model: l.model, code: l.model_code, year: l.mfg_year, month: l.mfg_month ?? l.first_reg_month, fuel: l.fuel, color: l.color,
-        mileage: l.mileage_km, engine_cc: l.engine_cc, transmission: l.transmission, drive: l.drive, grade: l.grade, venue: l.venue, lot_no: l.lot_no,
-        auction_date: myDate.format(new Date(l.bid_deadline)), deadline_time: myTime.format(new Date(l.bid_deadline)),
+        brand: l.brand, model: r.model, one_price: r.op, code: l.model_code, year: l.mfg_year, month: l.mfg_month ?? l.first_reg_month, fuel: l.fuel, color: l.color,
+        mileage: l.mileage_km, engine_cc: l.engine_cc, transmission: l.transmission, drive: l.drive, grade: l.grade, venue: l.venue, lot_no: r.op ? 'ONE PRICE' : l.lot_no,
+        auction_date: l.bid_deadline ? myDate.format(new Date(l.bid_deadline)) : '', deadline_time: l.bid_deadline ? myTime.format(new Date(l.bid_deadline)) : '',
         doors: l.doors, seats: l.seats, inspection_until: l.inspection_until,
         history_price_jpy: r.p.bodyJpy, history_note: r.basis, rate: board.rate.value,
         body_myr: r.p.bodyMyr, agent_jpy: r.p.agentJpy, agent_myr: r.p.agentMyr,
         duty_myr: r.duty, port_myr: f.portMyr || 0, inland_myr: f.inlandMyr || 0, ap_fee_myr: f.apFeeMyr || 0, import_myr: r.p.importMyr,
         sales_points: l.sales_points || null, inspector_report: l.inspector_report_en || l.inspector_report || null,
-        category: `${l.brand} ${String(l.model).split(' ')[0]}${code ? ' · ' + code : ''}`,
+        category: `${l.brand} ${String(r.model).split(' ')[0]}${code ? ' · ' + code : ''}`,
         cover: ph.cover, interior: ph.interior, more: ph.more, sheet: l.sheet_url || null,
         has_docket: !!r.docket, docket_name: r.docket?.model || null, docket_jpy: dl?.jpy ?? null,
       }
@@ -236,10 +274,10 @@ async function saveBatch() {
   try {
     const b = await db.from('offer_batches').insert({ car_count: rows.value.length }).select('id').single()
     if (b.error) throw b.error
-    const cars = rows.value.map((r) => ({ batch_id: b.data.id, lot_id: r.lot.id, tier: 'top', model_brand: r.lot.brand, model_name: r.lot.model, lot: r.lot, cost: { duty_myr: r.duty, docket: r.docket?.model || null, body_myr: r.p.bodyMyr, agent_myr: r.p.agentMyr, import_myr: r.p.importMyr, title: title.value, by: user.value?.id } }))
+    const cars = rows.value.filter((r) => !r.op).map((r) => ({ batch_id: b.data.id, lot_id: r.lot.id, tier: 'top', model_brand: r.lot.brand, model_name: r.lot.model, lot: r.lot, cost: { duty_myr: r.duty, docket: r.docket?.model || null, body_myr: r.p.bodyMyr, agent_myr: r.p.agentMyr, import_myr: r.p.importMyr, title: title.value, by: user.value?.id } }))
     const c = await db.from('offer_batch_cars').insert(cars)
     if (c.error) throw c.error
-    msg.value = `Saved: ${cars.length} car(s).`
+    msg.value = `Saved: ${cars.length} bidding car(s).` + (rows.value.some((r) => r.op) ? ' One price cars are not kept in a saved offer.' : '')
   } catch (e: any) { err.value = e.message } finally { busy.value = false }
 }
 onMounted(async () => { try { await Promise.all([build(), loadLink().catch(() => {})]) } catch (e: any) { err.value = e.message } finally { loading.value = false } })
@@ -251,6 +289,9 @@ onMounted(async () => { try { await Promise.all([build(), loadLink().catch(() =>
 .ph { padding: 12px 14px 0; }
 .body { padding: 12px 14px 14px; }
 .spec { width: 100%; border-collapse: collapse; margin-top: 8px; } .spec td { padding: 5px 0; border-bottom: 1px solid var(--line); } .spec td:first-child { color: var(--mu); }
+.kb { display: inline-block; font-size: 11.5px; font-weight: 700; letter-spacing: .3px; padding: 3px 10px; border-radius: 999px; background: var(--s2); border: 1px solid var(--line); color: var(--mu); } .kb.op { background: var(--ac); border-color: var(--ac); color: var(--onac, #1a0b05); }
+.nm { display: block; margin-top: 6px; }
+.mrow { display: grid; gap: 4px; }
 .r { text-align: right; } .sum td { border-top: 2px solid var(--line); color: inherit !important; }
 .warnbox { background: rgba(255, 170, 0, .12); border: 1px solid rgba(255, 170, 0, .4); border-radius: 8px; padding: 8px 10px; margin-top: 8px; font-size: 13px; }
 /* the toolbar: the field and its buttons stand on one line, all the same height; the rate note sits under them */

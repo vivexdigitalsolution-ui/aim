@@ -20,12 +20,12 @@
           <span class="muted small" style="margin-left: auto">{{ fmtMytDateTime(x.created_at) }} MYT</span>
         </div>
         <div v-if="x.car_info" class="carbox">
-          <div class="cl1"><span>Lot <b>{{ x.car_info.lot_no }}</b></span><span>{{ x.car_info.venue }}</span><span>Auction {{ x.car_info.auction_date }}</span><span>Closes {{ fmtMytDateTime(x.car_info.closes_at) }} MYT</span></div>
+          <div class="cl1"><span v-if="x.car_info.sale === 'one_price'"><b>One price</b></span><span v-else>Lot <b>{{ x.car_info.lot_no }}</b></span><span>{{ x.car_info.venue }}</span><span v-if="x.car_info.auction_date">Auction {{ x.car_info.auction_date }}</span><span v-if="x.car_info.closes_at">{{ x.car_info.sale === 'one_price' ? 'Offer ends' : 'Closes' }} {{ fmtMytDateTime(x.car_info.closes_at) }} MYT</span></div>
           <div class="muted small">{{ [x.car_info.year, x.car_info.km != null ? Number(x.car_info.km).toLocaleString('en-US') + ' km' : null, x.car_info.grade ? 'Grade ' + x.car_info.grade : null, x.car_info.color, x.car_info.model_code].filter(Boolean).join(' · ') }}</div>
           <div class="cl2">
             <span v-if="x.car_info.import_myr != null">Price we showed <b>RM {{ Number(x.car_info.import_myr).toLocaleString('en-US') }}</b></span>
             <span class="muted small">Ref {{ x.car_info.ref }}</span>
-            <NuxtLink v-if="x.lot_id" :to="`/cars/${x.lot_id}`" class="btn ghost sm open">Open the car</NuxtLink>
+            <NuxtLink v-if="x.lot_id || x.one_price_id" :to="x.one_price_id ? `/one-price/${x.one_price_id}` : `/cars/${x.lot_id}`" class="btn ghost sm open">Open the car</NuxtLink>
           </div>
         </div>
         <div class="who"><b>{{ x.name }}</b><span v-if="x.company" class="muted"> · {{ x.company }}</span></div>
