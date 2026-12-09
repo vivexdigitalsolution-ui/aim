@@ -1,6 +1,6 @@
 <template>
   <div>
-    <h1>Offer report</h1>
+    <h1>Recommend list</h1>
     <p class="sub">The cars you picked with <b>＋ Recommend</b> on the Cars page, bidding cars and One price cars together (each card says which). Send this list to AP holders who are not our customers yet: each car shows the body price, agent fee and shipping, and the import price. They add their own margin.</p>
 
     <div v-if="err" class="err" style="margin-bottom: 10px">{{ err }}</div>
@@ -148,7 +148,7 @@ function reprice(r: any) {
   r.basis = r.op ? 'Body price = the One price (fixed; the first buyer takes the car)' : r.rec ? 'Body price = recommended bid (what the same model and trim sold for)' : r.hist ? `Body price = usual winning price (${r.histN} recent sales)` : body ? 'Body price = starting price: no comparable sales, so the real price may be higher' : ''
 }
 async function build() {
-  await Promise.all([board.load(), recs.load(true)])
+  await Promise.all([board.loadFees(), recs.load(true)])      // not board.load(): that reads every open car (10,000+) and is slow; this page only needs the rate and the fees
   const refData = await refs.load()
   const ids = recs.ids.value
   const lots: any[] = []
@@ -173,7 +173,14 @@ async function build() {
     const { data } = await db.rpc('lite_card_prices', { p_ids: lots.slice(i, i + 60).map((l) => l.id) })
     for (const x of data || []) if (x.price_jpy > 0) rec.set(x.id, Number(x.price_jpy))
   }
-  const byId = new Map(board.lots.value.map((l) => [l.id, l]))
+  // the duty of the picked cars, and the usual winning price for those with no recommended bid: only for these few cars
+  const duty = new Map<string, number>()
+  for (let i = 0; i < lots.length; i += 100) {
+    const { data } = await db.from('lot_costs').select('lot_id,duty_myr').in('lot_id', lots.slice(i, i + 100).map((l) => l.id))
+    for (const x of data || []) if (x.duty_myr != null) duty.set(x.lot_id, Number(x.duty_myr))
+  }
+  const byId = new Map<string, any>(lots.map((l) => [l.id, { dutyMyr: duty.get(l.id) ?? null, history: null as any, brand: l.brand, model: l.model, mfg_year: l.mfg_year, model_code: l.model_code, mileage_km: l.mileage_km, color: l.color, grade: l.grade }]))
+  await board.loadHistory(lots.filter((l) => !rec.has(l.id) && l.mfg_year).map((l) => byId.get(l.id)))
   const built: any[] = lots.map((lot) => {
     const b = byId.get(lot.id)
     const month = Number(lot.mfg_month || lot.first_reg_month) || 0
@@ -289,7 +296,7 @@ onMounted(async () => { try { await Promise.all([build(), loadLink().catch(() =>
 .ph { padding: 12px 14px 0; }
 .body { padding: 12px 14px 14px; }
 .spec { width: 100%; border-collapse: collapse; margin-top: 8px; } .spec td { padding: 5px 0; border-bottom: 1px solid var(--line); } .spec td:first-child { color: var(--mu); }
-.kb { display: inline-block; font-size: 11.5px; font-weight: 700; letter-spacing: .3px; padding: 3px 10px; border-radius: 999px; background: var(--s2); border: 1px solid var(--line); color: var(--mu); } .kb.op { background: var(--ac); border-color: var(--ac); color: var(--onac, #1a0b05); }
+.kb { display: inline-block; font-size: 11.5px; font-weight: 700; letter-spacing: .3px; padding: 3px 10px; border-radius: 999px; background: var(--ac); border: 1px solid var(--ac); color: var(--onac, #1a0b05); }
 .nm { display: block; margin-top: 6px; }
 .mrow { display: grid; gap: 4px; }
 .r { text-align: right; } .sum td { border-top: 2px solid var(--line); color: inherit !important; }

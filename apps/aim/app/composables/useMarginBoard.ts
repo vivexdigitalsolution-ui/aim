@@ -35,8 +35,27 @@ export function useMarginBoard() {
 
   const chunks = <T,>(a: T[], n: number) => { const o: T[][] = []; for (let i = 0; i < a.length; i += n) o.push(a.slice(i, i + n)); return o }
 
-  async function load(force = false) {
-    if (loaded.value && !force) return
+  /** Sets `history` (the usual winning price) on the given lots: one batch of queries for just those lots. */
+  async function loadHistory(need: any[]) {
+    const saleKey = (brand: string, model: string) => brand + '|' + model.trim().toUpperCase()
+    const sold = new Map<string, any[]>()
+    for (const brand of new Set(need.map((l) => l.brand))) {
+      const mine = need.filter((l) => l.brand === brand), years = mine.map((l) => l.mfg_year!)
+      for (const names of chunks([...new Set(mine.map((l) => l.model))], 25)) {
+        for (let from = 0; ; from += 1000) {
+          const { data, error } = await db.from('lot_history').select('model,grade,sold_price_jpy,mfg_year,model_code,mileage_km,color,auction_date').eq('brand', brand).in('model', names)
+            .eq('result', 'sold').gt('sold_price_jpy', 0).gte('mfg_year', Math.min(...years) - 1).lte('mfg_year', Math.max(...years) + 1).order('id').range(from, from + 999)
+          if (error) break      // a plan without the sold results: no usual price
+          for (const s of (data || []) as any[]) { const k = saleKey(brand, s.model); (sold.get(k) || sold.set(k, []).get(k)!).push({ ...s, price: Number(s.sold_price_jpy) }) }
+          if ((data || []).length < 1000) break
+        }
+      }
+    }
+    for (const l of need) l.history = historyPrice(sold.get(saleKey(l.brand, l.model)) || [], l)
+  }
+
+  /** Only the exchange rate and the fees: quick. Pages that need no list of all open cars (the Recommend list) use this and skip load(). */
+  async function loadFees() {
     if (isStaff.value) {
       const ref = await loadRef()
       rate.value = ref.fx['JPY']?.rate || 0
@@ -51,6 +70,11 @@ export function useMarginBoard() {
       rate.value = Number(r.data) || 0
       fees.value = { portMyr: 0, inlandMyr: 0, apFeeMyr: DEFAULT_AP_FEE_MYR }   // port + inland are inside the one cost number the server gives an AP
     }
+  }
+
+  async function load(force = false) {
+    if (loaded.value && !force) return
+    await loadFees()
 
     const open: any[] = []
     for (let from = 0; ; from += 1000) {
@@ -114,22 +138,7 @@ export function useMarginBoard() {
 
     // the usual winning price, like for like (core historyPrice): the past sales of the same make and the very same model name (the trim is
     // part of it), from the year before to the year after. historyPrice then narrows them by chassis code, score, year, mileage and colour.
-    const need = out.filter((l) => l.market && l.dutyMyr != null && l.mfg_year)
-    const saleKey = (brand: string, model: string) => brand + '|' + model.trim().toUpperCase()
-    const sold = new Map<string, any[]>()
-    for (const brand of new Set(need.map((l) => l.brand))) {
-      const mine = need.filter((l) => l.brand === brand), years = mine.map((l) => l.mfg_year!)
-      for (const names of chunks([...new Set(mine.map((l) => l.model))], 25)) {
-        for (let from = 0; ; from += 1000) {
-          const { data, error } = await db.from('lot_history').select('model,grade,sold_price_jpy,mfg_year,model_code,mileage_km,color,auction_date').eq('brand', brand).in('model', names)
-            .eq('result', 'sold').gt('sold_price_jpy', 0).gte('mfg_year', Math.min(...years) - 1).lte('mfg_year', Math.max(...years) + 1).order('id').range(from, from + 999)
-          if (error) break      // a plan without the sold results: no usual price
-          for (const s of (data || []) as any[]) { const k = saleKey(brand, s.model); (sold.get(k) || sold.set(k, []).get(k)!).push({ ...s, price: Number(s.sold_price_jpy) }) }
-          if ((data || []).length < 1000) break
-        }
-      }
-    }
-    for (const l of need) l.history = historyPrice(sold.get(saleKey(l.brand, l.model)) || [], l)
+    await loadHistory(out.filter((l) => l.market && l.dutyMyr != null && l.mfg_year))
 
     lots.value = out
     stats.value = { open: out.length, noLink: out.filter((l) => l.level === 'none').length, noMarket: out.filter((l) => !l.market).length, noDuty: out.filter((l) => l.dutyMyr == null).length }
@@ -148,5 +157,5 @@ export function useMarginBoard() {
     return { ...l, sellMyr, confidence, maxBid, headroom: l.history ? maxBid - l.history.price : null, atHistory: at ? { profitMyr: at.profitMyr, marginPct: at.marginPct, landedMyr: at.landedMyr } : null }
   }
 
-  return { lots, rate, fees, marketAsOf, marketRows, stats, loaded, load, evaluate }
+  return { lots, rate, fees, marketAsOf, marketRows, stats, loaded, load, loadFees, loadHistory, evaluate }
 }

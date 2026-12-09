@@ -1,6 +1,6 @@
 <template>
   <div>
-    <h1>Offer report</h1>
+    <h1>Recommend list</h1>
     <p class="sub">The cars you picked with <b>＋ Recommend</b> on the Cars page. Send this list to AP holders who are not our customers yet: each car shows the body price, the CIF, and the import price. They add their own margin.</p>
 
     <div v-if="err" class="err" style="margin-bottom: 10px">{{ err }}</div>

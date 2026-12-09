@@ -64,7 +64,7 @@ const items = computed<Item[]>(() => isStaff.value ? [
   { to: '/introducers', label: 'Introducers', icon: 'users' },
   { to: '/referrals', label: 'My referrals', icon: 'users' },
   { to: '/cars', label: 'Marketplace', icon: 'cars', match: (p) => p.startsWith('/cars') || p.startsWith('/car/') },
-  { to: '/offer', label: 'Offer report', icon: 'offer' },
+  { to: '/offer', label: 'Recommend list', icon: 'offer' },
   { to: '/cif', label: 'CIF rates', icon: 'table' },
   { to: '/about', label: 'About PAW-J', icon: 'info' },
   { to: '/targets', label: 'Scrape targets', icon: 'target' },

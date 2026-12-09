@@ -194,7 +194,7 @@ const tasks = computed(() => isStaff.value
       { key: 'lost', label: 'Not won', n: counts.lost, to: '/orders', icon: 'cross' },
     ])
 const quick = computed(() => isStaff.value
-  ? [{ to: '/cars', label: 'Marketplace', icon: 'cars' }, { to: '/calculator', label: 'Calculator', icon: 'calc' }, { to: '/bids', label: 'Bid queue', icon: 'queue' }, { to: '/aps', label: 'AP holders', icon: 'users' }, { to: '/offer', label: 'Offer report', icon: 'offer' }, { to: '/targets', label: 'Scrape targets', icon: 'target' }, { to: '/aps?tab=fees', label: 'Settings', icon: 'settings' }]
+  ? [{ to: '/cars', label: 'Marketplace', icon: 'cars' }, { to: '/calculator', label: 'Calculator', icon: 'calc' }, { to: '/bids', label: 'Bid queue', icon: 'queue' }, { to: '/aps', label: 'AP holders', icon: 'users' }, { to: '/offer', label: 'Recommend list', icon: 'offer' }, { to: '/targets', label: 'Scrape targets', icon: 'target' }, { to: '/aps?tab=fees', label: 'Settings', icon: 'settings' }]
   : [{ to: '/cars', label: 'Marketplace', icon: 'cars' }, { to: '/watchlist', label: 'Favourites', icon: 'heart' }, { to: '/orders', label: 'My orders', icon: 'orders' }, { to: '/calculator', label: 'Calculator', icon: 'calc' }])
 
 // cars
