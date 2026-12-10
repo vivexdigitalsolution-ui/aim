@@ -1,7 +1,7 @@
 <template>
   <div class="om">
     <div class="omhead">
-      <div><h1>Commission</h1><p class="sub">Approve what has been earned, then record the bank payment. Only admins see this page.</p></div>
+      <div><h1>Commission payouts</h1><p class="sub">Approve what has been earned, then record the bank payment. Only admins see this page.</p></div>
       <NuxtLink to="/commission/setup" class="btn ghost omb">Commission setup</NuxtLink>
     </div>
     <div class="omrow" style="margin-bottom: 12px">

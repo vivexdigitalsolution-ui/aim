@@ -1,6 +1,6 @@
 <template>
   <div class="om">
-    <NuxtLink to="/money" class="ac">‹ Orders &amp; money</NuxtLink>
+    <NuxtLink :to="hub ? '/sales-orders' : '/money'" class="ac">‹ {{ hub ? 'Sales orders' : 'Orders &amp; money' }}</NuxtLink>
     <div v-if="err" class="err" style="margin: 10px 0">{{ err }}</div>
     <div v-if="loading" class="muted"><span class="spin" aria-hidden="true"></span>Loading ...</div>
     <template v-else-if="o">
@@ -172,6 +172,7 @@
 </template>
 
 <script setup lang="ts">
+const hub = !!useRuntimeConfig().public.hub
 const db = useDb()
 const route = useRoute()
 const { profile } = useAuth()

@@ -1,7 +1,7 @@
 <template>
   <div>
     <JpNav />
-    <h1>{{ t('Japan car files', '日本輸出 車両ファイル') }}</h1>
+    <h1>{{ t('Car progress', '車両進捗') }}</h1>
     <p class="sub">{{ t('One file for each car, from our system or typed in by hand. A won bid gets its file by itself.', '車両1台につき1ファイル。システムの入札でも手入力でも管理できます。落札した入札は自動でファイルになります。') }}</p>
 
     <div class="row wrap" style="gap: 8px; margin-bottom: 14px; justify-content: flex-start">

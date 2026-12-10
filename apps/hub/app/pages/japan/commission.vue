@@ -29,7 +29,7 @@
         <button class="btn" :disabled="busy" @click="save">{{ t('Save', '保存') }}</button>
         <span v-if="msg" class="okmsg">{{ msg }}</span>
       </div>
-      <p class="muted small" style="margin-top: 10px">{{ t('New rates apply to cars not approved yet. An approved amount stays as approved.', '変更した率は未承認の車両に適用されます。承認済みの金額は変わりません。') }} {{ t('This is apart from the commission by role in Orders & money.', '「Orders & money」の役割別コミッションとは別の制度です。') }}</p>
+      <p class="muted small" style="margin-top: 10px">{{ t('New rates apply to cars not approved yet. An approved amount stays as approved.', '変更した率は未承認の車両に適用されます。承認済みの金額は変わりません。') }} {{ t('This is apart from the commission by role in Sales orders.', '「Sales orders」の役割別コミッションとは別の制度です。') }}</p>
     </template>
   </div>
 </template>
@@ -64,7 +64,7 @@ async function save() {
   await load(); msg.value = t('Saved', '保存しました')
 }
 onMounted(async () => {
-  if (!isAdmin.value) { await navigateTo('/japan', { replace: true }); return }
+  if (!isAdmin.value) { await navigateTo('/car-progress', { replace: true }); return }
   await load()
 })
 </script>

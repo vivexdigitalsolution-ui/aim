@@ -1,7 +1,7 @@
 <template>
   <div>
     <JpNav />
-    <BackLink to="/japan">{{ t('Car files', '車両ファイル') }}</BackLink>
+    <BackLink to="/car-progress">{{ t('Car progress', '車両進捗') }}</BackLink>
     <div v-if="err" class="err" style="margin-bottom: 10px">{{ err }}</div>
     <div v-if="loading" class="muted"><span class="spin" aria-hidden="true"></span>{{ t('Loading ...', '読み込み中 ...') }}</div>
     <div v-else-if="!f" class="card muted">{{ t('This file was not found.', 'ファイルが見つかりません。') }}</div>

@@ -1,20 +1,12 @@
 <template>
   <div class="om">
     <div class="omhead">
-      <div><h1>Orders &amp; money</h1><p class="sub">Dealer orders in yen, customer orders in ringgit. Only money an admin has confirmed counts.</p></div>
-      <div class="omrow"><NuxtLink v-if="isAdmin" to="/commission" class="btn ghost omb">Commission</NuxtLink><NuxtLink to="/company" class="btn ghost omb">Company profile</NuxtLink><button type="button" class="btn ghost omb" @click="stockCar = stockCar === null ? '' : null">+ Company stock car</button><button type="button" class="btn omb" @click="openNew">+ New customer order</button></div>
+      <div><h1>{{ hub ? 'Orders &amp; invoices' : 'Orders &amp; money' }}</h1><p class="sub">Dealer orders in yen, customer orders in ringgit. Only money an admin has confirmed counts.</p></div>
+      <div class="omrow"><NuxtLink v-if="isAdmin" to="/commission" class="btn ghost omb">Commission payouts</NuxtLink><NuxtLink to="/company" class="btn ghost omb">Company profile</NuxtLink><button type="button" class="btn omb" @click="openNew">+ New customer order</button></div>
     </div>
     <div v-if="err" class="err" style="margin-bottom: 12px">{{ err }}</div>
     <div v-if="loading" class="muted"><span class="spin" aria-hidden="true"></span>Loading ...</div>
     <template v-else-if="data">
-      <form v-if="stockCar !== null" class="card" aria-label="New company stock car" @submit.prevent="createStock">
-        <h2>New company stock car</h2>
-        <p class="muted small">A car Public Auto World buys as its own stock. Sell it to an end user later, on the same order.</p>
-        <label class="f">Car<input v-model="stockCar" required placeholder="e.g. Toyota Alphard 2022 (USS Tokyo lot 12)" /></label>
-        <div v-if="stockErr" class="err" style="margin-top: 8px">{{ stockErr }}</div>
-        <div class="omrow" style="margin-top: 10px"><button class="btn omb" :disabled="busy || !stockCar.trim()">Make the stock order</button><button type="button" class="btn ghost omb" @click="stockCar = null">Close</button></div>
-      </form>
-
       <form v-if="making" class="card omform" @submit.prevent="create">
         <h2>New customer order</h2>
         <div class="omgrid">
@@ -93,6 +85,7 @@
 </template>
 
 <script setup lang="ts">
+const hub = !!useRuntimeConfig().public.hub      // the staff hub calls this screen Sales orders
 const db = useDb()
 const route = useRoute()
 const { profile } = useAuth()
@@ -101,14 +94,7 @@ const data = ref<any>(null), loading = ref(true), err = ref(''), busy = ref(fals
 const search = ref(''), dsearch = ref(''), show = ref(String(route.query.show || 'open'))
 const dealers = ref<{ id: string; name: string; email: string }[]>([]), pct = reactive<Record<string, any>>({}), pctMsg = reactive<Record<string, string>>({})
 const sf = reactive<Record<string, any>>({}), sMsg = ref('')
-const making = ref(false), nfErr = ref(''), stockCar = ref<string | null>(null), stockErr = ref('')
-async function createStock() {
-  busy.value = true; stockErr.value = ''
-  const { data: id, error } = await db.rpc('money_order_new_stock', { p: { car: stockCar.value } })
-  busy.value = false
-  if (error) { stockErr.value = commMissing(error) ? 'Run supabase/migrations/83_commission.sql first.' : error.message; return }
-  await navigateTo(`/money/${id}`)
-}
+const making = ref(false), nfErr = ref('')
 const nf = reactive<Record<string, any>>({})
 const all = computed(() => (data.value?.orders || []).map((o: any) => ({ ...o, action: omAction(o) })))
 const FITS: Record<string, (o: any) => boolean> = {

@@ -1,6 +1,6 @@
 <template>
   <div class="om" style="max-width: 1100px">
-    <h1>Partners</h1>
+    <h1>Distributors &amp; marketing agents</h1>
     <p class="sub">Marketing people (ours) and distributors (partner companies) who bring dealers to AIM and Lite. They never open the hub. A dealer who signs up through their link is theirs for {{ d?.months ?? 2 }} months; each car earns {{ commRM(d?.fee) }}, set in <NuxtLink to="/commission">Commission setup</NuxtLink>.</p>
 
     <div v-if="!isAdmin" class="card" role="alert">Only an admin can manage partners.</div>

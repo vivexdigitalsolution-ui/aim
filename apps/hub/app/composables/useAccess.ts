@@ -11,7 +11,7 @@ export function useAccess() {
     if (r.error || !r.data) {
       // no list in the database yet (before file 102): staff keep everything, Japan staff keep the Japan screens, as before
       const jp = profile.value?.role === 'japan'
-      state.value = { at: Date.now(), all: !jp, screens: jp ? SCREENS.filter((x) => x.to.startsWith('/japan') && !x.adminOnly).map((x) => x.key) : [] }
+      state.value = { at: Date.now(), all: !jp, screens: jp ? SCREENS.filter((x) => (x.to.startsWith('/japan') || x.to === '/car-progress') && !x.adminOnly).map((x) => x.key) : [] }
       return
     }
     state.value = { at: Date.now(), all: !!r.data.all, screens: r.data.screens || [] }

@@ -47,32 +47,34 @@ const openRequests = useState<number | null>('open-requests', () => null)
 const newLeads = useState<number | null>('new-leads', () => null)
 
 interface Item { to: string; label: string; short?: string; icon: string; badge?: number | null }
-// the Japan screens (the car files themselves are under Orders)
-const JAPAN: Item[] = [{ to: '/stock', label: 'Stock', icon: 'cars' }, { to: '/japan/cash', label: 'Cash flow', short: 'Cash', icon: 'costing' }, { to: '/japan/refunds', label: 'Refunds', icon: 'costing' }, { to: '/japan/estimate', label: 'Export estimate', short: 'Estimate', icon: 'calc' }, { to: '/japan/rates', label: 'Export rates', icon: 'prices' }, { to: '/japan/lists', label: 'Japan lists', icon: 'lists' }]
-const allGroups = computed<{ title: string; items: Item[] }[]>(() => [
+interface G { title: string; items: Item[] }
+const allGroups = computed<G[]>(() => [
   { title: '', items: [{ to: '/', label: 'Home', icon: 'home' }, { to: '/alerts', label: 'Alerts', icon: 'bell', badge: alertCount.value || null }] },
-  { title: 'Orders', items: [{ to: '/bid-buy', label: 'Bid & Buy', short: 'Bids', icon: 'bids', badge: bidCount.value || null }, { to: '/reserve', label: 'Reserve', icon: 'orders' }, { to: '/japan', label: 'Japan car files', short: 'Files', icon: 'orders' }, { to: '/money', label: 'Orders & money', short: 'Money', icon: 'costing' }, { to: '/requests', label: 'Sourcing requests', icon: 'request', badge: openRequests.value || null }] },
-  { title: 'Dealers', items: [{ to: '/aps', label: 'Dealers', icon: 'users', badge: pendingAps.value || null }, { to: '/membership', label: 'Membership', icon: 'upgrade' }, { to: '/introducers', label: 'Introducers', icon: 'users' }, { to: '/lists', label: 'Dealer lists', icon: 'lists' }, { to: '/leads', label: 'AP leads', icon: 'request', badge: newLeads.value || null }] },
-  { title: 'Cars', items: [{ to: '/bid-one-price', label: 'Bid & One price', icon: 'cars' }, { to: '/ready-stock', label: 'Ready stock', icon: 'cars' }, { to: '/calculator', label: 'Calculator', icon: 'calc' }, { to: '/history', label: 'History price', icon: 'history' }, { to: '/margin', label: 'Margin analysis', icon: 'margin' }, { to: '/explorer', label: 'Market explorer', icon: 'explorer' }, { to: '/offer', label: 'Recommend list', icon: 'offer' }, { to: '/autolist', label: 'Daily list', icon: 'offer' }, { to: '/customers', label: 'Walk-in customers', icon: 'customers' }, { to: '/cif', label: 'CIF rates', icon: 'prices' }, { to: '/review', label: 'Docket review', icon: 'review', badge: reviewCount.value || null }, { to: '/targets', label: 'Scrape targets', icon: 'targets' }] },
-  { title: 'Money', items: [{ to: '/costing', label: 'Order costing', icon: 'costing' }, { to: '/commission', label: 'Commission', icon: 'costing' }, { to: '/my-commission', label: 'My commission', icon: 'costing' }, { to: '/referrals', label: 'My referrals', icon: 'users' }] },
-  { title: 'Japan', items: JAPAN },
-  { title: 'Office', items: [{ to: '/kpi', label: 'KPIs', icon: 'chart' }, { to: '/segments', label: 'Segments', icon: 'segments' }, { to: '/market', label: 'Market prices', icon: 'prices' }, { to: '/company', label: 'Company profile', icon: 'offer' }, { to: '/status', label: 'System status', icon: 'review' }, ...(isAdmin.value ? [{ to: '/staff', label: 'Staff accounts', icon: 'users' }, { to: '/partners', label: 'Partners', icon: 'customers' }, { to: '/access', label: 'Access control', icon: 'lock' }] : []), { to: '/security', label: 'Security', icon: 'lock' }] },
+  { title: 'Orders', items: [{ to: '/bid-buy', label: 'Bid & Buy', short: 'Bids', icon: 'bids', badge: bidCount.value || null }, { to: '/reserve', label: 'Reserve', icon: 'orders' }, { to: '/requests', label: 'Sourcing requests', icon: 'request', badge: openRequests.value || null }, { to: '/sales-orders', label: 'Sales orders', short: 'Sales', icon: 'orders' }] },
+  { title: 'Japan', items: [{ to: '/car-progress', label: 'Car progress', short: 'Progress', icon: 'orders' }, { to: '/stock', label: 'Stock', icon: 'cars' }, { to: '/japan/estimate', label: 'Export estimate', short: 'Estimate', icon: 'calc' }, { to: '/japan/rates', label: 'Export rates', icon: 'prices' }, { to: '/japan/ports', label: 'Ports & shippers', icon: 'lists' }] },
+  { title: 'Finance', items: [{ to: '/costing', label: 'Order costing', icon: 'costing' }, { to: '/japan/cash', label: 'Cash flow', short: 'Cash', icon: 'costing' }, { to: '/japan/refunds', label: 'Refunds', icon: 'costing' }, { to: '/commission', label: 'Commission payouts', icon: 'costing' }, ...(isAdmin.value ? [{ to: '/japan/boss', label: 'Boss view', icon: 'chart' }, { to: '/japan/commission', label: 'Commission setup', icon: 'costing' }] : []), { to: '/company', label: 'Company profile', icon: 'offer' }] },
+  { title: 'Dealers', items: [{ to: '/aps', label: 'AP holders', icon: 'users', badge: pendingAps.value || null }, { to: '/membership', label: 'Membership', icon: 'upgrade' }, { to: '/introducers', label: 'Introducers', icon: 'users' }, ...(isAdmin.value ? [{ to: '/partners', label: 'Partners', icon: 'customers' }] : []), { to: '/leads', label: 'AP leads', icon: 'request', badge: newLeads.value || null }] },
+  { title: 'Cars', items: [{ to: '/bid-one-price', label: 'Bid & One price', icon: 'cars' }, { to: '/ready-stock', label: 'Ready stock', icon: 'cars' }, { to: '/calculator', label: 'Calculator', icon: 'calc' }, { to: '/history', label: 'History price', icon: 'history' }, { to: '/margin', label: 'Margin analysis', icon: 'margin' }, { to: '/explorer', label: 'Market explorer', icon: 'explorer' }] },
+  { title: 'Marketing', items: [{ to: '/offer', label: 'Recommend list', icon: 'offer' }, { to: '/autolist', label: 'Daily list', icon: 'offer' }, { to: '/customers', label: 'Walk-in customers', icon: 'customers' }, { to: '/buyer-lists', label: 'Buyer lists', icon: 'lists' }] },
+  { title: 'Setup', items: [{ to: '/cif', label: 'CIF rates', icon: 'prices' }, { to: '/review', label: 'Docket review', icon: 'review', badge: reviewCount.value || null }, { to: '/targets', label: 'Scrape targets', icon: 'targets' }, { to: '/market', label: 'Market prices', icon: 'prices' }, { to: '/segments', label: 'Segments', icon: 'segments' }] },
+  { title: 'Office', items: [{ to: '/kpi', label: 'KPIs', icon: 'chart' }, { to: '/status', label: 'System status', icon: 'review' }, ...(isAdmin.value ? [{ to: '/staff', label: 'Staff accounts', icon: 'users' }, { to: '/access', label: 'Access control', icon: 'lock' }] : []), { to: '/security', label: 'Security', icon: 'lock' }] },
+  { title: 'My', items: [{ to: '/my-commission', label: 'My commission', icon: 'costing' }, { to: '/referrals', label: 'My referrals', icon: 'users' }] },
 ])
 // only the screens this person may open (the address bar and the database apply the same list)
 const { can } = useAccess()
 const groups = computed(() => allGroups.value.map((g) => ({ ...g, items: g.items.filter((i) => { const k = screenOf(i.to); return !k || can(k.key) }) })).filter((g) => g.items.length))
 const all = computed(() => groups.value.flatMap((g) => g.items))
-const bar = computed(() => (isJapan.value ? ['/japan', '/japan/cash', '/japan/refunds', '/japan/estimate'] : ['/', '/bid-buy', '/money', '/aps']).map((t) => all.value.find((i) => i.to === t)!).filter(Boolean))
+const bar = computed(() => (isJapan.value ? ['/car-progress', '/japan/cash', '/japan/refunds', '/japan/estimate'] : ['/', '/bid-buy', '/sales-orders', '/aps']).map((t) => all.value.find((i) => i.to === t)!).filter(Boolean))
 // the longest menu address that fits wins, so Company profile does not also light up a shorter address
-const menuPath = computed(() => (route.path.startsWith('/cars/') || route.path.startsWith('/one-price/') ? '/bid-one-price' : route.path))      // a car page lights up Bid & One price
+const menuPath = computed(() => screenAddress(route.path))      // a car page lights up Bid & One price, an invoice Sales orders, a car file Car progress
 const current = computed(() => all.value.map((i) => i.to).filter((t) => (t === '/' ? menuPath.value === '/' : menuPath.value === t || menuPath.value.startsWith(t + '/'))).sort((a, b) => b.length - a.length)[0] || '')
 const isOn = (it: Item) => it.to === current.value
 // on a phone the Japan screens show the page name in the menu row, so the page's own heading and description are hidden
-const JP_EXACT = ['/stock', '/japan', '/japan/cash', '/japan/refunds', '/japan/estimate', '/japan/lists', '/japan/rates', '/japan/boss', '/japan/commission']
+const JP_EXACT = ['/stock', '/car-progress', '/japan/cash', '/japan/refunds', '/japan/estimate', '/japan/ports', '/japan/rates', '/japan/boss', '/japan/commission']
 const hidehead = computed(() => JP_EXACT.includes(route.path))
 const moreOpen = ref(false)
 // the menu is long: each heading opens and closes its screens (the one you are on stays open)
-const GICON: Record<string, string> = { Orders: 'orders', Dealers: 'users', Cars: 'cars', Money: 'costing', Office: 'chart', Japan: 'orders', Staff: 'account' }
+const GICON: Record<string, string> = { Orders: 'orders', Dealers: 'users', Cars: 'cars', Finance: 'costing', Office: 'chart', Japan: 'orders', Marketing: 'offer', Setup: 'targets', My: 'account' }
 const opened = ref<string[]>([])
 onMounted(() => { try { opened.value = JSON.parse(localStorage.getItem('hub-menu-open') || '[]') } catch { opened.value = [] } })
 const isOpen = (g: { title: string; items: Item[] }) => !g.title || opened.value.includes(g.title) || g.items.some(isOn)

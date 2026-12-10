@@ -17,7 +17,7 @@
       </div>
       <p v-if="sum.open" class="small" style="color: var(--warn)">{{ t(`${sum.open} car(s) have no commission worked out yet: the totals count them without it.`, `コミッション未計算の車両が${sum.open}台あります。合計はコミッションを含めずに集計しています。`) }}</p>
       <p v-if="sum.noMargin" class="small" style="color: var(--warn)">{{ t(`${sum.noMargin} car(s) have no CIF set, so their margin is unknown and left out.`, `CIF未設定のため利益を計算できない車両が${sum.noMargin}台あります(合計に含みません)。`) }}</p>
-      <p v-if="sum.rolesRm" class="small muted">{{ t('Commission by role from Orders & money on these cars, in RM, not deducted above: ', 'これらの車両の役割別コミッション(Orders & money、RM。上記には含みません): ') }}<b>{{ rm(sum.rolesRm) }}</b></p>
+      <p v-if="sum.rolesRm" class="small muted">{{ t('Commission by role from Sales orders on these cars, in RM, not deducted above: ', 'これらの車両の役割別コミッション(Sales orders、RM。上記には含みません): ') }}<b>{{ rm(sum.rolesRm) }}</b></p>
 
       <div class="card" style="margin-top: 14px" :aria-label="t('Waiting for approval', '承認待ち')">
         <h2>{{ t('Waiting for your approval', '承認待ち') }}</h2>
@@ -144,7 +144,7 @@ async function savePay() {
   pay.value = null; await load()
 }
 onMounted(async () => {
-  if (!isAdmin.value) { await navigateTo('/japan', { replace: true }); return }
+  if (!isAdmin.value) { await navigateTo('/car-progress', { replace: true }); return }
   loadRate().catch(() => {})
   await load()
 })

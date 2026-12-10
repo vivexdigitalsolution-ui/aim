@@ -23,7 +23,7 @@
         </select>
       </div>
     </div>
-    <p v-if="lists" class="muted small" style="margin-top: 8px">{{ t('Company and port are chosen from the lists. A new one is added first under', '会社と港はリストから選択します。新規追加は') }} <NuxtLink to="/japan/lists" class="ac">{{ t('Lists', 'リスト') }}</NuxtLink>.</p>
+    <p v-if="lists" class="muted small" style="margin-top: 8px">{{ t('Company and port are chosen from the lists. A new one is added first under', '会社と港はリストから選択します。新規追加は') }} <NuxtLink to="/japan/ports" class="ac">{{ t('Ports & shippers', '港・船会社') }}</NuxtLink>.</p>
     <p class="muted small" style="margin-top: 8px">{{ file.ap_id ? t('A new arrival date tells the dealer. An exact date also sets the balance due date on the invoice.', '到着予定を変更するとディーラーに通知します。日付指定の場合は残金期限も更新します。') : t('An exact arrival date sets the balance due date on the invoice.', '到着予定日を指定すると残金期限を更新します。') }}</p>
     <div class="row wrap act"><button type="button" class="btn sm" :disabled="busy" @click="save">{{ t('Save shipment', '船積み情報を保存') }}</button><span v-if="msg" class="okmsg">{{ msg }}</span></div>
 

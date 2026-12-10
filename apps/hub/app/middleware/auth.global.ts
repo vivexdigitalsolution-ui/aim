@@ -5,6 +5,10 @@ export default defineNuxtRouteMiddleware(async (to) => {
   // the old addresses (alerts and links made before the rename) go to the new ones
   if (to.path === '/bids') return navigateTo({ path: '/bid-buy', query: to.query }, { replace: true })
   if (to.path === '/cars') return navigateTo({ path: '/bid-one-price', query: to.query }, { replace: true })
+  if (to.path === '/money') return navigateTo({ path: '/sales-orders', query: to.query }, { replace: true })
+  if (to.path === '/japan') return navigateTo({ path: '/car-progress', query: to.query }, { replace: true })
+  if (to.path === '/japan/lists') return navigateTo({ path: '/japan/ports', query: to.query }, { replace: true })
+  if (to.path === '/lists') return navigateTo({ path: '/buyer-lists', query: to.query }, { replace: true })
   await init()
   if (!user.value) return to.path === '/login' ? undefined : navigateTo({ path: '/login', query: to.fullPath === '/' ? {} : { next: to.fullPath } })
   // a dealer, a buyer or nobody we know: signed out of the hub at once

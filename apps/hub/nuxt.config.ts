@@ -33,6 +33,8 @@ export default defineNuxtConfig({
     'pages:extend'(pages) {
       // the bidding and One price cars: the AIM cars screen, under its own name in the hub
       pages.push({ name: 'bid-one-price', path: '/bid-one-price', file: fileURLToPath(new URL('../aim/app/pages/cars/index.vue', import.meta.url)) })
+      // Sales orders: the shared orders and money screen, under its own name in the hub
+      pages.push({ name: 'sales-orders', path: '/sales-orders', file: fileURLToPath(new URL('../../packages/base/app/pages/money/index.vue', import.meta.url)) })
       const out = (p: string) => OUTSIDERS.some((o) => (o.endsWith('/') ? p.startsWith(o) : p === o || p.startsWith(o + '/')))
       for (let i = pages.length - 1; i >= 0; i--) if (out(pages[i]!.path)) pages.splice(i, 1)
     },

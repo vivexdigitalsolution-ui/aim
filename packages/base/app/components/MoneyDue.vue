@@ -1,6 +1,6 @@
 <template>
   <div v-if="ready" class="card md" aria-label="Money to follow up">
-    <div class="mdhead"><h2>Money to follow up today</h2><NuxtLink to="/money" class="ac">Open Orders &amp; money</NuxtLink></div>
+    <div class="mdhead"><h2>Money to follow up today</h2><NuxtLink to="/money" class="ac">Open {{ hub ? 'Sales orders' : 'Orders &amp; money' }}</NuxtLink></div>
     <div class="mdtiles">
       <NuxtLink v-for="t in tiles" :key="t.key" :to="`/money?show=${t.key}`" class="mdt" :class="{ hot: t.n && t.cls }" :data-tone="t.cls"><b>{{ t.n }}</b><span>{{ t.label }}</span></NuxtLink>
     </div>
@@ -14,6 +14,7 @@
 </template>
 
 <script setup lang="ts">
+const hub = !!useRuntimeConfig().public.hub
 const db = useDb()
 const ready = ref(false), orders = ref<any[]>([])
 const all = computed(() => orders.value.map((o) => ({ ...o, action: omAction(o) })))

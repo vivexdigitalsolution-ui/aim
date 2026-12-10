@@ -1,6 +1,6 @@
 <template>
   <div>
-    <h1>Dealer lists</h1>
+    <h1>Buyer lists</h1>
     <p class="sub">Pick 3–5 cars that fit a dealer's buy list, send them a personal link, and see what they open. The figures in a list are fixed when you create it.</p>
     <div v-if="err" class="err" style="margin-bottom: 12px">{{ err }}</div>
 

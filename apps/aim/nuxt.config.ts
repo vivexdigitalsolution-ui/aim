@@ -3,7 +3,7 @@
 import { fileURLToPath } from 'node:url'
 
 // Screens for staff and admin. They live in the hub (apps/hub, built on top of this app) and are left out of the dealer app.
-const STAFF = ['/aps', '/bid-buy', '/review', '/status', '/market', '/lists', '/kpi', '/segments', '/customers', '/costing', '/offer', '/targets', '/membership', '/money', '/commission', '/my-commission', '/introducers', '/cif']
+const STAFF = ['/aps', '/bid-buy', '/review', '/status', '/market', '/buyer-lists', '/kpi', '/segments', '/customers', '/costing', '/offer', '/targets', '/membership', '/money', '/commission', '/my-commission', '/introducers', '/cif']
 
 export default defineNuxtConfig({
   modules: [

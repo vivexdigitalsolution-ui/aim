@@ -59,7 +59,7 @@ const ROLES = [
   { key: 'manager', label: 'Manager (runs the office)', short: 'Manager', note: 'A manager sees margins, commission, KPIs and settings screens as set in Access control. They cannot add or change staff accounts.' },
   { key: 'staff', label: 'Staff (works on dealers, bids and cars)', short: 'Staff', note: 'Staff work on dealers, bids, cars and orders. They cannot add or change staff accounts.' },
   { key: 'accounts', label: 'Accounts (money and invoices)', short: 'Accounts', note: 'Accounts see the money and invoice screens only, as set in Access control.' },
-  { key: 'japan', label: 'Japan staff (Japan screens only)', short: 'Japan staff', note: 'Japan staff see the Japan car files, cash flow and shipping screens only.' },
+  { key: 'japan', label: 'Japan staff (Japan screens only)', short: 'Japan staff', note: 'Japan staff see the car progress, cash flow and shipping screens only.' },
   { key: 'admin', label: 'Admin (everything, can add staff)', short: 'Admin', note: 'An admin can do everything and can add, change and suspend staff. Give this to as few people as possible.' },
 ]
 const rows = ref<any[]>([]), loading = ref(true), busy = ref(false), err = ref(''), ok = ref('')
