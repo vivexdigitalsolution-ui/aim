@@ -57,7 +57,7 @@
             <template v-if="myBuy">
               <b>{{ canStart ? 'A buy is open for ' + (myBuy.dealers?.name || 'a dealer') : 'You asked to buy this car' }}</b>
               <div class="muted small">{{ BUY_LABEL[myBuy.status] || myBuy.status }} · {{ fmtMytDateTime(myBuy.created_at) }}<template v-if="myBuy.team_note"> · {{ myBuy.team_note }}</template></div>
-              <NuxtLink v-if="canStart" to="/bids?view=buys" class="ac small">Open Bid &amp; Buy</NuxtLink>
+              <NuxtLink v-if="canStart" to="/bid-buy?view=buys" class="ac small">Open Bid &amp; Buy</NuxtLink>
             </template>
             <template v-else-if="car.price_jpy > 0">
               <select v-if="canStart" v-model="buyDealer" aria-label="Dealer"><option :value="null">Choose the dealer</option><option v-for="d in buyDealers" :key="d.id" :value="d.id">{{ d.name }}</option></select>

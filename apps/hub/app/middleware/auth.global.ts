@@ -2,6 +2,9 @@
 export default defineNuxtRouteMiddleware(async (to) => {
   const { init, user, profile, isStaff, isJapan, signOut } = useAuth()
   if (to.path === '/reset') return       // the e-mail link to choose a new password
+  // the old addresses (alerts and links made before the rename) go to the new ones
+  if (to.path === '/bids') return navigateTo({ path: '/bid-buy', query: to.query }, { replace: true })
+  if (to.path === '/cars') return navigateTo({ path: '/bid-one-price', query: to.query }, { replace: true })
   await init()
   if (!user.value) return to.path === '/login' ? undefined : navigateTo({ path: '/login', query: to.fullPath === '/' ? {} : { next: to.fullPath } })
   // a dealer, a buyer or nobody we know: signed out of the hub at once

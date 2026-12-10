@@ -19,7 +19,7 @@
             <div class="clock">{{ bd.day.mode === 'today' && bd.day.at ? bd.countdown(bd.tick.value) : bd.day.mode === 'closed' ? 'Closed' : '—' }}</div>
             <div class="muted small"><template v-if="bd.day.mode === 'today'">{{ bd.dateLabel.value }} · {{ bd.day.cars }} open cars · {{ bd.day.venues.length }} venue{{ bd.day.venues.length === 1 ? '' : 's' }}</template><template v-else-if="bd.day.mode === 'closed'">All venues are closed.<template v-if="bd.day.next"> Next bidding day: {{ bd.nextLabel.value }} ({{ bd.day.next.cars }} cars). The countdown starts after 12:00 am Japan time (11:00 pm Malaysia time).</template></template><template v-else>No open car.</template></div>
           </div>
-          <div class="row wrap" style="gap: 10px; justify-content: flex-end"><NuxtLink to="/bids" class="btn" style="display: inline-flex; align-items: center">Open the bid pipeline</NuxtLink><NuxtLink to="/cars" class="btn ghost" style="display: inline-flex; align-items: center">See the cars</NuxtLink></div>
+          <div class="row wrap" style="gap: 10px; justify-content: flex-end"><NuxtLink to="/bid-buy" class="btn" style="display: inline-flex; align-items: center">Open the bid pipeline</NuxtLink><NuxtLink to="/cars" class="btn ghost" style="display: inline-flex; align-items: center">See the cars</NuxtLink></div>
         </div>
         <div v-if="bd.day.venues.length" class="venues">
           <div v-for="v in bd.day.venues" :key="v.name" class="vrow">
@@ -180,9 +180,9 @@ async function loadHistory() {
   if (!error) hist.value = (data || []).reverse()
 }
 const attention = computed(() => [
-  { n: c.pendingBids, title: 'Bids waiting to be placed', sub: 'AP holders are waiting for these', to: '/bids' },
+  { n: c.pendingBids, title: 'Bids waiting to be placed', sub: 'AP holders are waiting for these', to: '/bid-buy' },
   { n: c.review, title: 'Dockets to review', sub: 'The rule and Claude picked differently', to: '/review' },
-  ...(c.flagged != null ? [{ n: c.flagged, title: 'Cars marked "check the sheet"', sub: 'Handwritten or unclear sheet values', to: '/cars' }] : []),
+  ...(c.flagged != null ? [{ n: c.flagged, title: 'Cars marked "check the sheet"', sub: 'Handwritten or unclear sheet values', to: '/bid-one-price' }] : []),
   ...(c.oneUnread != null ? [{ n: c.oneUnread, title: 'One price cars not read yet', sub: 'The next enrich run reads them', to: '/status' }] : []),
   { n: c.pendingAps, title: 'AP holders waiting for approval', sub: 'New sign-ups', to: '/aps' },
   { n: c.requests, title: 'Open sourcing requests', sub: 'Dealers asked us to find a car', to: '/requests' },

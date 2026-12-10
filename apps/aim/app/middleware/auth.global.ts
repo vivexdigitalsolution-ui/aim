@@ -43,7 +43,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
   if (to.path === '/pending') return navigateTo('/')
 
   // old addresses of staff screens (they are in the hub)
-  if (['/review', '/bids', '/aps', '/status', '/market', '/lists', '/kpi', '/segments', '/customers', '/autolist', '/costing', '/offer', '/targets', '/membership', '/money', '/commission', '/my-commission', '/introducers', '/cif'].some((p) => to.path === p || to.path.startsWith(p + '/'))) return navigateTo('/')
+  if (['/review', '/bid-buy', '/aps', '/status', '/market', '/lists', '/kpi', '/segments', '/customers', '/autolist', '/costing', '/offer', '/targets', '/membership', '/money', '/commission', '/my-commission', '/introducers', '/cif'].some((p) => to.path === p || to.path.startsWith(p + '/'))) return navigateTo('/')
   // screens the dealer's version does not have (hub > Membership > Versions)
   if (profile.value.role === 'ap_holder') {
     const { loadTools, toolOn } = useLook()

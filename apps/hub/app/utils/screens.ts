@@ -3,7 +3,7 @@ export interface Screen { key: string; label: string; group: string; to: string;
 export const SCREENS: Screen[] = [
   { key: "home", label: "Home", group: "General", to: "/", def: "MSA" },
   { key: "alerts", label: "Alerts", group: "General", to: "/alerts", def: "MSAJ" },
-  { key: "bids", label: "Bid & Buy", group: "Orders", to: "/bids", def: "MS" },
+  { key: "bids", label: "Bid & Buy", group: "Orders", to: "/bid-buy", def: "MS" },
   { key: "reserve", label: "Reserve", group: "Orders", to: "/reserve", def: "MS" },
   { key: "japan_files", label: "Japan car files", group: "Orders", to: "/japan", def: "MSAJ" },
   { key: "orders_money", label: "Orders & money", group: "Orders", to: "/money", def: "MSA" },
@@ -12,7 +12,7 @@ export const SCREENS: Screen[] = [
   { key: "membership", label: "Membership", group: "Dealers", to: "/membership", def: "M" },
   { key: "introducers", label: "Introducers", group: "Dealers", to: "/introducers", def: "M" },
   { key: "dealer_lists", label: "Dealer lists", group: "Dealers", to: "/lists", def: "MSJ" },
-  { key: "cars", label: "Cars", group: "Cars", to: "/cars", def: "MS" },
+  { key: "cars", label: "Bid & One price", group: "Cars", to: "/bid-one-price", def: "MS" },
   { key: "ready_stock", label: "Ready stock", group: "Cars", to: "/ready-stock", def: "MS" },
   { key: "calculator", label: "Calculator", group: "Cars", to: "/calculator", def: "MS" },
   { key: "history", label: "History price", group: "Cars", to: "/history", def: "MS" },
@@ -55,6 +55,8 @@ export const ACCESS_ROLES = [
 
 /** The screen an address belongs to: the longest matching address wins (/money/company before /money, /japan/cash before /japan). */
 export function screenOf(path: string): Screen | null {
+  // the car pages (a bidding car, a One price car) belong to Bid & One price
+  if (path === '/cars' || path.startsWith('/cars/') || path.startsWith('/one-price/')) path = '/bid-one-price'
   let best: Screen | null = null
   for (const s of SCREENS) {
     const hit = s.to === '/' ? path === '/' : path === s.to || path.startsWith(s.to + '/')
