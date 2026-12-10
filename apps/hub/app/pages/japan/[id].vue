@@ -77,7 +77,7 @@
             <label v-if="'engine_no' in f" class="f">{{ t('Engine number', 'エンジン番号') }}<input v-model="e.engine_no" /></label>
             <label v-if="'bill_company' in f" class="f" style="grid-column: 1 / -1">{{ t('Bill to', '請求先') }}
               <select v-model="e.bill_company" :disabled="billLocked || !billOptions.length"><option :value="null">{{ billOptions.length ? t('The dealer’s default company', 'ディーラーの既定の会社') : t('The dealer has no company set up', 'ディーラーに会社が登録されていません') }}</option><option v-for="c in billOptions" :key="c.id" :value="c.id">{{ c.name }}</option></select>
-              <span class="muted small">{{ billLocked ? t('The invoice is issued: change the company on the invoice.', '請求書は発行済みです。請求書側で変更してください。') : t('The company the invoice is made out to. Only this dealer’s companies are listed.', '請求書の宛名になる会社。このディーラーの会社のみ表示されます。') }}</span></label>
+              <span class="muted small">{{ billLocked ? t('The invoice is issued: only an admin can change the company.', '請求書は発行済みです。会社の変更は管理者のみ可能です。') : billIssued ? t('The invoice is issued: changing it updates the invoice and tells the dealer.', '請求書は発行済みです。変更すると請求書が更新され、ディーラーに通知されます。') : t('The company the invoice is made out to. Only this dealer’s companies are listed.', '請求書の宛名になる会社。このディーラーの会社のみ表示されます。') }}</span></label>
             <label class="f">{{ t('Auction house or seller', 'オークション会場・仕入先') }}<input v-model="e.auction_house" /></label>
             <label class="f">{{ t('Lot number', '出品番号') }}<input v-model="e.lot_no" /></label>
             <label class="f">{{ t('Auction date', '開催日') }}<input v-model="e.auction_date" type="date" /></label>
@@ -142,8 +142,9 @@ const db = useDb()
 const route = useRoute()
 const { t, stage, source, standing, yen, partyOf, loadCompany } = useJp()
 onMounted(() => { loadCompany() })
-const { isStaff, user } = useAuth()
-const billOptions = ref<{ id: string; name: string }[]>([]), billLocked = ref(false)
+const { isStaff, isAdmin, user } = useAuth()
+const billOptions = ref<{ id: string; name: string }[]>([]), billIssued = ref(false), billOrder = ref<string | null>(null)
+const billLocked = computed(() => billIssued.value && !isAdmin.value)
 const f = ref<any>(null), steps = ref<any[]>([]), staff = ref<any[]>([]), dealers = ref<any[]>([])
 const stamp = ref(0)      // goes up when something changes that the money and shipment cards read
 const loading = ref(true), busy = ref(false), err = ref(''), msg = ref('')
@@ -185,7 +186,8 @@ async function load(keepForm = false) {
     if (u.error || p.error) err.value = (u.error || p.error)!.message
     const bo = f.value.dealer_id ? await db.from('dealer_companies').select('id,name').eq('dealer_id', f.value.dealer_id).eq('active', true).order('name') : null
     billOptions.value = (bo?.data as any[]) || []
-    billLocked.value = !!(await db.rpc('car_file_invoice', { p_file: id })).data?.issued
+    const ci = (await db.rpc('car_file_invoice', { p_file: id })).data as any
+    billIssued.value = !!ci?.issued; billOrder.value = ci?.id || null
     steps.value = u.data || []; staff.value = (p.data as any)?.staff || []; dealers.value = (dl.data as any[]) || []
     if (!keepForm) { for (const k of [...EDIT, ...EDIT_HAND]) if (k in f.value) e[k] = NUMBERS.includes(k) && f.value[k] != null ? Number(f.value[k]) : f.value[k]; e.won_local = toLocal(f.value.won_at) }
   }
@@ -221,6 +223,12 @@ async function save() {
   } else if (!f.value.bid_id && (!String(e.party_name || '').trim() || (!e.offer_jpy && e.source !== 'stock'))) { err.value = e.source === 'stock' ? t('Type a name for the buyer, or leave PAW-J stock', 'ディーラー名を入力してください') : t('The dealer name and offer are needed', 'ディーラー名と上限額が必要です'); return }
   const row: Record<string, unknown> = {}
   for (const k of (f.value.bid_id ? EDIT : [...EDIT, ...EDIT_HAND]).filter((x) => x in f.value)) row[k] = typeof e[k] === 'string' ? e[k].trim() || null : e[k]
+  // an issued invoice: the company is changed through the invoice (frozen copy refreshed, logged, dealer told)
+  if (billIssued.value && billOrder.value && (e.bill_company || null) !== (f.value.bill_company || null)) {
+    const r = await db.rpc('money_inv_company_set', { p_order: billOrder.value, p_company: e.bill_company || null })
+    if (r.error) { err.value = r.error.message; return }
+  }
+  if (billIssued.value) delete row.bill_company
   row.mfg_year = year ? +year : null
   if (f.value.result === 'won' && 'won_at' in f.value && e.won_local) row.won_at = fromLocal(e.won_local)
   if (await patch(row, false)) msg.value = t('Saved', '保存しました')

@@ -13,8 +13,8 @@
             <div class="pawhead">
               <div class="pawlogo"><img v-if="v.logo" :src="v.logo" alt="" /></div>
               <div class="pawco">
-                <div class="pawname">{{ s.company_name }}</div>
-                <div class="pawaddr">{{ s.address }}</div>
+                <div class="pawname">{{ up(s.company_name) }}</div>
+                <div class="pawaddr">{{ wrap(s.address, 36) }}</div>
                 <div v-if="s.tel">TEL {{ s.tel }}</div>
                 <div v-if="s.email">{{ s.email }}</div>
               </div>
@@ -24,8 +24,8 @@
             <div class="pawtop">
               <div class="pawbill">
                 <div class="pawband">BILL TO</div>
-                <div class="pawbuyer">{{ b.company }}</div>
-                <div class="pawaddr">{{ b.address }}</div>
+                <div class="pawbuyer">{{ up(b.company) }}</div>
+                <div class="pawaddr">{{ up(wrap(b.address, 40)) }}</div>
                 <div v-if="b.reg_no">Company Registration No.: {{ b.reg_no }}</div>
                 <div class="pawattn">
                   <span>Attn:</span><i style="grid-column: 2 / -1">{{ b.attn }}</i>
@@ -55,13 +55,13 @@
             <div class="pawbelow">{{ s.below_total }}</div>
 
             <div class="pawdep"><div><b>DEPOSIT PAYMENT DUE ({{ pct }}%)</b><span>DUE: {{ day(v.deposit_due) }}</span></div><strong>JPY {{ num(v.deposit) }}</strong></div>
-            <div class="pawbal"><b>BALANCE ({{ 100 - pct }}%)</b><strong>JPY {{ num(Number(v.total) - Number(v.deposit)) }}</strong></div>
+            <div v-if="pct < 100" class="pawbal"><b>BALANCE {{ 100 - pct }}%: BEFORE VESSEL ARRIVAL IN {{ arrival }}</b><strong>JPY {{ num(Number(v.total) - Number(v.deposit)) }}</strong></div>
 
             <div class="pawmid">
               <div class="pawcol"><div class="pawband">TERMS &amp; CONDITIONS</div><div class="pawterms"><p v-for="(t, i) in terms" :key="i">{{ t }}</p></div></div>
               <div class="pawsign">
-                <div class="pawsignco">{{ s.company_name }}</div>
-                <div class="pawline"><img v-if="v.sign" :src="v.sign" alt="" /></div>
+                <div class="pawsignco">{{ up(s.company_name) }}</div>
+                <div class="pawline"><span class="pawsignname">{{ signName }}</span><img v-if="v.sign" :src="v.sign" alt="" /></div>
                 <div>Authorized name / signature</div>
                 <div class="pawdate"><span>Date</span><i>{{ day(v.date) }}</i></div>
               </div>
@@ -75,13 +75,13 @@
                   <div v-if="s.bank_account">ACCOUNT NUMBER: {{ s.bank_account }}<span v-if="s.bank_branch" style="margin-left: 14px">BRANCH CODE: {{ s.bank_branch }}</span></div>
                   <div v-if="s.bank_beneficiary">BENEFICIARY: {{ s.bank_beneficiary }}</div>
                   <div v-if="s.bank_swift">SWIFT CODE: {{ s.bank_swift }}</div>
-                  <div v-if="s.bank_address" class="pawaddr">BANK ADDRESS: {{ s.bank_address }}</div>
-                  <div v-if="s.beneficiary_address" class="pawaddr">BENEFICIARY ADDRESS: {{ s.beneficiary_address }}</div>
+                  <div v-if="s.bank_address" class="pawaddr">{{ wrap(s.bank_address, 52, 'BANK ADDRESS: ') }}</div>
+                  <div v-if="s.beneficiary_address" class="pawaddr">{{ wrap(s.beneficiary_address, 52, 'BENEFICIARY ADDRESS: ') }}</div>
                 </div>
               </div>
             </div>
 
-            <div class="pawfoot"><span>{{ s.company_name }}</span><span>PAGE: 1</span></div>
+            <div class="pawfoot"><span>{{ up(s.company_name) }}</span><span>PAGE: 1</span></div>
           </div>
         </div>
       </div>
@@ -122,6 +122,21 @@ const terms = computed(() => {
   const fill: Record<string, string> = { deposit_pct: String(pct.value), balance_pct: String(100 - pct.value), deposit_days: Number.isFinite(days) ? String(days) : '', deposit_due: longDay(x.deposit_due), invoice_no: x.no, email: s.value.email || '' }
   return String(s.value.terms || '').replace(/\{(\w+)\}/g, (m, k) => fill[k] ?? m).split('\n').filter((t) => t.trim())
 })
+const up = (x: unknown) => String(x || '').toUpperCase()
+// an address on lines like the company's own sheet: after a comma, as many parts on a line as fit the width; lines typed by hand are kept
+const wrap = (text: unknown, limit: number, prefix = '') => {
+  const src = String(text || '').trim()
+  if (!src) return ''
+  if (src.includes('\n')) return prefix + src
+  const lines: string[] = []
+  for (const seg of (prefix + src).split(/(?<=,)\s+/)) {
+    if (lines.length && (lines[lines.length - 1] + ' ' + seg).length <= limit) lines[lines.length - 1] += ' ' + seg
+    else lines.push(seg)
+  }
+  return lines.join('\n')
+}
+const arrival = computed(() => up(String(car.value.discharge_port || '').split(',').pop()?.trim() || 'MALAYSIA'))
+const signName = computed(() => s.value.sign_name ?? 'Masaki Matsuura')
 const fit = () => { zoom.value = Math.min(1, (document.documentElement.clientWidth - 20) / 794) }
 onMounted(async () => {
   fit(); window.addEventListener('resize', fit); document.body.classList.add('paw-print')
@@ -191,6 +206,7 @@ function print() {
 .pawdep b { display: block; font-size: 12px; }
 .pawdep span { display: block; color: #c62828 !important; font-weight: 700; }
 .pawdep strong { font-size: 21px; white-space: nowrap; }
+.pawbal b { font-size: 11px; }
 .pawbal { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; padding: 0 6px 0 2px; font-size: 10.5px; }
 .pawbal strong { font-size: 14px; }
 .pawmid { display: grid; grid-template-columns: 442px minmax(0, 1fr); gap: 32px; margin-top: 16px; }
@@ -198,6 +214,7 @@ function print() {
 .paw .pawterms p { margin: 0 0 2px; padding: 0; }
 .pawsign { padding-top: 40px; }
 .pawsignco { font-size: 13px; line-height: 18px; }
+.pawsignname { position: absolute; left: 0; right: 0; bottom: 4px; text-align: center; font-size: 12px; line-height: 15px; }
 .pawline { position: relative; height: 46px; border-bottom: 1px solid #888; margin-bottom: 6px; }
 .pawline img { position: absolute; left: 52px; bottom: -20px; width: 172px; height: auto; max-height: 106px; object-fit: contain; }
 .pawdate { display: grid; grid-template-columns: 43px minmax(0, 1fr); margin-top: 16px; align-items: end; }
@@ -205,7 +222,7 @@ function print() {
 .pawbank { margin-top: auto; padding-top: 14px; }
 .pawbank .pawcol { width: 442px; }
 .pawbanktext { padding: 7px 5px 0; font-size: 9.7px; line-height: 13.2px; }
-.pawbanktext .pawaddr { max-width: 330px; }
+.pawbanktext .pawaddr { white-space: pre; }
 .pawfoot { display: flex; justify-content: space-between; border-top: 1px solid #888; margin-top: 11px; padding-top: 5px; font-size: 9.5px; }
 @page paw { size: A4 portrait; margin: 0; }
 @media print {
