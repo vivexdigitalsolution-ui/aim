@@ -52,7 +52,21 @@
           <div class="row wrap" style="gap: 6px; margin-top: 10px; justify-content: flex-start"><span v-if="car.deadline" class="chip ac">offer ends {{ fmtMytDateTime(car.deadline) }} MYT</span><span v-if="rateNow > 0" class="chip ac" title="Exchange rate used on this page (change it in the breakdown)">¥1 = RM {{ rateNow }}</span></div>
           </template>
           <div v-if="!(isLite && isStaff)" :class="isLite ? 'row wrap' : 'actrow'" :style="isLite ? 'gap: 8px; margin-top: 10px; justify-content: flex-start' : ''"><button v-if="!isHub" class="btn ghost sm" :class="{ starred: watching, wstar: !isLite, fav: isLite }" @click="star"><StarIcon v-if="!isLite" :filled="watching" /><svg v-else viewBox="0 0 24 24" :fill="watching ? 'currentColor' : 'none'" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20.5S4.5 16 3 11a4.7 4.7 0 0 1 9-2.3A4.7 4.7 0 0 1 21 11c-1.5 5-9 9.5-9 9.5z" /></svg>{{ watching ? (isLite ? 'In your favourites' : 'On your watchlist') : (isLite ? 'Add to favourites' : 'Watch this car') }}</button><button v-if="isStaff && !isLite" class="btn ghost sm" :class="{ starred: recs?.has(car.id) }" @click="recommend">{{ recs?.has(car.id) ? '✔ Recommended' : '＋ Recommend this car' }}</button></div>
-          <p class="muted small" style="margin-top: 10px">One price cars are sold at the listed price to the first buyer. Ask our team to buy one for you.</p>
+          <p class="muted small" style="margin-top: 10px">One price cars are sold at the listed price to the first buyer.<template v-if="!canAsk && !canStart"> Ask our team to buy one for you.</template></p>
+          <div v-if="canAsk || canStart" class="buybox">
+            <template v-if="myBuy">
+              <b>{{ canStart ? 'A buy is open for ' + (myBuy.dealers?.name || 'a dealer') : 'You asked to buy this car' }}</b>
+              <div class="muted small">{{ BUY_LABEL[myBuy.status] || myBuy.status }} · {{ fmtMytDateTime(myBuy.created_at) }}<template v-if="myBuy.team_note"> · {{ myBuy.team_note }}</template></div>
+              <NuxtLink v-if="canStart" to="/bids?view=buys" class="ac small">Open Bid &amp; Buy</NuxtLink>
+            </template>
+            <template v-else-if="car.price_jpy > 0">
+              <select v-if="canStart" v-model="buyDealer" aria-label="Dealer"><option :value="null">Choose the dealer</option><option v-for="d in buyDealers" :key="d.id" :value="d.id">{{ d.name }}</option></select>
+              <input v-model="buyNote" :placeholder="canStart ? 'Note (optional)' : 'Note to our team (optional)'" />
+              <button class="btn" :disabled="buyBusy || (canStart && !buyDealer)" @click="askBuy">{{ canStart ? 'Start a buy for this dealer' : 'Ask to buy this car' }}</button>
+              <div v-if="buyErr" class="err small">{{ buyErr }}</div>
+            </template>
+            <div v-else class="muted small">The price is not open yet.</div>
+          </div>
         </div>
 
         <div class="card">
@@ -98,6 +112,25 @@ const recs = isStaff.value && !isLite ? useRecommend() : null      // staff, aim
 async function recommend() { try { await recs?.toggle(car.value.id, true) } catch (e: any) { err.value = e.message } }
 async function star() { try { await watch.toggle(car.value.id, true) } catch (e: any) { err.value = e.message } }
 const car = ref<any>(null), loading = ref(true), err = ref(''), pi = ref(0)
+// ── buying: a dealer asks, or hub staff start a buy for a dealer (it lands in Bid & Buy > Buys) ──
+const { profile } = useAuth()
+const BUY_LABEL: Record<string, string> = { to_buy: 'Waiting for our team to buy it', submitted: 'Submitted to the auction', confirmed: 'Confirmed', rejected: 'Not available (sold already)', cancelled: 'Cancelled' }
+const canAsk = computed(() => profile.value?.role === 'ap_holder')
+const canStart = computed(() => isHub && isStaff.value)
+const myBuy = ref<any>(null), buyDealer = ref<string | null>(null), buyDealers = ref<any[]>([]), buyNote = ref(''), buyBusy = ref(false), buyErr = ref('')
+async function loadBuy(id: string) {
+  if (!canAsk.value && !canStart.value) return
+  const r = await db.from('one_price_buys').select('*,dealers(name)').eq('one_price_id', id).in('status', ['to_buy', 'submitted', 'confirmed']).order('created_at', { ascending: false }).limit(1)
+  myBuy.value = r.error ? null : r.data?.[0] || null      // before database file 117 there is no table: the button then says so when pressed
+  if (canStart.value && !buyDealers.value.length) buyDealers.value = ((await db.rpc('jp_dealers')).data as any[]) || []
+}
+async function askBuy() {
+  buyBusy.value = true; buyErr.value = ''
+  const r = canStart.value ? await db.rpc('buy_start', { p_one_price: car.value.id, p_dealer: buyDealer.value, p_note: buyNote.value.trim() || null }) : await db.rpc('buy_request', { p_one_price: car.value.id, p_note: buyNote.value.trim() || null })
+  buyBusy.value = false
+  if (r.error) { buyErr.value = /buy_request|buy_start|schema cache/.test(r.error.message) ? 'Buying is not ready yet: please ask our team on WhatsApp.' : r.error.message; return }
+  buyNote.value = ''; await loadBuy(car.value.id)
+}
 const cur = ref<'RM' | 'JPY'>('RM')
 function setCur(c: 'RM' | 'JPY') { cur.value = c; try { localStorage.setItem('cars-currency', c) } catch { /* private mode */ } }
 const shown = (jpy: number) => (cur.value === 'JPY' ? '¥' + Math.round(jpy).toLocaleString('en-US') : rm(jpy))
@@ -122,6 +155,7 @@ onMounted(async () => {
     const { data, error } = await db.from('one_price_lots').select('*').eq('id', route.params.id as string).maybeSingle()
     if (error) throw error
     car.value = data
+    if (data) loadBuy(data.id)
     // One price features and seat colour sit in a protected table since database update 71 (a Free dealer gets nothing)
     if (data) db.from('one_price_paid').select('features,interior_color').eq('one_price_id', data.id).maybeSingle().then((r: any) => { if (r.data && car.value?.id === data.id) car.value = { ...car.value, features: r.data.features ?? car.value.features, interior_color: r.data.interior_color ?? car.value.interior_color } })
   } catch (e: any) { err.value = e.message } finally { loading.value = false }
@@ -144,6 +178,7 @@ onMounted(async () => {
 .sp2 { font-size: 13px; color: var(--mu); margin-top: 2px; } .sp2 span { color: var(--tx); font-weight: 500; }
 .cur { display: inline-flex; align-self: flex-start; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
 .cur button { background: transparent; border: 0; color: inherit; padding: 6px 14px; cursor: pointer; font-weight: 600; } .cur button.on { background: var(--ac); color: #fff; }
+.buybox { display: grid; gap: 8px; margin-top: 12px; padding: 12px; background: var(--s2); border-radius: 12px; }
 .starred { color: var(--ac); border-color: var(--ac); }
 .starred { color: #e0452b; border-color: #e0452b; }
 .review { border-color: var(--warn); background: var(--warnbg); color: var(--warn); } .review .small { margin-top: 4px; }

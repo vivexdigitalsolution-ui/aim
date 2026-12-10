@@ -3,7 +3,8 @@ export interface Screen { key: string; label: string; group: string; to: string;
 export const SCREENS: Screen[] = [
   { key: "home", label: "Home", group: "General", to: "/", def: "MSA" },
   { key: "alerts", label: "Alerts", group: "General", to: "/alerts", def: "MSAJ" },
-  { key: "bids", label: "Bid pipeline", group: "Orders", to: "/bids", def: "MS" },
+  { key: "bids", label: "Bid & Buy", group: "Orders", to: "/bids", def: "MS" },
+  { key: "stock", label: "Stock", group: "Orders", to: "/stock", def: "M" },
   { key: "japan_files", label: "Japan car files", group: "Orders", to: "/japan", def: "MSAJ" },
   { key: "orders_money", label: "Orders & money", group: "Orders", to: "/money", def: "MSA" },
   { key: "requests", label: "Sourcing requests", group: "Orders", to: "/requests", def: "MS" },

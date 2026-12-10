@@ -1,20 +1,25 @@
 <template>
   <div>
-    <h1>Bid pipeline</h1>
-    <p class="sub">Orders from dealers, car by car, soonest deadline first. Place them at the auction, then record the result. The dealer sees the status and your note.</p>
+    <h1>Bid &amp; Buy</h1>
+    <p class="sub">Bids are auction cars: place them, then record the result. Buys are One price cars (ASNET): submit the buy, then confirm it. The dealer sees the status and your note.</p>
+    <div class="vseg" role="group" aria-label="Bids or Buys">
+      <button type="button" :class="{ on: view === 'bids' }" @click="setView('bids')">Bids</button>
+      <button type="button" :class="{ on: view === 'buys' }" @click="setView('buys')">Buys<span v-if="buyCount" class="vn">{{ buyCount }}</span></button>
+    </div>
+    <BuysBoard v-if="view === 'buys'" />
 
-    <div class="row wrap" style="gap: 8px; margin-bottom: 14px">
+    <div v-show="view === 'bids'" class="row wrap" style="gap: 8px; margin-bottom: 14px">
       <span v-for="t in tabs" :key="t.key" class="chip tag" :class="{ on: tab === t.key }" @click="tab = t.key">{{ t.label }} <small>{{ counts[t.key] || 0 }}</small></span>
       <span class="grow" />
       <button v-if="tab === 'todo' && copyable.length" class="btn ghost sm" @click="copySheet">{{ copied ? 'Copied' : 'Copy bid sheet' }}</button>
       <button class="btn ghost sm" @click="load">Refresh</button>
     </div>
 
-    <div v-if="err" class="err" style="margin-bottom: 10px">{{ err }}</div>
-    <div v-if="loading" class="muted"><span class="spin" aria-hidden="true"></span>Loading ...</div>
-    <div v-else-if="!groups.length" class="card muted">Nothing here.</div>
+    <div v-if="err" v-show="view === 'bids'" class="err" style="margin-bottom: 10px">{{ err }}</div>
+    <div v-if="loading" v-show="view === 'bids'" class="muted"><span class="spin" aria-hidden="true"></span>Loading ...</div>
+    <div v-else-if="!groups.length" v-show="view === 'bids'" class="card muted">Nothing here.</div>
 
-    <div class="grid">
+    <div v-show="view === 'bids'" class="grid">
       <div v-for="g in groups" :key="g.lot.id" class="card">
         <div class="row">
           <div style="min-width: 0">
@@ -85,6 +90,10 @@ const db = useDb()
 const now = useNow()
 const { loadRate, rm } = useRate()
 const bidCount = useState<number | null>('bid-count', () => null)
+const buyCount = useState<number | null>('buy-count', () => null)
+const route = useRoute()
+const view = ref<'bids' | 'buys'>(route.query.view === 'buys' ? 'buys' : 'bids')
+function setView(v: 'bids' | 'buys') { view.value = v; navigateTo({ path: route.path, query: v === 'buys' ? { view: 'buys' } : {} }, { replace: true }) }
 const bids = ref<any[]>([]), loading = ref(true), err = ref(''), busy = ref(''), tab = ref('todo')
 const STAGE: Record<string, string> = ORDER_STAGE_LABELS
 const updates = reactive<Record<string, any[]>>({}), stageSel = reactive<Record<string, string>>({}), stageNote = reactive<Record<string, string>>({})
@@ -137,7 +146,7 @@ async function load() {
       .order('created_at', { ascending: false }).limit(1000)
     if (error) throw error
     bids.value = data || []
-    bidCount.value = bids.value.filter((b) => b.status === 'pending').length
+    bidCount.value = bids.value.filter((b) => b.status === 'pending').length + (buyCount.value || 0)
     const wonIds = bids.value.filter((b) => b.status === 'won').map((b) => b.id)
     for (const k of Object.keys(updates)) delete updates[k]
     if (wonIds.length) {
@@ -194,6 +203,12 @@ onMounted(load)
 </script>
 
 <style scoped>
+.vseg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; margin: 4px 0 14px; }
+.vseg button { background: var(--s2); border: 0; padding: 7px 16px; cursor: pointer; color: inherit; font: inherit; display: inline-flex; align-items: center; gap: 6px; }
+.vseg button + button { border-left: 1px solid var(--line); }
+.vseg button.on { background: var(--ac); color: var(--onac, #1a0b05); font-weight: 700; }
+.vn { font-size: 10.5px; background: var(--acbg); color: var(--ac2); border-radius: 20px; padding: 1px 7px; font-weight: 700; }
+.on .vn { background: #1a0b05; }
 .bid { display: grid; grid-template-columns: minmax(0, 1.3fr) 110px minmax(0, 1fr) minmax(0, 1.5fr); gap: 14px; align-items: start; padding: 12px 0 2px; margin-top: 12px; border-top: 1px solid var(--line); }
 .stepsrow { grid-column: 1 / -1; background: var(--s2); border-radius: 10px; padding: 10px 12px; }
 .amt { text-align: right; } .amt b { font-size: 16px; }

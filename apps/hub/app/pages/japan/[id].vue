@@ -26,6 +26,9 @@
             <div class="kv"><span>{{ t('The offer is', '上限額の条件') }}</span><b>{{ f.deal_basis === 'cif' ? t('Including CIF', 'CIF込み') : t('Excluding CIF', 'CIF別') }}</b></div>
             <div class="kv"><span>{{ t('Winning price to dealer', '落札価格の開示') }}</span><b>{{ f.sees_won_price ? t('Shown', '開示する') : t('Hidden', '非開示') }}</b></div>
             <div class="kv"><span>{{ t('Deposit asked', '手付金額') }}</span><b>{{ yen(f.deposit_jpy) }}</b></div>
+            <div v-if="'purchase_type' in f" class="kv"><span>{{ t('Bought by', '仕入方法') }}</span><b>{{ buyType(f.purchase_type) }}</b></div>
+            <div v-if="f.result === 'won'" class="kv"><span>{{ t('Purchase date', '購入日') }}</span><b>{{ f.won_at ? fmtMytDateTime(f.won_at) : '—' }}</b></div>
+            <div v-if="f.result === 'won'" class="kv"><span>{{ t('Pay the auction house by', '会場への支払期限') }}</span><b>{{ f.auction_due || '—' }}</b></div>
             <template v-if="f.result === 'won'">
               <div class="kv"><span>{{ t('Winning price', '落札価格') }}</span><b>{{ yen(f.won_price_jpy) }}</b></div>
               <div v-if="price" class="kv total"><span>{{ t('Dealer pays for the car', '車両代の請求額') }}</span><b>{{ yen(price.priceJpy) }} <small class="muted">{{ price.cifIncluded ? t('CIF included', 'CIF込み') : t('plus CIF', '+CIF') }}</small></b></div>
@@ -76,6 +79,9 @@
             <label class="f">{{ t('Auction house or seller', 'オークション会場・仕入先') }}<input v-model="e.auction_house" /></label>
             <label class="f">{{ t('Lot number', '出品番号') }}<input v-model="e.lot_no" /></label>
             <label class="f">{{ t('Auction date', '開催日') }}<input v-model="e.auction_date" type="date" /></label>
+            <label v-if="'purchase_type' in f" class="f">{{ t('Bought by', '仕入方法') }}<select v-model="e.purchase_type" :disabled="e.source === 'stock'"><option v-for="k in ['bid', 'buy', 'stock']" :key="k" :value="k">{{ buyType(k) }}</option></select></label>
+            <label v-if="f.result === 'won'" class="f">{{ t('Purchase date and time (bid date)', '購入日時(入札日)') }}<input v-model="e.won_local" type="datetime-local" /><span class="muted small">{{ t('Malaysia time. Used for the commission month.', 'マレーシア時間。コミッションの対象月に使われます。') }}</span></label>
+            <label class="f">{{ t('Pay the auction house by', '会場への支払期限') }}<input v-model="e.auction_due" type="date" /><span class="muted small">{{ t('USS, TAA, ASNET ... payment deadline.', 'USS・TAA・ASNETなどの支払期限。') }}</span></label>
             <label class="f">{{ t('Grade', '評価点') }}<input v-model="e.grade" /></label>
             <label class="f">{{ t('Colour', '色') }}<input v-model="e.color" /></label>
             <label class="f">{{ t('Mileage (km)', '走行距離 (km)') }}<NumInput v-model="e.mileage_km" /></label>
@@ -153,7 +159,11 @@ useSlidePill(tabsEl, pillEl, 'button.on', false, () => tab.value + (f.value?.id 
 const where = computed(() => standing(f.value, line.value.now))
 const price = computed(() => dealerCarPrice(f.value))
 
-const EDIT = ['brand', 'model', 'mfg_year', 'chassis_no', 'engine_no', 'invoice_name', 'auction_house', 'lot_no', 'auction_date', 'grade', 'color', 'mileage_km', 'salesperson_id', 'deposit_jpy', 'note']
+const EDIT = ['brand', 'model', 'mfg_year', 'chassis_no', 'engine_no', 'invoice_name', 'auction_house', 'lot_no', 'auction_date', 'auction_due', 'purchase_type', 'grade', 'color', 'mileage_km', 'salesperson_id', 'deposit_jpy', 'note']
+const buyType = (k: string) => (k === 'buy' ? t('One price buy', 'ワンプライス購入') : k === 'stock' ? t('PAW-J stock', '自社在庫') : t('Bid won', '入札落札'))
+// the purchase date is kept as a moment; the form shows and takes Malaysia time (UTC+8)
+const toLocal = (iso: string | null) => (iso ? new Date(new Date(iso).getTime() + 8 * 3600_000).toISOString().slice(0, 16) : '')
+const fromLocal = (s: string) => (s ? new Date(s + ':00+08:00').toISOString() : null)
 const EDIT_HAND = ['source', 'dealer_id', 'party_name', 'party_phone', 'offer_jpy', 'deal_basis', 'sees_won_price']      // on a file made from a bid these belong to the bid
 const NUMBERS = ['mileage_km', 'deposit_jpy', 'offer_jpy']
 
@@ -170,7 +180,7 @@ async function load(keepForm = false) {
     ])
     if (u.error || p.error) err.value = (u.error || p.error)!.message
     steps.value = u.data || []; staff.value = (p.data as any)?.staff || []; dealers.value = (dl.data as any[]) || []
-    if (!keepForm) for (const k of [...EDIT, ...EDIT_HAND]) if (k in f.value) e[k] = NUMBERS.includes(k) && f.value[k] != null ? Number(f.value[k]) : f.value[k]
+    if (!keepForm) { for (const k of [...EDIT, ...EDIT_HAND]) if (k in f.value) e[k] = NUMBERS.includes(k) && f.value[k] != null ? Number(f.value[k]) : f.value[k]; e.won_local = toLocal(f.value.won_at) }
   }
   loading.value = false
 }
@@ -198,6 +208,7 @@ async function save() {
   const row: Record<string, unknown> = {}
   for (const k of (f.value.bid_id ? EDIT : [...EDIT, ...EDIT_HAND]).filter((x) => x in f.value)) row[k] = typeof e[k] === 'string' ? e[k].trim() || null : e[k]
   row.mfg_year = year ? +year : null
+  if (f.value.result === 'won' && 'won_at' in f.value && e.won_local) row.won_at = fromLocal(e.won_local)
   if (await patch(row, false)) msg.value = t('Saved', '保存しました')
 }
 async function markWon() {

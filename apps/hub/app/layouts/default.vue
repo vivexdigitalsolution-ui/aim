@@ -16,7 +16,7 @@
         <div style="margin-top: 8px"><button class="btn ghost sm" @click="logout">Sign out</button></div>
       </div>
     </aside>
-    <main class="main"><slot /></main>
+    <main class="main" :class="{ hidehead }"><slot /></main>
     <nav class="tabbar hubbar" aria-label="Hub menu, phone">
       <NuxtLink v-for="it in bar" :key="it.to" :to="it.to" class="tb" :class="{ on: isOn(it) }"><span class="gi" v-html="NAV_ICONS[it.icon]" />{{ it.short || it.label }}<span v-if="it.badge" class="n">{{ it.badge }}</span></NuxtLink>
       <button type="button" class="tb" :class="{ on: moreOpen }" :aria-expanded="moreOpen" @click="moreOpen = !moreOpen"><span class="gi"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg></span>More</button>
@@ -51,7 +51,7 @@ interface Item { to: string; label: string; short?: string; icon: string; badge?
 const JAPAN: Item[] = [{ to: '/japan/cash', label: 'Cash flow', short: 'Cash', icon: 'costing' }, { to: '/japan/refunds', label: 'Refunds', icon: 'costing' }, { to: '/japan/estimate', label: 'Export estimate', short: 'Estimate', icon: 'calc' }, { to: '/japan/rates', label: 'Export rates', icon: 'prices' }, { to: '/japan/lists', label: 'Japan lists', icon: 'lists' }]
 const allGroups = computed<{ title: string; items: Item[] }[]>(() => [
   { title: '', items: [{ to: '/', label: 'Home', icon: 'home' }, { to: '/alerts', label: 'Alerts', icon: 'bell', badge: alertCount.value || null }] },
-  { title: 'Orders', items: [{ to: '/bids', label: 'Bid pipeline', short: 'Bids', icon: 'bids', badge: bidCount.value || null }, { to: '/japan', label: 'Japan car files', short: 'Files', icon: 'orders' }, { to: '/money', label: 'Orders & money', short: 'Money', icon: 'costing' }, { to: '/requests', label: 'Sourcing requests', icon: 'request', badge: openRequests.value || null }] },
+  { title: 'Orders', items: [{ to: '/bids', label: 'Bid & Buy', short: 'Bids', icon: 'bids', badge: bidCount.value || null }, { to: '/stock', label: 'Stock', icon: 'cars' },{ to: '/japan', label: 'Japan car files', short: 'Files', icon: 'orders' }, { to: '/money', label: 'Orders & money', short: 'Money', icon: 'costing' }, { to: '/requests', label: 'Sourcing requests', icon: 'request', badge: openRequests.value || null }] },
   { title: 'Dealers', items: [{ to: '/aps', label: 'Dealers', icon: 'users', badge: pendingAps.value || null }, { to: '/membership', label: 'Membership', icon: 'upgrade' }, { to: '/introducers', label: 'Introducers', icon: 'users' }, { to: '/lists', label: 'Dealer lists', icon: 'lists' }, { to: '/leads', label: 'AP leads', icon: 'request', badge: newLeads.value || null }] },
   { title: 'Cars', items: [{ to: '/cars', label: 'Cars', icon: 'cars' }, { to: '/calculator', label: 'Calculator', icon: 'calc' }, { to: '/history', label: 'History price', icon: 'history' }, { to: '/margin', label: 'Margin analysis', icon: 'margin' }, { to: '/explorer', label: 'Market explorer', icon: 'explorer' }, { to: '/offer', label: 'Recommend list', icon: 'offer' }, { to: '/autolist', label: 'Daily list', icon: 'offer' }, { to: '/customers', label: 'Walk-in customers', icon: 'customers' }, { to: '/cif', label: 'CIF rates', icon: 'prices' }, { to: '/review', label: 'Docket review', icon: 'review', badge: reviewCount.value || null }, { to: '/targets', label: 'Scrape targets', icon: 'targets' }] },
   { title: 'Money', items: [{ to: '/costing', label: 'Order costing', icon: 'costing' }, { to: '/commission', label: 'Commission', icon: 'costing' }, { to: '/my-commission', label: 'My commission', icon: 'costing' }, { to: '/referrals', label: 'My referrals', icon: 'users' }] },
@@ -66,6 +66,9 @@ const bar = computed(() => (isJapan.value ? ['/japan', '/japan/cash', '/japan/re
 // the longest menu address that fits wins, so Company profile does not also light up a shorter address
 const current = computed(() => all.value.map((i) => i.to).filter((t) => (t === '/' ? route.path === '/' : route.path === t || route.path.startsWith(t + '/'))).sort((a, b) => b.length - a.length)[0] || '')
 const isOn = (it: Item) => it.to === current.value
+// on a phone the Japan screens show the page name in the menu row, so the page's own heading and description are hidden
+const JP_EXACT = ['/japan', '/japan/cash', '/japan/refunds', '/japan/estimate', '/japan/lists', '/japan/rates', '/japan/boss', '/japan/commission']
+const hidehead = computed(() => JP_EXACT.includes(route.path))
 const moreOpen = ref(false)
 // the menu is long: each heading opens and closes its screens (the one you are on stays open)
 const GICON: Record<string, string> = { Orders: 'orders', Dealers: 'users', Cars: 'cars', Money: 'costing', Office: 'chart', Japan: 'orders', Staff: 'account' }
@@ -85,16 +88,17 @@ watch(() => route.path, () => { moreOpen.value = false })
 
 async function loadCounts() {
   if (!showShell.value || !isStaff.value) return
-  const [a, b, r, p, q, l] = await Promise.all([
+  const [a, b, r, p, q, l, u] = await Promise.all([
     db.from('notifications').select('id', { count: 'exact', head: true }).is('read_at', null),
     db.from('bids').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
     db.from('lot_docket_decisions').select('lot_id', { count: 'exact', head: true }).eq('status', 'review'),
     db.from('profiles').select('id', { count: 'exact', head: true }).eq('role', 'ap_holder').eq('status', 'pending'),
     db.from('sourcing_requests').select('id', { count: 'exact', head: true }).eq('status', 'open'),
     db.from('promo_leads').select('id', { count: 'exact', head: true }).eq('status', 'new'),
+    db.from('one_price_buys').select('id', { count: 'exact', head: true }).eq('status', 'to_buy'),      // before database file 117 this has no table: it is then left out
   ])
   if (a.count != null) alertCount.value = a.count
-  if (b.count != null) bidCount.value = b.count
+  if (b.count != null) bidCount.value = b.count + (u.error ? 0 : u.count || 0)
   if (r.count != null) reviewCount.value = r.count
   if (p.count != null) pendingAps.value = p.count
   if (q.count != null) openRequests.value = q.count
@@ -130,6 +134,7 @@ async function logout() { await signOut(); await navigateTo('/login') }
 .sdot.ok { background: var(--ok); } .sdot.warn { background: var(--warn); } .sdot.bad { background: var(--bad); }
 .hubbar, .back { display: none; }
 @media (max-width: 760px) {
+  .main.hidehead :deep(h1), .main.hidehead :deep(h1 + p), .main.hidehead :deep(h1 + .sub), .main.hidehead :deep(h1 + .muted) { display: none; }
   .hubbar.tabbar { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; }
   .tb { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; height: 50px; border: 0; background: none; border-radius: 10px; color: var(--mu); font-size: 10.5px; cursor: pointer; min-width: 0; }
   .tb .gi { width: 19px; height: 19px; }
