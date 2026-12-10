@@ -21,6 +21,24 @@
       <div class="check">
         <label v-for="x in tasks" :key="x.key" :class="{ on: isOn(x.key) }"><input type="checkbox" :checked="isOn(x.key)" :disabled="busy || ended" @change="emit('tick', shown + '.' + x.key, ($event.target as HTMLInputElement).checked)" /> {{ t(x.en, x.ja) }}</label>
       </div>
+      <div v-if="shown === 'invoice' && isStaff && file.result === 'won'" class="invbox">
+        <template v-if="inv">
+          <div class="invline"><span>{{ t('Invoice', '請求書') }} <b>{{ inv.invoice_no || inv.no }}</b></span><span class="chip" :class="inv.issued ? 'ok' : 'warn'">{{ inv.issued ? t('issued', '発行済み') : t('draft', '下書き') }}</span><b>{{ yen(inv.total) }}</b></div>
+          <NuxtLink :to="'/money/' + inv.id" class="btn">{{ inv.issued ? t('Open the invoice', '請求書を開く') : t('Open the invoice to issue it', '請求書を開いて発行') }}</NuxtLink>
+        </template>
+        <template v-else>
+          <p class="small muted" style="margin: 0 0 10px">{{ t('The car, buyer, price, CIF and inland are filled in from this car file. Choose the payment term here; the invoice date and the due dates are checked on the next screen.', '車両・請求先・価格・CIF・陸送費は車両ファイルから自動入力されます。ここで支払条件を選び、請求日と期日は次の画面で確認します。') }}</p>
+          <div class="invgrid">
+            <label class="f">{{ t('Payment term', '支払条件') }}
+              <select v-model="invKey"><option v-if="!invKey" value="" disabled>{{ t('Choose a term', '条件を選択') }}</option><option v-for="o in invOptions" :key="o.key" :value="o.key">{{ o.label }}</option></select>
+            </label>
+            <label class="f">{{ invPct >= 100 ? t('Payment due, days after the invoice', '支払期限(請求日から日数)') : t('Deposit due, days after the invoice', '手付金期限(請求日から日数)') }}<NumInput v-model="invDep" /></label>
+            <label v-if="invPct < 100" class="f">{{ t('Balance due, days before the ETA', '残金期限(ETAの何日前)') }}<NumInput v-model="invBal" /></label>
+          </div>
+          <div class="row wrap act"><button type="button" class="btn" :disabled="invBusy || busy" @click="makeInvoice">{{ t('Create the invoice', '請求書を作成') }}</button></div>
+        </template>
+        <div v-if="invErr" class="err" role="alert" style="margin-top: 8px">{{ invErr }}</div>
+      </div>
       <div v-if="!ended" class="row wrap act">
         <template v-if="mark.kind === 'auto'"><span class="small muted">{{ autoHint(shown) }}</span></template>
         <template v-else>
@@ -70,13 +88,47 @@
 </template>
 
 <script setup lang="ts">
+import { OM_DEFAULT_DAYS, omTermOptions } from '../../../../packages/base/app/utils/orderMoney'
 import { pipelineOf, STEP_MARK, STEP_TASKS, type PipelineStep } from '@aim/core'
 
 const props = defineProps<{ file: any; stages: any[]; inside: any[]; ticks: Set<string>; money: any; ship: any; problems: any[]; busy?: boolean }>()
 const emit = defineEmits<{ mark: [step: PipelineStep, on: boolean]; tick: [task: string, on: boolean]; changed: [] }>()
 const db = useDb()
-const { t, pipe, today: todayFn } = useJp()
+const { isStaff } = useAuth()
+const { t, pipe, yen, today: todayFn } = useJp()
 const today = todayFn()
+
+// the invoice of this car: made from the car file (everything filled in), then issued on its own screen with the term chosen here
+const inv = ref<any>(null), invBusy = ref(false), invErr = ref('')
+const invTerms = ref<any[]>([]), invKey = ref(''), invDep = ref<number | null>(OM_DEFAULT_DAYS.dep), invBal = ref<number | null>(OM_DEFAULT_DAYS.bal)
+const invOptions = computed(() => omTermOptions(invTerms.value, OM_DEFAULT_DAYS.dep, OM_DEFAULT_DAYS.bal))
+const invChosen = computed(() => invOptions.value.find((o) => o.key === invKey.value) || null)
+const invPct = computed(() => invChosen.value?.pct ?? 0)
+watch(invKey, () => { if (invChosen.value) { invDep.value = invChosen.value.dep; invBal.value = invChosen.value.bal } })
+async function loadInv() {
+  const r = await db.rpc('car_file_invoice', { p_file: props.file.id }); inv.value = r.error ? null : r.data || null
+  if (inv.value || !isStaff.value) return
+  if (props.file.ap_id) {      // the dealer's saved terms (before database file 122 there are none: the standard ones show)
+    const q = await db.from('dealer_pay_terms').select('*').eq('ap_id', props.file.ap_id).order('is_main', { ascending: false }).order('deposit_pct')
+    invTerms.value = q.error ? [] : q.data || []
+  }
+  if (!invKey.value) invKey.value = invTerms.value.find((x) => x.is_main)?.id || ''
+}
+async function makeInvoice() {
+  invErr.value = ''
+  const hand = !props.file.bid_id && !props.file.ap_id
+  if (!invChosen.value && (hand || invTerms.value.length)) { invErr.value = t('Choose the payment term', '支払条件を選択してください'); return }
+  const dep = Number(invDep.value), bal = Number(invBal.value)
+  if (invChosen.value && (!(dep >= 0 && dep <= 90) || (invPct.value < 100 && !(bal >= 0 && bal <= 90)))) { invErr.value = t('Days are between 0 and 90', '日数は0〜90で入力してください'); return }
+  invBusy.value = true
+  const { data, error } = await db.rpc('money_order_from_file', { p_file: props.file.id, p_deposit_pct: hand ? invPct.value : null })
+  invBusy.value = false
+  if (error) { invErr.value = error.message; return }
+  // the choices travel in the address; the invoice screen fills its term and days from them
+  await navigateTo({ path: '/money/' + data, query: invChosen.value ? { term: invChosen.value.key, dep: String(dep), bal: String(invPct.value >= 100 ? 0 : bal) } : {} })
+}
+watch(() => [props.file.id, props.money], loadInv)
+onMounted(loadInv)
 
 const line = computed(() => pipelineOf(props.file, props.stages.map((s) => s.stage), props.inside.map((p) => p.step)))
 const ended = computed(() => !!props.file.closed_at || props.file.result === 'lost' || props.file.result === 'cancelled')
@@ -152,12 +204,12 @@ async function submit() {
 .pipe li { flex: 1 0 84px; min-width: 84px; position: relative; text-align: center; padding: 0 3px 6px; cursor: pointer; outline: none; }
 .pipe li::before { content: ""; position: absolute; top: 13px; left: -50%; width: 100%; height: 3px; background: var(--line); z-index: 0; transition: background .4s; }
 .pipe li:first-child::before { display: none; }
-.pipe li.done::before { background: var(--ok); }
-.pipe li.now::before { background: var(--ok); }
+.pipe li.done::before { background: var(--ac); }
+.pipe li.now::before { background: var(--ac); }
 .dot { position: relative; z-index: 1; width: 28px; height: 28px; border-radius: 50%; margin: 0 auto 6px; display: grid; place-items: center; background: var(--s2); border: 2px solid var(--line); font-size: 13px; color: var(--mu); transition: all .3s; }
 .pipe li:hover .dot, .pipe li:focus-visible .dot { border-color: var(--ac); color: var(--ac); transform: scale(1.12); }
 .pipe li.view .dot { border-color: var(--ac); }
-.pipe li.done .dot { background: var(--ok); border-color: var(--ok); color: #0b2616; }
+.pipe li.done .dot { background: var(--ac); border-color: var(--ac); color: #1a0b05; font-weight: 700; }
 .pipe li.now .dot { background: var(--ac); border-color: var(--ac); color: #fff; animation: blink 1.3s ease-in-out infinite; }
 @keyframes blink { 0% { box-shadow: 0 0 0 0 rgba(255, 107, 53, .7); } 70%, 100% { box-shadow: 0 0 0 10px rgba(255, 107, 53, 0); } }
 @media (prefers-reduced-motion: reduce) { .pipe li.now .dot { animation: none; box-shadow: 0 0 0 4px rgba(255, 107, 53, .35); } }
@@ -169,8 +221,12 @@ async function submit() {
 .check { display: flex; flex-wrap: wrap; gap: 8px; }
 .check label { display: flex; gap: 6px; align-items: center; background: var(--s2); border: 1px solid var(--line); border-radius: 99px; padding: 5px 12px; cursor: pointer; transition: all .2s; font-size: 13px; }
 .nowbox.other .check label { background: var(--s1); }
-.check label:hover { border-color: var(--ac); } .check label.on { border-color: #245a3b; color: var(--ok); }
+.check label:hover { border-color: var(--ac); } .check label.on { border-color: var(--ac); color: var(--ac); }
 .check input { accent-color: var(--ac); width: auto; height: auto; }
+.invbox { margin-top: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--s1, rgba(255, 255, 255, .03)); }
+.invline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 10px; } .invline b:last-child { margin-left: auto; }
+.invgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; align-items: start; } .invgrid .f { margin: 0; }
+.invbox .act { margin-top: 12px; }
 .act { gap: 8px; justify-content: flex-start; align-items: center; }
 .btn:not(:disabled):hover { background: var(--ac); border-color: var(--ac); color: #fff; transform: translateY(-1px); box-shadow: 0 4px 14px rgba(255, 107, 53, .28); }
 .btn { transition: all .18s; } .btn.pri { background: var(--ac); border-color: var(--ac); color: #fff; }

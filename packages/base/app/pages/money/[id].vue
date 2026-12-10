@@ -36,17 +36,17 @@
             <template v-if="isDealer">
               <template v-if="editLines">
                 <div v-for="(l, i) in lines" :key="i" class="omlines">
-                  <input v-model="l.label" :aria-label="'Line ' + (i + 1) + ' description'" placeholder="Description" />
+                  <input v-model="l.label" :aria-label="'Line ' + (i + 1) + ' description'" placeholder="Description" :disabled="i === 0" />
                   <OmNum v-model="l.amount" :aria-label="'Line ' + (i + 1) + ' amount in yen'" pre="¥" negative />
-                  <button type="button" class="btn ghost sm omb" @click="lines.splice(i, 1)">Remove</button>
+                  <button type="button" class="btn ghost sm omb" :disabled="i === 0" :title="i === 0 ? 'The invoice needs the car price line' : ''" @click="lines.splice(i, 1)">Remove</button>
                 </div>
-                <div class="omrow"><button type="button" class="btn ghost omb" @click="lines.push({ label: '', amount: '' })">+ Add a charge</button>
-                  <button type="button" class="btn omb" :disabled="busy" @click="saveLines">Save the invoice</button>
+                <div class="omrow omlinebtns"><button type="button" class="btn ghost omb" @click="lines.push({ label: '', amount: '' })">+ Add a charge</button>
+                  <button type="button" class="btn omb" :disabled="busy || !(Number(lines[0]?.amount) > 0)" @click="saveLines">Save the invoice</button>
                   <button type="button" class="btn ghost omb" @click="editLines = false">Cancel</button></div>
               </template>
               <template v-else>
-                <div v-for="(l, i) in d.charges" :key="i" class="omkv"><span>{{ l.label }}</span><b>{{ money(l.amount) }}</b></div>
-                <button v-if="o.status === 'open' && (!o.invoiced_on || isAdmin)" type="button" class="btn ghost sm omb" @click="startLines">Change the lines</button>
+                <div v-for="(l, i) in d.charges" :key="i" class="omkv"><span>{{ lineLabel(l.label, i) }}</span><b>{{ money(l.amount) }}</b></div>
+                <button v-if="o.status === 'open' && (!o.invoiced_on || isAdmin)" type="button" class="btn omb omchange" @click="startLines">Change the lines</button>
               </template>
             </template>
             <div class="omkv total"><span>{{ isDealer ? 'Total' : 'On-the-road price' }}</span><b>{{ money(c.total) }}</b></div>
@@ -57,17 +57,18 @@
               <span>Next: <b>{{ omWhat[c.next_what] }} {{ money(c.next_amount) }}</b></span>
               <a v-if="remind" :href="remind" target="_blank" rel="noopener" class="btn ghost sm omb">Remind on WhatsApp</a>
             </div>
-            <template v-if="isDealer && !o.invoiced_on && o.status === 'open'">
-              <p class="muted small">{{ d.deposit_pct == null ? 'Set this dealer\'s deposit % first (on the right).' : `The invoice asks ${d.deposit_pct}% deposit, due ${d.settings.dealer_dep_days} days after today.` }}</p>
-              <button type="button" class="btn omb" :disabled="busy || d.deposit_pct == null" @click="run('money_invoice', { p_id: o.id }, 'Invoice issued. The dealer is told.')">Issue the invoice</button>
-            </template>
-            <div v-else-if="o.invoiced_on" class="omrow" style="margin-top: 8px"><span class="muted small">Invoice {{ o.invoice_no }} issued {{ omDay(o.invoiced_on) }}.</span>
-              <button v-if="isDealer" type="button" class="btn omb" @click="showInv = true">View or print invoice</button></div>
+            <div v-else-if="o.invoiced_on" class="omrow" style="margin-top: 8px"><span class="muted small">Invoice {{ o.invoice_no }} issued {{ omDay(o.invoiced_on) }}<template v-if="o.inv_term"> · term: {{ o.inv_term }}</template>.</span>
+              <button v-if="isDealer" type="button" class="btn omb" @click="showInv = true">View or print invoice</button>
+              <a v-if="isDealer && shareLink" :href="shareLink" target="_blank" rel="noopener" class="btn ghost omb">Send on WhatsApp</a></div>
+            <p v-if="isDealer && o.invoiced_on && shareLink" class="muted small" style="margin: 4px 0 0">WhatsApp opens with the message ready; choose the dealer or the group. To send the PDF too: View or print invoice, save it as PDF, then attach it in WhatsApp.</p>
             <p v-if="isDealer && d.charges.length > 1" class="muted small" style="margin-top: 8px">This breakdown is for staff. The dealer sees one total.</p>
           </div>
 
-          <MoneyInvDetails v-if="isDealer && d.invoice" :order="o" :info="d.invoice" :is-admin="isAdmin" :busy="busy" @save="saveInv" @changed="load" />
+          <MoneyInvDetails v-if="isDealer && d.invoice" :order="o" :info="d.invoice" :is-admin="isAdmin" :busy="busy" @save="saveInv" @changed="load" @dirty="(v: boolean) => (invDirty = v)" />
           <p v-else-if="isDealer" class="card muted">To fill in the Japan invoice, run supabase/migrations/82_japan_invoice.sql in the Supabase SQL Editor.</p>
+          <div v-if="isDealer && !o.invoiced_on && o.status === 'open'" class="card">
+            <MoneyIssue v-if="isDealer && !o.invoiced_on && o.status === 'open'" :key="'issue' + o.id + (termsStamp)" :order="o" :busy="busy" :blocked="invDirty" :deposit-pct="d.deposit_pct" :settings="d.settings" @issue="(a) => run('money_invoice', a, 'Invoice issued. The dealer is told.')" />
+          </div>
 
           <div v-if="!isStock" class="card" aria-label="Payments">
             <h2>Payments{{ isDealer ? ' (Japan account)' : '' }}</h2>
@@ -137,11 +138,14 @@
 
         <div style="min-width: 0">
           <div v-if="isDealer && o.ap_id" class="card" aria-label="Dealer deposit and rating">
-            <h2>Dealer deposit and rating</h2>
+            <h2>Dealer terms and rating</h2>
             <template v-if="d.rating"><span class="chip" :class="omRating[d.rating.rating]?.cls">{{ omRating[d.rating.rating]?.label }}</span>
               <p class="small">{{ d.rating.lates }} late in 12 months · longest {{ d.rating.longest }} days<template v-if="d.rating.late_now"> · {{ d.rating.late_now }} days late now</template></p></template>
-            <label class="f">Deposit for all this dealer's orders (20 to 50)<OmNum v-model="pct" suf="%" min="20" max="50" /></label>
-            <button type="button" class="btn ghost omb" style="margin-top: 8px" :disabled="busy || !pct" @click="run('dealer_deposit_set', { p_ap: o.ap_id, p_pct: Number(pct) }, 'Saved. It applies to invoices issued from now on.')">Save %</button>
+            <MoneyTerms :ap-id="o.ap_id" @missing="termsMissing = $event" @changed="termsStamp++; load()" />
+            <template v-if="termsMissing">
+              <label class="f">Deposit for all this dealer's orders (20 to 50)<OmNum v-model="pct" suf="%" min="20" max="50" /></label>
+              <button type="button" class="btn ghost omb" style="margin-top: 8px" :disabled="busy || !pct" @click="run('dealer_deposit_set', { p_ap: o.ap_id, p_pct: Number(pct) }, 'Saved. It applies to invoices issued from now on.')">Save %</button>
+            </template>
             <p v-if="o.invoiced_on" class="muted small">This invoice keeps the {{ o.dep_value }}% it was issued with.</p>
             <p class="small" style="margin-bottom: 0"><NuxtLink to="/aps" class="ac">AP holders</NuxtLink>: suspend or end a dealer there.<template v-if="d.dealer_status && d.dealer_status !== 'active'"> This dealer is {{ d.dealer_status }}.</template></p>
           </div>
@@ -194,7 +198,8 @@ const money = (n: unknown) => omFmt(o.value.currency, n)
 const remind = computed(() => omRemindLink({ ...o.value, ...c.value, phone: o.value.party_phone, party: o.value.party_name }))
 
 const editLines = ref(false), lines = ref<{ label: string; amount: any }[]>([])
-const startLines = () => { lines.value = d.value.charges.map((l: any) => ({ label: l.label, amount: Number(l.amount) })); if (!lines.value.length) lines.value.push({ label: '', amount: '' }); editLines.value = true }
+const lineLabel = (label: string, i: number) => (i === 0 && /^car price, cif and shipping included$/i.test(label || '') ? 'Car price with CIF' : label)
+const startLines = () => { lines.value = d.value.charges.map((l: any, i: number) => ({ label: lineLabel(l.label, i), amount: Number(l.amount) })); if (!lines.value.length) lines.value.push({ label: 'Car price with CIF', amount: '' }); editLines.value = true }
 async function saveLines() { if (await run('money_charges_save', { p_id: id, p_lines: lines.value.map((l) => ({ label: l.label, amount: Number(l.amount) })) }, 'Invoice saved')) editLines.value = false }
 
 // details form: only what was changed is sent
@@ -221,6 +226,7 @@ const patch = computed(() => Object.fromEntries([...fields.value.map((f) => f.k)
 const changed = computed(() => Object.keys(patch.value).length > 0)
 const closed = (k: string) => o.value.status !== 'open' && !['note', 'delivered_on'].includes(k)
 async function saveDetails() { await run('money_order_save', { p_id: id, p: patch.value }, 'Saved') }
+const invDirty = ref(false)
 async function saveInv(x: { p: Record<string, string>; latest: boolean }) { if (await run('money_inv_save', { p_id: id, p: x.p, p_latest_seller: x.latest }, 'Invoice details saved')) window.scrollTo?.(0, 0) }
 
 const pf = ref<any>(null), pfErr = ref(''), pfFile = ref<File | null>(null), receipt = ref<any>(null), showInv = ref(false)
@@ -274,7 +280,8 @@ async function closeAs(status: 'cancelled' | 'resold') {
   await run('money_order_close', { p_id: id, p_status: status, p_reason: close.reason.trim(), p_loss: status === 'resold' ? Number(close.loss) : null, p_refund: status === 'cancelled' ? !isStock.value && close.refund === 'yes' : null }, 'Order closed')
 }
 
-const pct = ref<any>('')
+const pct = ref<any>(''), termsMissing = ref(false), termsStamp = ref(0)
+const shareLink = computed(() => (o.value?.invoiced_on && c.value ? omInvoiceShareLink(o.value, c.value, o.value.currency) : ''))
 async function load() {
   const { data, error } = await db.rpc('money_get', { p_id: id })
   if (error) throw error

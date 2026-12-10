@@ -153,7 +153,7 @@ const inside = computed(() => progress.value.filter((p) => p.round === round.val
 const ticks = computed(() => new Set(tickRows.value.filter((x) => x.round === round.value).map((x) => x.task as string)))
 const line = computed(() => pipelineOf(f.value, roundSteps.value.map((s) => s.stage), inside.value.map((p) => p.step)))
 // ── the tabs ──
-const TABS = [{ key: 'over', en: 'Overview', ja: '概要' }, { key: 'costs', en: 'Costs', ja: '費用' }, { key: 'money', en: 'Money', ja: '入出金' }, { key: 'ship', en: 'Shipping & documents', ja: '船積み・書類' }]
+const TABS = [{ key: 'over', en: 'Overview', ja: '概要' }, { key: 'costs', en: 'Costs', ja: '費用' }, { key: 'money', en: 'Payments', ja: '入金・支払' }, { key: 'ship', en: 'Shipping & documents', ja: '船積み・書類' }]
 const tab = ref('over')
 const tabsEl = ref<HTMLElement>(), pillEl = ref<HTMLElement>()
 useSlidePill(tabsEl, pillEl, 'button.on', false, () => tab.value + (f.value?.id || '') + (t('a', 'b')))

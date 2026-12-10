@@ -33,6 +33,38 @@ export function omRemindLink(o: { phone?: string | null; party?: string; no: str
   return `https://wa.me/${num}?text=` + encodeURIComponent(`Hello ${o.party || ''}, a reminder for order ${o.no} (${o.car}): the ${o.next_what} of ${omFmt(o.currency, o.next_amount)} ${when}. Please use ${o.no.replace('-', '')} as the payment reference. Thank you.`)
 }
 
+/**
+ * A WhatsApp message about an issued dealer invoice. No phone number in the link: WhatsApp opens the list of chats and groups and staff choose where
+ * it goes (a group too). Nothing is sent by itself, and a link cannot carry the PDF: save the invoice as PDF and attach it in WhatsApp.
+ */
+export function omInvoiceShareLink(o: { party_name?: string; invoice_no?: string; car: string; deposit_due?: string | null; balance_due?: string | null; dep_value?: number | null }, c: { total: number; deposit: number; outstanding?: number }, currency = 'JPY') {
+  const full = Number(o.dep_value) >= 100
+  const lines = [
+    `Hello ${o.party_name || ''},`,
+    `Invoice ${o.invoice_no || ''} for ${o.car}.`,
+    `Total: ${omFmt(currency, c.total)}`,
+    full ? `Payment: ${omFmt(currency, c.deposit)}, due ${omDay(o.deposit_due)}` : `Deposit (${o.dep_value}%): ${omFmt(currency, c.deposit)}, due ${omDay(o.deposit_due)}`,
+    ...(!full && o.balance_due ? [`Balance: ${omFmt(currency, Math.max(c.total - c.deposit, 0))}, due ${omDay(o.balance_due)}`] : []),
+    `Please use ${String(o.invoice_no || '').replace(/[^A-Za-z0-9]/g, '')} as the payment reference. The invoice PDF is attached. Thank you.`,
+  ]
+  return 'https://wa.me/?text=' + encodeURIComponent(lines.join('\n'))
+}
+
+/** The payment terms a dealer invoice may use: deposit % (the rest is the balance); 100 is one payment. The days default to 7 and 7. */
+export const OM_TERM_PCTS = [20, 30, 40, 50, 100]
+export const OM_DEFAULT_DAYS = { dep: 7, bal: 7 }
+export const omTermLabel = (pct: number) => (Number(pct) >= 100 ? '100% one-time payment' : `${Number(pct)}% deposit, ${100 - Number(pct)}% balance`)
+/** a name for a saved term: the label, and the days when they are not the usual 7 and 7 */
+export const omTermName = (pct: number, dep: number, bal: number) => omTermLabel(pct) + (dep === OM_DEFAULT_DAYS.dep && (Number(pct) >= 100 || bal === OM_DEFAULT_DAYS.bal) ? '' : ` (${dep} d / ${Number(pct) >= 100 ? 0 : bal} d)`)
+export type OmTermOption = { key: string; label: string; pct: number; dep: number; bal: number; termId: string | null }
+/** the dropdown of a dealer's invoice: the saved terms first (the main one marked), then the standard ones that are not saved yet */
+export function omTermOptions(saved: any[], dep: number, bal: number, extraPct?: number | null): OmTermOption[] {
+  const out: OmTermOption[] = saved.map((t) => ({ key: t.id, termId: t.id, pct: Number(t.deposit_pct), dep: Number(t.deposit_days), bal: Number(t.balance_days), label: omTermName(Number(t.deposit_pct), Number(t.deposit_days), Number(t.balance_days)) + (t.is_main ? '  (main)' : '') }))
+  for (const p of OM_TERM_PCTS) if (!saved.some((t) => Number(t.deposit_pct) === p && Number(t.deposit_days) === dep && (p >= 100 || Number(t.balance_days) === bal))) out.push({ key: 'p' + p, termId: null, pct: p, dep, bal, label: omTermLabel(p) })
+  if (extraPct != null && Number(extraPct) > 0 && !out.some((o) => o.pct === Number(extraPct))) out.push({ key: 'c', termId: null, pct: Number(extraPct), dep, bal, label: omTermLabel(Number(extraPct)) })
+  return out
+}
+
 export function omCsv(name: string, rows: (string | number)[][]) {
   const text = rows.map((r) => r.map((c) => { const s = String(c ?? ''); const safe = /^[=+\-@]/.test(s) && isNaN(Number(s)) ? "'" + s : s; return /[",\n]/.test(safe) ? '"' + safe.replace(/"/g, '""') + '"' : safe }).join(',')).join('\r\n')
   const a = document.createElement('a')

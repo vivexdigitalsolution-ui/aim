@@ -186,6 +186,8 @@
 
         <DealerCif :ap-id="sel.id" />
 
+        <div v-if="isHubApp" class="payterms"><MoneyTerms :ap-id="sel.id" /></div>
+
         <ApInvoiceDetails :ap="sel" />
 
         <ApDevices :ap-id="sel.id" :status="sel.status" />
@@ -249,6 +251,7 @@ const { isAdmin, planLabel } = useAuth()
 /** The plan that counts today: past its end date it is Free. */
 const planToday = (a: any) => (a?.expires_at && new Date(a.expires_at).getTime() <= Date.now() ? 'free' : a?.tier || 'free')
 const fmtMytDate = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kuala_Lumpur' })
+const isHubApp = useRuntimeConfig().public.hub === true      // payment terms are for the staff app
 const tabs = [{ key: 'aps', label: 'AP holders' }, { key: 'dealers', label: 'Dealers & companies' },{ key: 'fees', label: 'Agent fees' }, { key: 'levels', label: 'Service levels' }, { key: 'rebates', label: 'Volume rebate' }, { key: 'settings', label: 'Settings' }]
 const route = useRoute()
 const tab = ref(tabs.some((x) => x.key === route.query.tab) ? String(route.query.tab) : 'aps'), err = ref(''), msg = ref(''), busy = ref(false)
@@ -421,7 +424,7 @@ onMounted(load)
 textarea { background: var(--s2); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; color: var(--tx); font: inherit; outline: none; resize: vertical; }
 .overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, .6); display: grid; place-items: center; z-index: 20; padding: 16px; overflow: auto; }
 .dialog { background: var(--s1); border: 1px solid var(--line); border-radius: var(--r); padding: 20px; width: 100%; max-width: 640px; display: grid; gap: 14px; max-height: calc(100vh - 32px); overflow: auto; }
-.contacts { border-top: 1px solid var(--line); padding-top: 12px; }
+.contacts, .payterms { border-top: 1px solid var(--line); padding-top: 12px; }
 .down { color: var(--bad); }
 .tcard { overflow-x: auto; padding: 4px 14px; }
 .stack { display: grid; gap: 1px; }
