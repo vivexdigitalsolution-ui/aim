@@ -30,6 +30,10 @@
             <div class="cur" role="group" aria-label="Currency"><button :class="{ on: cur === 'RM' }" @click="setCur('RM')">RM</button><button :class="{ on: cur === 'JPY' }" @click="setCur('JPY')">¥</button></div>
           </div>
           <div v-if="car.note" class="small" style="margin-top: 8px">{{ car.note }}</div>
+          <div v-if="isStaff" class="buybox">
+            <div class="small"><span v-if="car.public" class="chip ok">Shown to dealers</span><span v-else class="chip">Not shown to dealers</span> <span v-if="car.reserved" class="chip warn">Reserved</span></div>
+            <NuxtLink v-if="isHub" to="/stock" class="ac small">Change the price, photos or this switch in Japan › Stock</NuxtLink>
+          </div>
 
           <div v-if="canAsk" class="buybox">
             <template v-if="mine">
@@ -65,7 +69,8 @@ import { fmtMytDateTime } from '@aim/core'
 const db = useDb()
 const route = useRoute()
 const { rate, loadRate, rm } = useRate()
-const { profile } = useAuth()
+const { profile, isStaff } = useAuth()
+const isHub = useRuntimeConfig().public.hub === true
 const car = ref<any>(null), loading = ref(true), err = ref(''), pi = ref(0), cur = ref<'RM' | 'JPY'>('RM')
 const calc = ref<any>(null), mine = ref<any>(null), note = ref(''), busy = ref(false), askErr = ref('')
 const LABEL: Record<string, string> = { open: 'Waiting for our team', reserved: 'Reserved for you: our team will contact you', closed: 'Closed' }

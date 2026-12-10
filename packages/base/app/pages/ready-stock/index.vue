@@ -1,7 +1,7 @@
 <template>
   <div>
     <h1>Ready stock</h1>
-    <p class="sub">Cars we already own in Japan, ready to ship. The price is CIF Malaysia. Open a car for the photos, the auction sheet and the import price.</p>
+    <p class="sub">Cars we already own in Japan, ready to ship. The price is CIF Malaysia. Open a car for the photos, the auction sheet and the import price.<template v-if="isStaff"> You see every priced stock car; dealers only see the ones switched on in Japan &rsaquo; Stock.</template></p>
 
     <div class="row wrap" style="gap: 8px; margin-bottom: 14px">
       <input v-model="q" class="search" placeholder="Search make, model" aria-label="Search" />
@@ -19,6 +19,7 @@
         <div class="ph"><img v-if="c.photos?.[0]" :src="c.photos[0]" loading="lazy" alt="" /><span v-else class="muted small">no photo</span></div>
         <div class="bd">
           <b>{{ c.brand }} {{ c.model }}</b>
+          <div v-if="c.reserved || c.public === false" class="row wrap" style="gap: 4px; justify-content: flex-start"><span v-if="c.reserved" class="chip warn">Reserved</span><span v-if="c.public === false" class="chip">Not shown to dealers</span></div>
           <div class="muted small">{{ [c.mfg_year, c.grade ? 'grade ' + c.grade : null, c.mileage_km != null ? Number(c.mileage_km).toLocaleString('en-US') + ' km' : null].filter(Boolean).join(' · ') }}</div>
           <div class="pr">{{ rm(c.price_jpy) }} <small class="muted">CIF · ¥{{ Number(c.price_jpy).toLocaleString('en-US') }}</small></div>
         </div>
@@ -29,6 +30,7 @@
 
 <script setup lang="ts">
 const db = useDb()
+const { isStaff } = useAuth()
 const { loadRate, rm } = useRate()
 const rows = ref<any[]>([]), loading = ref(true), err = ref(''), q = ref(''), brand = ref(''), sort = ref('new')
 const brands = computed(() => [...new Set(rows.value.map((c) => c.brand).filter(Boolean))].sort())

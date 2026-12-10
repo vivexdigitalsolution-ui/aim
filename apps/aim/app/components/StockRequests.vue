@@ -26,7 +26,7 @@
         <div class="row wrap" style="gap: 6px; justify-content: flex-start; margin-top: 10px">
           <button v-if="r.status === 'open' && boss" class="btn sm" :disabled="busy === r.id" @click="act(r, 'reserve')">Reserve for this dealer</button>
           <span v-else-if="r.status === 'open'" class="muted small">The manager reserves the car.</span>
-          <NuxtLink v-if="boss && r.status === 'reserved'" to="/stock" class="btn sm">Sell it in Stock</NuxtLink>
+          <NuxtLink v-if="boss && r.status === 'reserved'" to="/reserve?tab=reserved" class="btn sm">Sell it: Reserved cars</NuxtLink>
           <button v-if="r.status === 'open'" class="btn ghost sm" :disabled="busy === r.id" @click="act(r, 'close')">Close</button>
           <button v-if="r.status === 'closed'" class="btn ghost sm" :disabled="busy === r.id" @click="act(r, 'open')">Open again</button>
         </div>
@@ -39,6 +39,7 @@
 import { fmtMytDateTime } from '@aim/core'
 
 const db = useDb()
+const emit = defineEmits<{ changed: [] }>()
 const { profile } = useAuth()
 const stockCount = useState<number | null>('stock-req-count', () => null)
 const boss = computed(() => profile.value?.role === 'admin' || profile.value?.role === 'manager')
@@ -58,7 +59,7 @@ async function load() {
 }
 async function act(r: any, action: string) {
   busy.value = r.id; err.value = ''
-  try { const { error } = await db.rpc('stock_request_set', { p_id: r.id, p_action: action, p_note: null }); if (error) throw error; await load() } catch (e: any) { err.value = e.message } finally { busy.value = '' }
+  try { const { error } = await db.rpc('stock_request_set', { p_id: r.id, p_action: action, p_note: null }); if (error) throw error; await load(); emit('changed') } catch (e: any) { err.value = e.message } finally { busy.value = '' }
 }
 onMounted(load)
 </script>
