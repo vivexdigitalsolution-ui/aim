@@ -46,7 +46,21 @@ export function useJp() {
     return { label: w ? t(w[0], w[1]) : '', cls: now === 'deposit' || now === 'balance' ? 'warn' : 'ac' }
   }
 
+  // our own stock has no buyer yet: the file says "PAW-J" or "PAW-J stock" as its party; show the company's proper name instead (read once from the company profile)
+  const db = useDb()
+  const co = useState<{ name: string; name_ja: string | null } | null>('jp-company', () => null)
+  async function loadCompany() {
+    if (co.value) return
+    try { const r = await db.rpc('company_public'); if (!r.error && r.data) co.value = { name: (r.data as any).name, name_ja: (r.data as any).name_ja || null } } catch { /* the plain label stays */ }
+  }
+  const partyOf = (f: any): string => {
+    const n = String(f?.party_name || '').trim()
+    // "PAW-J", "PAW-J stock" or nothing (a car of ours with no buyer): the company's own name
+    if (!/^paw-?j( stock)?$/i.test(n) && !(f?.source === 'stock' && !n)) return n
+    return (lang.value === 'ja' && co.value?.name_ja) || co.value?.name || 'PAW-J stock'
+  }
   return {
+    partyOf, loadCompany,
     lang, setLang, t, standing, item, why: (k: string) => pick(WHY, k),
     rm: (v: number) => (v < 0 ? '-' : '') + 'RM ' + Math.abs(Math.round(v)).toLocaleString('en-US'),
     yen: (v: unknown) => (v == null || v === '' ? '—' : (Number(v) < 0 ? '-¥' : '¥') + Math.abs(Math.round(Number(v))).toLocaleString('en-US')),

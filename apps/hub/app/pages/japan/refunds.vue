@@ -16,7 +16,7 @@
           <div class="row" style="align-items: flex-start; gap: 10px">
             <div style="min-width: 0">
               <b>{{ item(r.item_key, r.label) }}</b>
-              <div class="small"><NuxtLink :to="`/japan/${r.file_id}`" class="ac">{{ r.car_files?.no }}</NuxtLink> <span class="muted">{{ [r.car_files?.brand, r.car_files?.model, r.car_files?.party_name].filter(Boolean).join(' · ') }}</span></div>
+              <div class="small"><NuxtLink :to="`/japan/${r.file_id}`" class="ac">{{ r.car_files?.no }}</NuxtLink> <span class="muted">{{ [r.car_files?.brand, r.car_files?.model, partyOf(r.car_files)].filter(Boolean).join(' · ') }}</span></div>
             </div>
             <b>{{ yen(r.refundable_jpy) }}</b>
           </div>
@@ -34,7 +34,8 @@
 
 <script setup lang="ts">
 const db = useDb()
-const { t, item, yen, today } = useJp()
+const { t, item, yen, today, partyOf, loadCompany } = useJp()
+onMounted(() => { loadCompany() })
 const { rate, loadRate } = useRate()
 const rows = ref<any[]>([]), loading = ref(true), busy = ref(false), err = ref(''), tab = ref('waiting')
 // money can only be waited for on a car that was bought; anything already marked stays visible

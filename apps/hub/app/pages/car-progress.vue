@@ -8,6 +8,9 @@
       <span v-for="x in tabs" :key="x.key" class="chip tag" :class="{ on: tab === x.key }" @click="tab = x.key">{{ x.label }} <small>{{ countOf(x.key) }}</small></span>
       <span class="grow" />
       <input v-model="q" :placeholder="t('Search car, dealer, number', '車両・ディーラー・番号で検索')" style="max-width: 260px" />
+      <select v-model="sort" :aria-label="t('Sort by', '並び替え')" style="max-width: 200px">
+        <option v-for="o in sorts" :key="o.key" :value="o.key">{{ o.label }}</option>
+      </select>
       <button class="btn" @click="openNew">{{ t('New order', '新規受注') }}</button>
     </div>
 
@@ -18,8 +21,13 @@
       <NuxtLink v-for="f in shown" :key="f.id" :to="`/japan/${f.id}`" class="card file">
         <div style="min-width: 0">
           <b>{{ [f.brand, f.model, f.mfg_year].filter(Boolean).join(' ') }}</b>
-          <div class="muted small">{{ [f.no, source(f.source), f.auction_house, f.lot_no ? t('lot ', '出品番号 ') + f.lot_no : null, f.chassis_no].filter(Boolean).join(' · ') }}</div>
-          <div class="small">{{ f.party_name }}<span v-if="nameOf(f.salesperson_id)" class="muted"> · {{ t('Sales', '営業') }}: {{ nameOf(f.salesperson_id) }}</span></div>
+          <div class="muted small">{{ [f.no, f.source === 'stock' ? null : source(f.source), f.auction_house, f.lot_no ? t('lot ', '出品番号 ') + f.lot_no : null, f.chassis_no].filter(Boolean).join(' · ') }}</div>
+          <div v-if="f.result === 'won'" class="small dates">
+            <span><i>{{ t('Purchase date', '購入日') }}</i><b>{{ f.won_at ? day(f.won_at) : '—' }}</b></span>
+            <span><i>{{ t('Success', '成約') }}</i><b>{{ f.purchase_type ? buyType(f.purchase_type) : '—' }}</b></span>
+            <span :class="{ late: dueLate(f) }"><i>{{ t('Payment due', '支払期限') }}</i><b>{{ f.auction_due || '—' }}</b></span>
+          </div>
+          <div class="small">{{ partyOf(f) }}<span v-if="nameOf(f.salesperson_id)" class="muted"> · {{ t('Sales', '営業') }}: {{ nameOf(f.salesperson_id) }}</span></div>
         </div>
         <div class="side2">
           <span class="chip" :class="where(f).cls">{{ where(f).label }}</span>
@@ -63,6 +71,7 @@
         <div class="grid2">
           <label class="f">{{ t('Order came from', '受注経路') }}<select v-model="form.source"><option v-for="k in ['whatsapp', 'phone', 'stock']" :key="k" :value="k">{{ source(k) }}</option></select></label>
           <label class="f">{{ t('Salesperson', '営業担当') }}<select v-model="form.salesperson_id"><option :value="null">—</option><option v-for="s in staff" :key="s.id" :value="s.id">{{ s.name }}</option></select></label>
+          <label v-if="form.source === 'stock'" class="f">{{ t('Bought by', '仕入方法') }}<select v-model="form.bought"><option value="">—</option><option value="bid">{{ t('Bid won', '入札落札') }}</option><option value="buy">{{ t('One price buy', 'ワンプライス購入') }}</option></select></label>
           <label v-if="form.source !== 'stock'" class="f" style="grid-column: 1 / -1">{{ t('Dealer', 'ディーラー') }}<select v-model="form.dealer_id" @change="pickDealer"><option :value="null">{{ t('Choose the dealer', 'ディーラーを選択') }}</option><option v-for="d in dealers" :key="d.id" :value="d.id">{{ d.name }}</option></select>
             <span class="muted small">{{ t('Not in the list? ', '一覧にない場合: ') }}<NuxtLink v-if="isStaff" to="/aps?tab=dealers" class="ac">{{ t('Add the dealer first', '先にディーラーを登録') }}</NuxtLink><template v-else>{{ t('ask the sales staff to add the dealer', '営業担当にディーラー登録を依頼してください') }}</template></span></label>
           <label v-if="form.source !== 'stock'" class="f">{{ t('Dealer’s highest offer (¥)', 'ディーラー上限額 (¥)') }}<NumInput v-model="form.offer_jpy" /></label>
@@ -98,7 +107,8 @@ import { pipelineOf, depositJpy, cifGuide } from '@aim/core'
 
 const db = useDb()
 const { user, isStaff } = useAuth()
-const { t, source, standing, yen } = useJp()
+const { t, source, standing, yen, partyOf, loadCompany } = useJp()
+onMounted(() => { loadCompany() })
 const guideRows = ref<any[]>([])
 const files = ref<any[]>([]), steps = ref<any[]>([]), staff = ref<any[]>([]), dealers = ref<any[]>([])
 const dealerErr = ref('')
@@ -113,9 +123,28 @@ const isOpen = (f: any) => !f.closed_at && (f.result === 'bidding' || f.result =
 const tabs = computed(() => [{ key: 'open', label: t('Open', '進行中') }, { key: 'closed', label: t('Closed or not won', '完了・不成立') }, { key: 'all', label: t('All', 'すべて') }])
 const inTab = (f: any, k: string) => k === 'all' || (k === 'open') === isOpen(f)
 const countOf = (k: string) => files.value.filter((f) => inTab(f, k)).length
+const sort = ref('new')
+const sorts = computed(() => [{ key: 'new', label: t('Newest first', '新しい順') }, { key: 'no_asc', label: t('JP number, low to high', 'JP番号 昇順') }, { key: 'no_desc', label: t('JP number, high to low', 'JP番号 降順') }, { key: 'bought_new', label: t('Purchase date, newest', '購入日 新しい順') }, { key: 'bought_old', label: t('Purchase date, oldest', '購入日 古い順') }, { key: 'due', label: t('Payment due, soonest', '支払期限 近い順') }, { key: 'car_asc', label: t('Car title, A to Z', '車名 A→Z') }, { key: 'car_desc', label: t('Car title, Z to A', '車名 Z→A') }])
+const day = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kuala_Lumpur' })
+const buyType = (k: string) => (k === 'buy' ? t('One price buy', 'ワンプライス購入') : t('Bid won', '入札落札'))
+const dueLate = (f: any) => !!f.auction_due && isOpen(f) && f.auction_due < new Date().toISOString().slice(0, 10)
+const dated = (v: any) => (v ? String(v) : '')
+const title = (f: any) => [f.brand, f.model, f.mfg_year].filter(Boolean).join(' ')
+const cmp = (a: any, b: any) => String(a || '').localeCompare(String(b || ''), undefined, { numeric: true, sensitivity: 'base' })
 const shown = computed(() => {
   const s = q.value.trim().toLowerCase()
-  return files.value.filter((f) => inTab(f, tab.value) && (!s || [f.no, f.brand, f.model, f.party_name, f.chassis_no, f.lot_no].some((v) => String(v || '').toLowerCase().includes(s))))
+  const list = files.value.filter((f) => inTab(f, tab.value) && (!s || [f.no, f.brand, f.model, f.party_name, partyOf(f), f.chassis_no, f.lot_no].some((v) => String(v || '').toLowerCase().includes(s))))
+  const k = sort.value
+  if (k === 'no_asc') return [...list].sort((a, b) => cmp(a.no, b.no))
+  if (k === 'no_desc') return [...list].sort((a, b) => cmp(b.no, a.no))
+  // files with no date go last, whichever way round
+  const withDate = (key: string, asc: boolean) => [...list].sort((a, b) => { const x = dated(a[key]), y = dated(b[key]); if (!x || !y) return x ? -1 : y ? 1 : cmp(a.no, b.no); return (asc ? 1 : -1) * x.localeCompare(y) || cmp(a.no, b.no) })
+  if (k === 'bought_new') return withDate('won_at', false)
+  if (k === 'bought_old') return withDate('won_at', true)
+  if (k === 'due') return withDate('auction_due', true)
+  if (k === 'car_asc') return [...list].sort((a, b) => cmp(title(a), title(b)) || cmp(a.no, b.no))
+  if (k === 'car_desc') return [...list].sort((a, b) => cmp(title(b), title(a)) || cmp(a.no, b.no))
+  return list
 })
 
 async function load() {
@@ -156,7 +185,7 @@ watch(() => [form.value?.dealer_id, guide.value?.pct] as const, () => {
 function openNew() {
   filled = null
   form.value = { lot_id: null, brand: '', model: '', mfg_year: '', chassis_no: '', engine_no: '', auction_house: '', lot_no: '', auction_date: '', grade: '', color: '', mileage_km: null,
-    source: 'whatsapp', salesperson_id: staff.value.some((s) => s.id === user.value?.id) ? user.value!.id : null, dealer_id: null, offer_jpy: null, deal_basis: 'bid_plus_fixed', sees_won_price: false, dep_mode: 'percent', dep_value: null, cif_jpy: null, keep_cif: true, note: '' }
+    source: 'whatsapp', salesperson_id: staff.value.some((s) => s.id === user.value?.id) ? user.value!.id : null, dealer_id: null, offer_jpy: null, deal_basis: 'bid_plus_fixed', sees_won_price: false, dep_mode: 'percent', dep_value: null, cif_jpy: null, keep_cif: true, bought: '', note: '' }
   formErr.value = ''; byHand.value = true; lotQ.value = ''; found.value = []; searched.value = false
 }
 function typeByHand() { byHand.value = true; form.value.lot_id = null }
@@ -203,7 +232,7 @@ async function save() {
   busy.value = true
   const text = (x: string) => x.trim() || null
   const r = await db.from('car_files').insert({
-    source: v.source, lot_id: v.lot_id, dealer_id: stock ? null : v.dealer_id, party_name: name, party_phone: stock ? null : d?.phone || null, salesperson_id: v.salesperson_id,
+    source: v.source, ...(stock && v.bought ? { purchase_type: v.bought } : {}), lot_id: v.lot_id, dealer_id: stock ? null : v.dealer_id, party_name: name, party_phone: stock ? null : d?.phone || null, salesperson_id: v.salesperson_id,
     brand: v.brand.trim(), model: v.model.trim(), mfg_year: year ? +year : null, grade: text(v.grade), color: text(v.color), chassis_no: text(v.chassis_no), ...(text(v.engine_no || '') ? { engine_no: text(v.engine_no) } : {}), mileage_km: v.mileage_km,
     auction_house: text(v.auction_house), lot_no: text(v.lot_no), auction_date: v.auction_date || null,
     offer_jpy: stock ? null : v.offer_jpy, deal_basis: stock ? 'bid_plus_fixed' : v.deal_basis, sees_won_price: stock ? false : v.sees_won_price, deposit_jpy: stock ? null : deposit.value, cif_charge_jpy: stock ? null : v.cif_jpy, note: text(v.note),
@@ -236,4 +265,11 @@ onMounted(load)
 .found { display: grid; gap: 4px; max-height: 220px; overflow-y: auto; }
 .found button { text-align: left; background: var(--s2); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; cursor: pointer; color: inherit; }
 @media (max-width: 560px) { .grid2 { grid-template-columns: 1fr; } .file { flex-direction: column; } .side2 { text-align: left; justify-items: start; } }
+/* three columns that line up from one car to the next; on a phone they sit one under another, labels in a column */
+.dates { display: grid; grid-template-columns: 11rem 11rem 11rem; gap: 2px 16px; color: var(--mu); margin: 3px 0; }
+.dates span { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+.dates i { font-style: normal; font-size: 11px; }
+.dates b { color: var(--tx); font-weight: 600; }
+@media (max-width: 760px) { .dates { grid-template-columns: 1fr; } .dates span { flex-direction: row; gap: 8px; } .dates i { flex: 0 0 6.5rem; font-size: inherit; } }
+.dates .late, .dates .late b { color: var(--bad); }
 </style>

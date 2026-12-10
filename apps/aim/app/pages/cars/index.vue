@@ -170,13 +170,13 @@ const { brands, models, modelsLoading, modelColumn, loadBrands, loadModels } = u
 const brandOptions = computed(() => (brand.value && !brands.value.includes(brand.value) ? [brand.value, ...brands.value] : brands.value))
 const modelOptions = computed(() => (model.value && !models.value.includes(model.value) ? [model.value, ...models.value] : models.value))
 const listError = (e: any) => { err.value = 'The make and model lists could not be loaded: ' + e.message }
-async function brandChanged() { model.value = ''; loadModels(kind.value, brand.value).catch(listError); await reload() }
+async function brandChanged() { model.value = ''; quietly(() => loadModels(kind.value, brand.value)).catch(listError); await reload() }
 async function kindChanged() {
   // bidding and One price have their own cars: the make stays only if this type has it, the model is chosen again
   model.value = ''
-  try { await loadBrands(kind.value) } catch (e: any) { listError(e) }
+  try { await quietly(() => loadBrands(kind.value)) } catch (e: any) { listError(e) }
   if (brand.value && brands.value.length && !brands.value.includes(brand.value)) brand.value = ''
-  loadModels(kind.value, brand.value).catch(listError)
+  quietly(() => loadModels(kind.value, brand.value)).catch(listError)
   await reload()
 }
 const PAGE = 24
@@ -337,7 +337,7 @@ async function fetchOnePrice(from: number) {
   if (error) throw error
   total.value = count || 0
   const rows = (data || []).map((r: any) => ({ ...r, op: true, model: trimmedName(r.model, r.grade), grade: r.auction_grade, start_price_jpy: r.price_jpy, bid_deadline: r.deadline }))
-  loadCardPrices(rows)
+  quietly(() => loadCardPrices(rows)).catch(() => {})
   return rows
 }
 async function fetchPage(from: number) {
@@ -369,9 +369,10 @@ async function fetchPage(from: number) {
   const { data, error, count } = await query.order(col, { ascending: asc, nullsFirst: false }).order('id').range(from, from + PAGE - 1)      // the id: many cars share a value, and without it a car comes on two pages and another on none
   if (error) throw error
   total.value = count || 0
-  flags.load((data || []).map((r: any) => r.id)).catch(() => {})
-  loadCardPrices(data || [])
-  if (hasFeature('margin_tools')) board.loadFor(data || []).catch(() => {})      // the margin for the cars on screen only, not all 10,000+ open cars
+  // the extras behind the list (card flags, import prices, margins) fill in quietly: no loading box while they come
+  quietly(() => flags.load((data || []).map((r: any) => r.id))).catch(() => {})
+  quietly(() => loadCardPrices(data || [])).catch(() => {})
+  if (hasFeature('margin_tools')) quietly(() => board.loadFor(data || [])).catch(() => {})      // the margin for the cars on screen only, not all 10,000+ open cars
   return data || []
 }
 // ── Find by feature (Member plan): what is on the car, read from its auction sheet. The cars page filters on it; the cards do not show it, the car page does ──
@@ -425,8 +426,8 @@ const shown = computed(() => (hide.value ? cars.value.filter((c) => !viewed.has(
 let autoMore = 0
 vueWatch([shown, loading], async () => { if (hide.value && !loading.value && shown.value.length < 12 && cars.value.length < total.value && autoMore < 6) { autoMore++; await more() } })
 function setHide(v: number) { hide.value = v; reload() }
-async function reload() { autoMore = 0; prefId.value = activePref.value?.id || ''; url.save(); loading.value = true; reloading.value = true; err.value = ''; try { cars.value = await fetchPage(0) } catch (e: any) { err.value = e.message } finally { loading.value = false; reloading.value = false } }
-async function more() { loading.value = true; try { cars.value = [...cars.value, ...(await fetchPage(cars.value.length))] } catch (e: any) { err.value = e.message } finally { loading.value = false } }
+async function reload() { autoMore = 0; prefId.value = activePref.value?.id || ''; url.save(); loading.value = true; reloading.value = true; err.value = ''; try { cars.value = await quietly(() => fetchPage(0)) } catch (e: any) { err.value = e.message } finally { loading.value = false; reloading.value = false } }      // quietly: this page shows its own "Loading ..." and dims the cars, so no loading box on top
+async function more() { loading.value = true; try { cars.value = [...cars.value, ...(await quietly(() => fetchPage(cars.value.length)))] } catch (e: any) { err.value = e.message } finally { loading.value = false } }
 
 onMounted(async () => {
   try { const c = localStorage.getItem('cars-currency'); if (c === 'RM' || c === 'JPY') cur.value = c } catch { /* private mode */ }
@@ -437,8 +438,7 @@ onMounted(async () => {
     await loadRate()
     await loadPrefs()
   } catch (e: any) { err.value = e.message }
-  loadBrands(kind.value).catch(listError)
-  loadModels(kind.value, brand.value).catch(listError)
+  quietly(() => Promise.all([loadBrands(kind.value), loadModels(kind.value, brand.value)])).catch(listError)      // quietly: the lists fill in behind the page, no loading box
   await reload()
   await listBack.restore()
 })
