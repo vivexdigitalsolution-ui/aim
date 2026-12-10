@@ -33,6 +33,17 @@ export function omRemindLink(o: { phone?: string | null; party?: string; no: str
   return `https://wa.me/${num}?text=` + encodeURIComponent(`Hello ${o.party || ''}, a reminder for order ${o.no} (${o.car}): the ${o.next_what} of ${omFmt(o.currency, o.next_amount)} ${when}. Please use ${o.no.replace('-', '')} as the payment reference. Thank you.`)
 }
 
+/** A dealer payment reminder: one message for the deposit, one for the balance, one for both (staff press it; nothing is sent by itself). */
+export type OmRemindPart = { what: 'Deposit' | 'Balance' | 'Payment'; pct: number; amount: number; due?: string | null; late: number }
+export function omRemindDealerLink(o: { phone?: string | null; party?: string; no: string; invoice_no?: string | null; car: string; currency: string }, parts: OmRemindPart[]) {
+  const num = String(o.phone || '').replace(/\D/g, '').replace(/^0/, '60')
+  if (num.length < 9 || !parts.length) return ''
+  const line = (p: OmRemindPart) => `${p.what} ${p.pct}%: ${omFmt(o.currency, p.amount)} ${p.late > 0 ? `was due ${omDay(p.due)} and is ${p.late} day(s) late` : p.due ? `is due ${omDay(p.due)}` : 'is waiting'}`
+  const total = parts.reduce((a, p) => a + p.amount, 0)
+  const text = `Hello ${o.party || ''}, a payment reminder for ${o.invoice_no ? 'invoice ' + o.invoice_no : 'order ' + o.no} (${o.car}).\n` + parts.map(line).join('\n') + (parts.length > 1 ? `\nTotal to pay: ${omFmt(o.currency, total)}` : '') + `\nPlease use ${o.no.replace('-', '')} as the payment reference. Thank you.`
+  return 'https://wa.me/' + num + '?text=' + encodeURIComponent(text)
+}
+
 /**
  * A WhatsApp message about an issued dealer invoice. No phone number in the link: WhatsApp opens the list of chats and groups and staff choose where
  * it goes (a group too). Nothing is sent by itself, and a link cannot carry the PDF: save the invoice as PDF and attach it in WhatsApp.

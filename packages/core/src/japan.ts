@@ -120,6 +120,7 @@ export interface CarFileMoney extends CarFileDeal {
   body_markup_jpy?: number | null      // our mark-up on the car
   body_on_top?: boolean                // for a dealer who sees the winning price: charge the mark-up as well
   giveback_jpy?: number | null
+  dealer_price_jpy?: number | null     // the amount set on the invoice: when present it is what the dealer pays
 }
 
 const num = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0)
@@ -138,8 +139,10 @@ export function dealerBill(f: CarFileMoney) {
   const inland = allIn ? 0 : num(f.inland_charge_jpy)
   const body = f.sees_won_price && f.body_on_top ? num(f.body_markup_jpy) : 0
   const discount = car == null ? 0 : Math.min(num(f.giveback_jpy), car)
+  const calc = car == null || cif == null ? null : car + cif + inland + body - discount
+  const set = has(f.dealer_price_jpy) && num(f.dealer_price_jpy) > 0 ? num(f.dealer_price_jpy) : null
   return { carJpy: car, cifJpy: cif, inlandJpy: inland, bodyJpy: body, discountJpy: discount, allIn, cifMissing: cif == null,
-    totalJpy: car == null || cif == null ? null : car + cif + inland + body - discount }
+    calcJpy: calc, adjusted: set != null && set !== calc, totalJpy: set ?? calc }
 }
 
 /**

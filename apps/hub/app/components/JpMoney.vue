@@ -29,6 +29,7 @@
           <div v-if="bill.bodyJpy" class="kv"><span>{{ t('Body mark-up', '車両本体の上乗せ') }}</span><b>{{ yen(bill.bodyJpy) }}</b></div>
         </template>
         <div v-if="bill.discountJpy" class="kv"><span>{{ t('Discount', '値引き') }}</span><b>{{ yen(-bill.discountJpy) }}</b></div>
+        <div v-if="bill.adjusted" class="kv"><span>{{ t('Adjusted on the invoice', '請求書で調整') }}<template v-if="bill.calcJpy != null"> ({{ t('calculated', '計算額') }} {{ yen(bill.calcJpy) }})</template></span><b>{{ yen(Number(bill.totalJpy) - Number(bill.calcJpy ?? 0)) }}</b></div>
         <div class="kv total"><span>{{ file.result === 'won' ? t('Dealer pays', '請求合計') : t('Dealer pays if won', '落札時の請求額') }}</span><b>{{ yen(bill.totalJpy) }}</b></div>
         <div v-if="file.result === 'bidding'" class="kv"><span>{{ t('Most we can bid', '入札上限') }}</span><b>{{ yen(maxBid) }}</b></div>
       </div>

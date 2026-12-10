@@ -4,9 +4,10 @@
     <p class="muted small">Filled from the auction data where it is known. Check every line against the export papers before the invoice goes out.<template v-if="!order.invoiced_on && info.next_no"> It will be numbered <b>{{ info.next_no }}</b>.</template></p>
     <p v-if="!info.company_ok" class="warnline">The company or bank information is not filled in yet: <NuxtLink to="/company" class="ac">Company profile</NuxtLink>.</p>
     <p v-if="missing.length" class="warnline">Not filled in: {{ missing.join(', ') }}. The dealer's own details are not typed here: add them under <NuxtLink :to="co?.companies?.length ? '/aps?tab=dealers' : '/aps'" class="ac">AP holders</NuxtLink>. The colour code is optional and is left off the invoice when empty.</p>
+    <p v-if="fileId" class="muted small">Make, model, grade, chassis, engine number, colour and mileage come from the car file, so they are the same on both pages.<template v-if="hub"> To change them: <NuxtLink :to="'/japan/' + fileId" class="ac">Car progress</NuxtLink>.</template></p>
     <p v-if="info.same_chassis.length" class="err">The same chassis number is also on: {{ info.same_chassis.join(', ') }}.</p>
     <div class="omgrid">
-      <label v-for="x in FIELDS" :key="x[0]" class="f">{{ x[1] }}<NumInput v-if="NUMS.includes(x[0])" :model-value="num(f[x[0]])" :disabled="locked" @update:model-value="f[x[0]] = $event == null ? '' : String($event)" /><input v-else v-model="f[x[0]]" :disabled="locked" /></label>
+      <label v-for="x in FIELDS" :key="x[0]" class="f">{{ x[1] }}<template v-if="fromFile(x[0])"> <span class="muted small">(from the car file)</span></template><NumInput v-if="NUMS.includes(x[0])" :model-value="num(f[x[0]])" :disabled="locked || fromFile(x[0])" @update:model-value="f[x[0]] = $event == null ? '' : String($event)" /><input v-else v-model="f[x[0]]" :disabled="locked || fromFile(x[0])" /></label>
       <label class="f">Port of loading<select v-model="f.loading_port" :disabled="locked"><option v-for="p in ports('loading')" :key="p" :value="p">{{ p }}</option></select></label>
       <label class="f">Port of discharge<select v-model="f.discharge_port" :disabled="locked"><option v-for="p in ports('discharge')" :key="p" :value="p">{{ p }}</option></select></label>
       <label class="f">Shipping term<input v-model="f.ship_term" :disabled="locked" /></label>
@@ -21,18 +22,19 @@
       <p v-if="co.needs_pick" class="warnline">This dealer has several companies. Pick the one for this invoice before it is issued.</p>
       <p v-if="coErr" class="err">{{ coErr }}</p>
     </div>
-    <p class="muted small">Billed to: <b>{{ info.buyer.company }}</b>. Their address, registration number, contact and phone are changed in <template v-if="co?.companies?.length"><NuxtLink to="/aps?tab=dealers" class="ac">Dealers &amp; companies</NuxtLink></template><NuxtLink v-else to="/aps" class="ac">AP holders</NuxtLink>.</p>
-    <template v-if="!locked">
-      <label v-if="order.invoiced_on" class="omrow small" style="margin-bottom: 10px"><input v-model="latest" type="checkbox" /> also take the latest Japan company details, logo and signature</label>
-      <button class="btn omb" :disabled="busy || (!changed && !order.invoiced_on)">Save invoice details</button>
-      <p v-if="order.invoiced_on" class="muted small" style="margin-top: 8px">The invoice is issued: saving changes what it prints and tells the dealer.</p>
-    </template>
-    <p v-else-if="order.status === 'open'" class="muted small">The invoice is issued: only an admin can change it.</p>
+    <p class="muted small billed">Billed to: <b>{{ info.buyer.company }}</b>. Their address, registration number, contact and phone are changed in <template v-if="co?.companies?.length"><NuxtLink to="/aps?tab=dealers" class="ac">Dealers &amp; companies</NuxtLink></template><NuxtLink v-else to="/aps" class="ac">AP holders</NuxtLink>.</p>
+    <label v-if="!locked && order.invoiced_on" class="omrow small" style="margin-bottom: 10px"><input v-model="latest" type="checkbox" /> also take the latest Japan company details, logo and signature</label>
+    <div class="omrow omactions">
+      <button v-if="!locked" class="btn omb" :disabled="busy || (!changed && !order.invoiced_on)">Save invoice</button>
+      <slot name="actions" />
+    </div>
+    <p v-if="!locked && order.invoiced_on" class="muted small" style="margin-top: 8px">The invoice is issued: saving changes what it prints and tells the dealer.</p>
+    <p v-else-if="locked && order.status === 'open'" class="muted small" style="margin-top: 8px">The invoice is issued: only an admin can change it.</p>
   </form>
 </template>
 
 <script setup lang="ts">
-const props = defineProps<{ order: any; info: any; isAdmin: boolean; busy?: boolean }>()
+const props = defineProps<{ order: any; info: any; isAdmin: boolean; busy?: boolean; fileId?: string | null; hub?: boolean }>()
 const emit = defineEmits<{ save: [args: { p: Record<string, string>; latest: boolean }]; changed: []; dirty: [v: boolean] }>()
 const db = useDb()
 // the dealer's companies: the invoice is made out to one of them (a dealer with a single company needs no pick)
@@ -49,6 +51,8 @@ async function pick(id: string) {
   if (r.error) { coErr.value = r.error.message; await loadCo(); return }
   emit('changed')
 }
+const FROM_FILE = ['make', 'model', 'grade', 'chassis', 'engine_no', 'color', 'mileage_km']
+const fromFile = (k: string) => !!props.fileId && FROM_FILE.includes(k)
 const FIELDS: [string, string][] = [['make', 'Make'], ['model', 'Model'], ['grade', 'Grade'], ['first_reg', 'First registration (e.g. DEC 2023)'], ['chassis', 'Chassis number'], ['engine_no', 'Engine number'], ['model_code', 'Model code'], ['engine_cc', 'Engine size (cc)'], ['fuel', 'Fuel'], ['color', 'Colour'], ['color_code', 'Colour code'], ['mileage_km', 'Mileage at auction (km)'], ['seats', 'Seats']]
 const NUMS = ['engine_cc', 'mileage_km']
 const num = (v: string | undefined) => { const n = Number(String(v ?? '').replace(/[^\d.]/g, '')); return v === '' || v == null || Number.isNaN(n) ? null : n }

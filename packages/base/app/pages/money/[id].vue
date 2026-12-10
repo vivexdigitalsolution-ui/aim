@@ -1,6 +1,6 @@
 <template>
   <div class="om">
-    <NuxtLink :to="hub ? '/sales-orders' : '/money'" class="ac">‹ {{ hub ? 'Sales orders' : 'Orders &amp; money' }}</NuxtLink>
+    <BackLink :to="hub ? '/sales-orders' : '/money'">{{ hub ? 'Sales orders' : 'Orders &amp; money' }}</BackLink>
     <div v-if="err" class="err" style="margin: 10px 0">{{ err }}</div>
     <div v-if="loading" class="muted"><span class="spin" aria-hidden="true"></span>Loading ...</div>
     <template v-else-if="o">
@@ -34,38 +34,56 @@
           <div v-if="!isStock" class="card" aria-label="Money">
             <h2>{{ isDealer ? 'Invoice (JPY)' : 'Money (RM)' }}</h2>
             <template v-if="isDealer">
-              <template v-if="editLines">
-                <div v-for="(l, i) in lines" :key="i" class="omlines">
-                  <input v-model="l.label" :aria-label="'Line ' + (i + 1) + ' description'" placeholder="Description" :disabled="i === 0" />
-                  <OmNum v-model="l.amount" :aria-label="'Line ' + (i + 1) + ' amount in yen'" pre="¥" negative />
-                  <button type="button" class="btn ghost sm omb" :disabled="i === 0" :title="i === 0 ? 'The invoice needs the car price line' : ''" @click="lines.splice(i, 1)">Remove</button>
-                </div>
-                <div class="omrow omlinebtns"><button type="button" class="btn ghost omb" @click="lines.push({ label: '', amount: '' })">+ Add a charge</button>
-                  <button type="button" class="btn omb" :disabled="busy || !(Number(lines[0]?.amount) > 0)" @click="saveLines">Save the invoice</button>
-                  <button type="button" class="btn ghost omb" @click="editLines = false">Cancel</button></div>
-              </template>
+              <div v-if="editLines" class="omlines">
+                <input v-model="lines[0].label" aria-label="Invoice line title" placeholder="Title" />
+                <OmNum v-model="lines[0].amount" aria-label="Invoice amount in yen" pre="¥" />
+              </div>
+              <div v-if="editLines" class="omrow omlinebtns">
+                <button type="button" class="btn omb" :disabled="busy || !(Number(lines[0].amount) > 0) || !String(lines[0].label).trim()" @click="saveLines">Save the invoice</button>
+                <button type="button" class="btn ghost omb" @click="editLines = false">Cancel</button>
+              </div>
               <template v-else>
-                <div v-for="(l, i) in d.charges" :key="i" class="omkv"><span>{{ lineLabel(l.label, i) }}</span><b>{{ money(l.amount) }}</b></div>
-                <button v-if="o.status === 'open' && (!o.invoiced_on || isAdmin)" type="button" class="btn omb omchange" @click="startLines">Change the lines</button>
+                <div class="omkv total" style="border-top: 0"><span>{{ lineLabel(d.charges[0]?.label, 0) }}</span><b>{{ money(c.total) }}</b></div>
+                <button v-if="o.status === 'open' && (!o.invoiced_on || isAdmin)" type="button" class="btn omb omchange" @click="startLines">Change the amount</button>
+                <p class="muted small" style="margin: -8px 0 12px">One amount, all charges included. Changing it also changes the amount on the car file in Car progress.</p>
               </template>
             </template>
-            <div class="omkv total"><span>{{ isDealer ? 'Total' : 'On-the-road price' }}</span><b>{{ money(c.total) }}</b></div>
+            <div v-else class="omkv total"><span>On-the-road price</span><b>{{ money(c.total) }}</b></div>
+            <template v-if="split">
+              <div class="omkv"><span>{{ split.full ? 'Payment 100%' : 'Deposit ' + split.pct + '%' }}<template v-if="o.deposit_due">, due {{ omDay(o.deposit_due) }}</template></span><b :class="split.depLate ? 'ombad' : split.depLeft <= 0 ? 'omgood' : ''">{{ money(split.depAmt) }}</b></div>
+              <div v-if="!split.full" class="omkv"><span>Balance {{ 100 - split.pct }}%<template v-if="o.balance_due">, due {{ omDay(o.balance_due) }}</template><template v-else> (due date comes with the ETA)</template></span><b :class="split.balLate ? 'ombad' : split.balLeft <= 0 ? 'omgood' : ''">{{ money(split.balAmt) }}</b></div>
+            </template>
             <div class="omkv omgood"><span>Confirmed received<template v-if="c.refunded > 0"> (after refunds)</template></span><b>{{ money(c.net) }}</b></div>
-            <div v-if="c.deposit > 0" class="omkv"><span>Deposit<template v-if="o.dep_mode === 'percent'"> ({{ o.dep_value }}% of {{ isDealer ? 'the total' : 'the body price' }})</template><template v-if="o.deposit_due">, due {{ omDay(o.deposit_due) }}</template></span><b>{{ money(c.deposit) }}<template v-if="c.deposit_left > 0"> · {{ money(c.deposit_left) }} to go</template></b></div>
-            <div class="omkv total" :class="{ ombad: c.late_days }"><span>Outstanding<template v-if="o.balance_due">, balance due {{ omDay(o.balance_due) }}</template></span><b>{{ money(c.outstanding) }}</b></div>
-            <div v-if="c.next_what" class="omrow">
-              <span>Next: <b>{{ omWhat[c.next_what] }} {{ money(c.next_amount) }}</b></span>
-              <a v-if="remind" :href="remind" target="_blank" rel="noopener" class="btn ghost sm omb">Remind on WhatsApp</a>
+            <template v-if="!split">
+              <div v-if="c.deposit > 0" class="omkv"><span>Deposit<template v-if="o.dep_mode === 'percent'"> ({{ o.dep_value }}% of the body price)</template><template v-if="o.deposit_due">, due {{ omDay(o.deposit_due) }}</template></span><b>{{ money(c.deposit) }}<template v-if="c.deposit_left > 0"> · {{ money(c.deposit_left) }} to go</template></b></div>
+            </template>
+            <div class="omkv total"><span>Outstanding</span><b :class="{ ombad: c.late_days }">{{ money(c.outstanding) }}</b></div>
+            <div v-if="remind" class="omrow" style="margin-top: 6px">
+              <a :href="remind" target="_blank" rel="noopener" class="btn ghost omb">Remind on WhatsApp</a>
             </div>
-            <div v-else-if="o.invoiced_on" class="omrow" style="margin-top: 8px"><span class="muted small">Invoice {{ o.invoice_no }} issued {{ omDay(o.invoiced_on) }}<template v-if="o.inv_term"> · term: {{ o.inv_term }}</template>.</span>
-              <button v-if="isDealer" type="button" class="btn omb" @click="showInv = true">View or print invoice</button>
-              <a v-if="isDealer && shareLink" :href="shareLink" target="_blank" rel="noopener" class="btn ghost omb">Send on WhatsApp</a></div>
-            <p v-if="isDealer && o.invoiced_on && shareLink" class="muted small" style="margin: 4px 0 0">WhatsApp opens with the message ready; choose the dealer or the group. To send the PDF too: View or print invoice, save it as PDF, then attach it in WhatsApp.</p>
-            <p v-if="isDealer && d.charges.length > 1" class="muted small" style="margin-top: 8px">This breakdown is for staff. The dealer sees one total.</p>
           </div>
 
-          <MoneyInvDetails v-if="isDealer && d.invoice" :order="o" :info="d.invoice" :is-admin="isAdmin" :busy="busy" @save="saveInv" @changed="load" @dirty="(v: boolean) => (invDirty = v)" />
-          <p v-else-if="isDealer" class="card muted">To fill in the Japan invoice, run supabase/migrations/82_japan_invoice.sql in the Supabase SQL Editor.</p>
+          <MoneyInvDetails v-if="isDealer && d.invoice" :order="o" :info="d.invoice" :is-admin="isAdmin" :busy="busy" :file-id="carFileId" :hub="hub" @save="saveInv" @changed="load" @dirty="(v: boolean) => (invDirty = v)">
+            <template #actions>
+              <template v-if="o.invoiced_on">
+                <button type="button" class="btn ghost omb" @click="showInv = true">Print invoice</button>
+                <button v-if="isAdmin && o.status === 'open'" type="button" class="btn ghost omb" @click="startRedate">Change dates</button>
+                <a v-if="shareLink" :href="shareLink" target="_blank" rel="noopener" class="btn ghost omb">WhatsApp PDF</a>
+              </template>
+            </template>
+          </MoneyInvDetails>
+          <form v-if="redate" class="card" aria-label="Change the invoice dates" @submit.prevent="saveRedate">
+            <h2>Change the invoice dates</h2>
+            <p class="muted small">For an invoice dated wrongly or with due dates far from the terms. The invoice number {{ o.invoice_no }} stays. The dealer is told.</p>
+            <div class="omgrid">
+              <label class="f">Invoice date<input v-model="redate.date" type="date" :max="omToday()" required /></label>
+              <label class="f">{{ split?.full ? 'Payment due' : 'Deposit due' }}<input v-model="redate.dep" type="date" :min="redate.date" required /></label>
+              <label v-if="!split?.full" class="f">Balance due<input v-model="redate.bal" type="date" :min="redate.date" /></label>
+            </div>
+            <div class="omrow omactions"><button class="btn omb" :disabled="busy">Save the dates</button><button type="button" class="btn ghost omb" @click="redate = null">Cancel</button></div>
+          </form>
+          <p v-if="isDealer && o.invoiced_on" class="muted small" style="margin: -6px 4px 12px">Invoice {{ o.invoice_no }} issued {{ omDay(o.invoiced_on) }}<template v-if="o.inv_term"> · term: {{ o.inv_term }}</template>. WhatsApp opens with the message ready; to send the PDF too, open the invoice, save it as PDF, then attach it in WhatsApp.</p>
+          <p v-if="isDealer && !d.invoice" class="card muted">To fill in the Japan invoice, run supabase/migrations/82_japan_invoice.sql in the Supabase SQL Editor.</p>
           <div v-if="isDealer && !o.invoiced_on && o.status === 'open'" class="card">
             <MoneyIssue v-if="isDealer && !o.invoiced_on && o.status === 'open'" :key="'issue' + o.id + (termsStamp)" :order="o" :busy="busy" :blocked="invDirty" :deposit-pct="d.deposit_pct" :settings="d.settings" @issue="(a) => run('money_invoice', a, 'Invoice issued. The dealer is told.')" />
           </div>
@@ -176,6 +194,7 @@
 </template>
 
 <script setup lang="ts">
+import type { OmRemindPart } from '../../utils/orderMoney'
 const hub = !!useRuntimeConfig().public.hub
 const db = useDb()
 const route = useRoute()
@@ -195,12 +214,33 @@ async function sell() {
   if (await run('money_stock_sell', { p_id: id, p }, 'Sold. Collect the money below.')) window.scrollTo?.(0, 0)
 }
 const money = (n: unknown) => omFmt(o.value.currency, n)
-const remind = computed(() => omRemindLink({ ...o.value, ...c.value, phone: o.value.party_phone, party: o.value.party_name }))
+// A dealer order: the deposit and the balance as two lines (amount, due date, red when late)
+const split = computed(() => {
+  if (!isDealer.value || !c.value || !o.value || !(c.value.deposit > 0)) return null
+  const total = Number(c.value.total), dep = Number(c.value.deposit), today = omToday()
+  const pct = o.value.dep_mode === 'percent' ? Number(o.value.dep_value) : Math.round((dep / (total || 1)) * 100)
+  const depLeft = Number(c.value.deposit_left), balLeft = Math.max(Number(c.value.outstanding) - depLeft, 0)
+  const day = (x?: string | null) => String(x || '').slice(0, 10)
+  const late = (x?: string | null) => (x && day(x) < today ? Math.round((Date.parse(today) - Date.parse(day(x))) / 86400000) : 0)
+  return { pct, full: dep >= total, depAmt: dep, balAmt: Math.max(total - dep, 0), depLeft, balLeft, depLate: depLeft > 0 && late(o.value.deposit_due) > 0, balLate: balLeft > 0 && late(o.value.balance_due) > 0, depDays: late(o.value.deposit_due), balDays: late(o.value.balance_due) }
+})
+// The reminder: what is due now (both together when both are); if nothing is due yet, the next unpaid part
+const remind = computed(() => {
+  const x = split.value, base = { ...o.value, phone: o.value.party_phone, party: o.value.party_name }
+  if (!x) return omRemindLink({ ...o.value, ...c.value, phone: o.value.party_phone, party: o.value.party_name })
+  if (!o.value.invoiced_on) return ''
+  const today = omToday(), day = (v?: string | null) => String(v || '').slice(0, 10)
+  const dep: OmRemindPart | null = x.depLeft > 0 ? { what: x.full ? 'Payment' : 'Deposit', pct: x.pct, amount: x.depLeft, due: o.value.deposit_due, late: x.depDays } : null
+  const bal: OmRemindPart | null = x.balLeft > 0 && !x.full ? { what: 'Balance', pct: 100 - x.pct, amount: x.balLeft, due: o.value.balance_due, late: x.balDays } : null
+  const due = [dep, bal].filter((p): p is OmRemindPart => !!p && !!p.due && day(p.due) <= today)
+  const parts = due.length ? due : [dep || bal].filter((p): p is OmRemindPart => !!p)
+  return omRemindDealerLink(base, parts)
+})
 
 const editLines = ref(false), lines = ref<{ label: string; amount: any }[]>([])
-const lineLabel = (label: string, i: number) => (i === 0 && /^car price, cif and shipping included$/i.test(label || '') ? 'Car price with CIF' : label)
-const startLines = () => { lines.value = d.value.charges.map((l: any, i: number) => ({ label: lineLabel(l.label, i), amount: Number(l.amount) })); if (!lines.value.length) lines.value.push({ label: 'Car price with CIF', amount: '' }); editLines.value = true }
-async function saveLines() { if (await run('money_charges_save', { p_id: id, p_lines: lines.value.map((l) => ({ label: l.label, amount: Number(l.amount) })) }, 'Invoice saved')) editLines.value = false }
+const lineLabel = (label: string | undefined, i: number) => (!label || (i === 0 && /^car price, cif and shipping included$/i.test(label)) ? 'Car price with CIF' : label)
+const startLines = () => { lines.value = [{ label: lineLabel(d.value.charges[0]?.label, 0), amount: Number(c.value.total) }]; editLines.value = true }
+async function saveLines() { const l = lines.value[0]!; if (await run('money_invoice_amount_set', { p_id: id, p_label: l.label, p_amount: Number(l.amount) }, 'Invoice saved')) editLines.value = false }
 
 // details form: only what was changed is sent
 type Field = { k: string; label: string; type?: string; options?: [string, string][] }
@@ -226,6 +266,10 @@ const patch = computed(() => Object.fromEntries([...fields.value.map((f) => f.k)
 const changed = computed(() => Object.keys(patch.value).length > 0)
 const closed = (k: string) => o.value.status !== 'open' && !['note', 'delivered_on'].includes(k)
 async function saveDetails() { await run('money_order_save', { p_id: id, p: patch.value }, 'Saved') }
+const redate = ref<{ date: string; dep: string; bal: string } | null>(null)
+const startRedate = () => { redate.value = { date: String(o.value.invoiced_on).slice(0, 10), dep: String(o.value.deposit_due || '').slice(0, 10), bal: String(o.value.balance_due || '').slice(0, 10) } }
+async function saveRedate() { const r = redate.value; if (r && await run('money_invoice_redate', { p_id: id, p_date: r.date, p_deposit_due: r.dep, p_balance_due: r.bal || null }, 'Dates changed. The dealer is told.')) redate.value = null }
+const carFileId = ref<string | null>(null)
 const invDirty = ref(false)
 async function saveInv(x: { p: Record<string, string>; latest: boolean }) { if (await run('money_inv_save', { p_id: id, p: x.p, p_latest_seller: x.latest }, 'Invoice details saved')) window.scrollTo?.(0, 0) }
 
@@ -287,6 +331,7 @@ async function load() {
   if (error) throw error
   d.value = data
   pct.value = d.value.deposit_pct ?? ''
+  if (d.value.order?.kind === 'dealer') carFileId.value = ((await db.rpc('money_order_file', { p_order: id })).data as string | null) || null
   for (const k of [...fields.value.map((f) => f.k), 'note']) ef[k] = norm(d.value.order[k])
 }
 async function run(fn: string, args: Record<string, unknown>, done = '') {

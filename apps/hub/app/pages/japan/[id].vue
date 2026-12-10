@@ -75,7 +75,9 @@
             <label class="f">{{ t('Year', '年式') }}<input v-model="e.mfg_year" inputmode="numeric" /></label>
             <label class="f">{{ t('Chassis number', '車台番号') }}<input v-model="e.chassis_no" /></label>
             <label v-if="'engine_no' in f" class="f">{{ t('Engine number', 'エンジン番号') }}<input v-model="e.engine_no" /></label>
-            <label v-if="'invoice_name' in f" class="f">{{ t('Invoice name', '請求書の宛名') }}<input v-model="e.invoice_name" :placeholder="t('Empty: the dealer’s company', '空欄:ディーラーの会社名')" /><span class="muted small">{{ t('Printed as the buyer on the invoice, when it is not the dealer’s company.', 'ディーラーの会社名と異なる場合、請求書の買主として印字されます。') }}</span></label>
+            <label v-if="'bill_company' in f" class="f" style="grid-column: 1 / -1">{{ t('Bill to', '請求先') }}
+              <select v-model="e.bill_company" :disabled="billLocked || !billOptions.length"><option :value="null">{{ billOptions.length ? t('The dealer’s default company', 'ディーラーの既定の会社') : t('The dealer has no company set up', 'ディーラーに会社が登録されていません') }}</option><option v-for="c in billOptions" :key="c.id" :value="c.id">{{ c.name }}</option></select>
+              <span class="muted small">{{ billLocked ? t('The invoice is issued: change the company on the invoice.', '請求書は発行済みです。請求書側で変更してください。') : t('The company the invoice is made out to. Only this dealer’s companies are listed.', '請求書の宛名になる会社。このディーラーの会社のみ表示されます。') }}</span></label>
             <label class="f">{{ t('Auction house or seller', 'オークション会場・仕入先') }}<input v-model="e.auction_house" /></label>
             <label class="f">{{ t('Lot number', '出品番号') }}<input v-model="e.lot_no" /></label>
             <label class="f">{{ t('Auction date', '開催日') }}<input v-model="e.auction_date" type="date" /></label>
@@ -141,6 +143,7 @@ const route = useRoute()
 const { t, stage, source, standing, yen, partyOf, loadCompany } = useJp()
 onMounted(() => { loadCompany() })
 const { isStaff, user } = useAuth()
+const billOptions = ref<{ id: string; name: string }[]>([]), billLocked = ref(false)
 const f = ref<any>(null), steps = ref<any[]>([]), staff = ref<any[]>([]), dealers = ref<any[]>([])
 const stamp = ref(0)      // goes up when something changes that the money and shipment cards read
 const loading = ref(true), busy = ref(false), err = ref(''), msg = ref('')
@@ -160,7 +163,7 @@ useSlidePill(tabsEl, pillEl, 'button.on', false, () => tab.value + (f.value?.id 
 const where = computed(() => standing(f.value, line.value.now))
 const price = computed(() => dealerCarPrice(f.value))
 
-const EDIT = ['brand', 'model', 'mfg_year', 'chassis_no', 'engine_no', 'invoice_name', 'auction_house', 'lot_no', 'auction_date', 'auction_due', 'purchase_type', 'grade', 'color', 'mileage_km', 'salesperson_id', 'deposit_jpy', 'note']
+const EDIT = ['brand', 'model', 'mfg_year', 'chassis_no', 'engine_no', 'bill_company', 'auction_house', 'lot_no', 'auction_date', 'auction_due', 'purchase_type', 'grade', 'color', 'mileage_km', 'salesperson_id', 'deposit_jpy', 'note']
 const buyType = (k: string) => (k === 'buy' ? t('One price buy', 'ワンプライス購入') : t('Bid won', '入札落札'))
 // the purchase date is kept as a moment; the form shows and takes Malaysia time (UTC+8)
 const toLocal = (iso: string | null) => (iso ? new Date(new Date(iso).getTime() + 8 * 3600_000).toISOString().slice(0, 16) : '')
@@ -180,6 +183,9 @@ async function load(keepForm = false) {
       db.rpc('jp_dealers'),
     ])
     if (u.error || p.error) err.value = (u.error || p.error)!.message
+    const bo = f.value.dealer_id ? await db.from('dealer_companies').select('id,name').eq('dealer_id', f.value.dealer_id).eq('active', true).order('name') : null
+    billOptions.value = (bo?.data as any[]) || []
+    billLocked.value = !!(await db.rpc('car_file_invoice', { p_file: id })).data?.issued
     steps.value = u.data || []; staff.value = (p.data as any)?.staff || []; dealers.value = (dl.data as any[]) || []
     if (!keepForm) { for (const k of [...EDIT, ...EDIT_HAND]) if (k in f.value) e[k] = NUMBERS.includes(k) && f.value[k] != null ? Number(f.value[k]) : f.value[k]; e.won_local = toLocal(f.value.won_at) }
   }
@@ -195,6 +201,13 @@ async function patch(row: Record<string, unknown>, keepForm = true) {
   busy.value = false
   return !error
 }
+// a different dealer has different companies: the pick is cleared and the new list loaded
+watch(() => e.dealer_id, async (id) => {
+  if (!f.value || id === undefined) return
+  const r = id ? await db.from('dealer_companies').select('id,name').eq('dealer_id', id).eq('active', true).order('name') : null
+  billOptions.value = (r?.data as any[]) || []
+  if (e.bill_company && !billOptions.value.some((c) => c.id === e.bill_company)) e.bill_company = null
+})
 async function save() {
   const year = String(e.mfg_year ?? '').trim()
   msg.value = ''
