@@ -5,8 +5,10 @@
     <div class="vseg" role="group" aria-label="Bids or Buys">
       <button type="button" :class="{ on: view === 'bids' }" @click="setView('bids')">Bids</button>
       <button type="button" :class="{ on: view === 'buys' }" @click="setView('buys')">Buys<span v-if="buyCount" class="vn">{{ buyCount }}</span></button>
+      <button type="button" :class="{ on: view === 'stock' }" @click="setView('stock')">Stock requests<span v-if="stockCount" class="vn">{{ stockCount }}</span></button>
     </div>
     <BuysBoard v-if="view === 'buys'" />
+    <StockRequests v-if="view === 'stock'" />
 
     <div v-show="view === 'bids'" class="row wrap" style="gap: 8px; margin-bottom: 14px">
       <span v-for="t in tabs" :key="t.key" class="chip tag" :class="{ on: tab === t.key }" @click="tab = t.key">{{ t.label }} <small>{{ counts[t.key] || 0 }}</small></span>
@@ -92,8 +94,9 @@ const { loadRate, rm } = useRate()
 const bidCount = useState<number | null>('bid-count', () => null)
 const buyCount = useState<number | null>('buy-count', () => null)
 const route = useRoute()
-const view = ref<'bids' | 'buys'>(route.query.view === 'buys' ? 'buys' : 'bids')
-function setView(v: 'bids' | 'buys') { view.value = v; navigateTo({ path: route.path, query: v === 'buys' ? { view: 'buys' } : {} }, { replace: true }) }
+const view = ref<'bids' | 'buys' | 'stock'>(route.query.view === 'buys' ? 'buys' : route.query.view === 'stock' ? 'stock' : 'bids')
+const stockCount = useState<number | null>('stock-req-count', () => null)
+function setView(v: 'bids' | 'buys' | 'stock') { view.value = v; navigateTo({ path: route.path, query: v === 'bids' ? {} : { view: v } }, { replace: true }) }
 const bids = ref<any[]>([]), loading = ref(true), err = ref(''), busy = ref(''), tab = ref('todo')
 const STAGE: Record<string, string> = ORDER_STAGE_LABELS
 const updates = reactive<Record<string, any[]>>({}), stageSel = reactive<Record<string, string>>({}), stageNote = reactive<Record<string, string>>({})

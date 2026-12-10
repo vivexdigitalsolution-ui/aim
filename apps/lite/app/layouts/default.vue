@@ -72,6 +72,7 @@ const items = computed<Item[]>(() => isStaff.value ? [
 ] : [
   { to: '/', label: 'Home', icon: 'home', primary: true, match: (p) => p === '/' },
   { to: '/cars', label: 'Marketplace', icon: 'cars', primary: true, match: (p) => p.startsWith('/cars') || p.startsWith('/car/') },
+  { to: '/ready-stock', label: 'Ready stock', icon: 'cars', match: (p) => p.startsWith('/ready-stock') },
   { to: '/orders', label: 'My orders', icon: 'orders', primary: true },
   { to: '/payments', label: 'My payments', icon: 'table' },
   { to: '/calculator', label: 'Calculator', icon: 'calc', primary: true },

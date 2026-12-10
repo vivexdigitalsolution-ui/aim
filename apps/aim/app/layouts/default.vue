@@ -48,6 +48,7 @@ const partnerItems = computed<NavItem[]>(() => [
 const allItems = computed<NavItem[]>(() => isPartnerRole.value ? partnerItems.value : profile.value?.role === 'customer' ? [{ to: '/', label: 'Home', short: 'Home', icon: 'home' }, { to: '/for-you', label: 'Cars for you', short: 'Cars', icon: 'cars' }, { to: '/referrals', label: 'My referrals', short: 'Referrals', icon: 'users' }] : [
   { to: '/', label: 'Dashboard', short: 'Home', icon: 'home' },
   { to: '/cars', label: 'Cars', short: 'Cars', icon: 'cars' },
+  { to: '/ready-stock', label: 'Ready stock', short: 'Stock', icon: 'cars' },
   ...[{ to: '/today', label: 'Today for you', short: 'Today', icon: 'today', locked: !hasFeature('margin_tools') }, { to: '/margin', label: 'Margin analysis', short: 'Margin', icon: 'margin', locked: !hasFeature('margin_tools') }, { to: '/explorer', label: 'Market explorer', short: 'Explorer', icon: 'explorer', locked: !hasFeature('margin_tools') }],
   { to: '/history', label: 'History price', short: 'History', icon: 'history', locked: !hasFeature('price_history') },
   { to: '/upgrade', label: 'Plans', short: 'Plans', icon: 'upgrade' },

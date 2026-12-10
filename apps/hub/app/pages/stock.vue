@@ -31,6 +31,40 @@
         </div>
         <div v-else class="kv"><span>Sold for</span><b>{{ yen(c.sell_price_jpy) }} {{ (c.sell_basis || 'cif').toUpperCase() }} · {{ c.sold_to }}</b></div>
 
+        <div v-if="c.in_stock" class="pub">
+          <label class="chk"><input type="checkbox" :checked="c.public" :disabled="busy === c.id" @change="setPublic(c, $event)" /> Show to dealers (Ready stock)</label>
+          <span v-if="c.requests" class="chip warn">{{ c.requests }} request{{ c.requests > 1 ? 's' : '' }}</span>
+          <span class="grow" />
+          <button class="btn ghost sm" @click="toggleDet(c)">{{ detFor === c.id ? 'Close details' : 'Photos and details' }}</button>
+        </div>
+        <div v-if="detFor === c.id" class="form det">
+          <div style="grid-column: 1 / -1">
+            <div class="muted small" style="margin-bottom: 6px">Photos: the first is the cover. {{ dd.photos.length }} added.</div>
+            <div class="ths">
+              <div v-for="(p, i) in dd.photos" :key="p" class="th"><img :src="p" alt="" /><div class="tb"><button type="button" :disabled="i === 0" title="Move earlier" @click="movePhoto(c, i, -1)">‹</button><button type="button" :disabled="i === dd.photos.length - 1" title="Move later" @click="movePhoto(c, i, 1)">›</button><button type="button" title="Remove" @click="removePhoto(c, i)">×</button></div></div>
+            </div>
+            <label class="btn ghost sm up">Add photos<input type="file" accept="image/jpeg,image/png,image/webp" multiple hidden @change="addPhotos(c, $event)" /></label>
+          </div>
+          <div style="grid-column: 1 / -1">
+            <div class="muted small" style="margin-bottom: 6px">Auction sheet (image or PDF)</div>
+            <a v-if="dd.sheet" :href="dd.sheet" target="_blank" rel="noopener" class="small ac">Open the sheet</a>
+            <button v-if="dd.sheet" type="button" class="btn ghost sm" @click="removeSheet(c)">Remove</button>
+            <label class="btn ghost sm up">{{ dd.sheet ? 'Replace' : 'Upload the sheet' }}<input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" hidden @change="addSheet(c, $event)" /></label>
+          </div>
+          <label class="f">Month first registered<select v-model="dd.first_reg_month"><option :value="null">—</option><option v-for="m in 12" :key="m" :value="m">{{ m }}</option></select></label>
+          <label class="f">Engine (cc)<NumInput v-model="dd.engine_cc" /></label>
+          <label class="f">Transmission<input v-model="dd.transmission" placeholder="AT, CVT, MT" /></label>
+          <label class="f">Colour<input v-model="dd.color" /></label>
+          <label class="f">Grade<input v-model="dd.grade" /></label>
+          <label class="f">Mileage (km)<NumInput v-model="dd.mileage_km" /></label>
+          <label class="f">Vehicle type (sets the duty)<select v-model="dd.vehicle_type"><option :value="null">—</option><option value="car">Saloon (sedan, hatchback, coupe)</option><option value="non_car">Non-saloon (MPV, SUV, pick-up, van)</option></select></label>
+          <label class="f" style="grid-column: 1 / -1">Note shown to dealers<textarea v-model="dd.note" rows="2" /></label>
+          <div class="row wrap" style="gap: 6px; justify-content: flex-start; grid-column: 1 / -1">
+            <button class="btn sm" :disabled="busy === c.id" @click="saveDetails(c)">Save details</button>
+            <span v-if="saved === c.id" class="okmsg">Saved</span>
+          </div>
+        </div>
+
         <div v-if="sellFor === c.id" class="form">
           <label class="f">Dealer<select v-model="sf.dealer"><option :value="null">Choose the dealer</option><option v-for="d in dealers" :key="d.id" :value="d.id">{{ d.name }}</option></select></label>
           <label class="f">Selling price (¥)<NumInput v-model="sf.price" /></label>
@@ -67,6 +101,83 @@ const { yen } = useJp()
 const rows = ref<any[]>([]), dealers = ref<any[]>([]), loading = ref(true), err = ref(''), busy = ref(''), tab = ref('in'), q = ref('')
 const ed = reactive<Record<string, { price: number | null; basis: string }>>({})
 const sellFor = ref(''), resFor = ref(''), rf = ref<string | null>(null)
+// ── photos, auction sheet and the details the dealer's import price needs ──
+const detFor = ref(''), saved = ref('')
+const dd = reactive<{ photos: string[]; sheet: string; first_reg_month: number | null; engine_cc: number | null; transmission: string; color: string; grade: string; mileage_km: number | null; vehicle_type: string | null; note: string }>(
+  { photos: [], sheet: '', first_reg_month: null, engine_cc: null, transmission: '', color: '', grade: '', mileage_km: null, vehicle_type: null, note: '' })
+const BUCKET = 'stock-cars'
+function toggleDet(c: any) {
+  if (detFor.value === c.id) { detFor.value = ''; return }
+  detFor.value = c.id; saved.value = ''
+  Object.assign(dd, { photos: [...(c.photos || [])], sheet: c.sheet || '', first_reg_month: c.first_reg_month ?? null, engine_cc: c.engine_cc ?? null, transmission: c.transmission || '', color: c.color || '', grade: c.grade || '', mileage_km: c.mileage_km ?? null, vehicle_type: c.vehicle_type || null, note: c.note || '' })
+}
+const pathOf = (url: string) => decodeURIComponent(url.split(`/object/public/${BUCKET}/`)[1] || '')
+async function upload(c: any, file: File) {
+  if (file.size > 10 * 1024 * 1024) throw new Error(`${file.name} is larger than 10 MB`)
+  const ext = (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 5)
+  const path = `${c.id}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${ext}`
+  const up = await db.storage.from(BUCKET).upload(path, file, { contentType: file.type })
+  if (up.error) throw up.error
+  return db.storage.from(BUCKET).getPublicUrl(path).data.publicUrl as string
+}
+const keep = (c: any, patch: Record<string, unknown>) => run(c, () => db.rpc('stock_set_details', { p_file: c.id, p: patch }))
+async function addPhotos(c: any, ev: Event) {
+  const input = ev.target as HTMLInputElement, files = [...(input.files || [])]
+  input.value = ''
+  if (!files.length) return
+  busy.value = c.id; err.value = ''
+  try {
+    for (const f of files) dd.photos.push(await upload(c, f))
+    const { error } = await db.rpc('stock_set_details', { p_file: c.id, p: { photos: dd.photos } })
+    if (error) throw error
+    await load(); keepOpen(c)
+  } catch (e: any) { err.value = e.message } finally { busy.value = '' }
+}
+async function movePhoto(c: any, i: number, by: number) {
+  const a = [...dd.photos], j = i + by
+  if (j < 0 || j >= a.length) return
+  ;[a[i], a[j]] = [a[j]!, a[i]!]
+  dd.photos = a
+  await keep(c, { photos: a }); keepOpen(c)
+}
+async function removePhoto(c: any, i: number) {
+  const url = dd.photos[i]!
+  dd.photos = dd.photos.filter((_, k) => k !== i)
+  await keep(c, { photos: dd.photos })
+  const p = pathOf(url); if (p) db.storage.from(BUCKET).remove([p])
+  keepOpen(c)
+}
+async function addSheet(c: any, ev: Event) {
+  const input = ev.target as HTMLInputElement, f = input.files?.[0]
+  input.value = ''
+  if (!f) return
+  busy.value = c.id; err.value = ''
+  try {
+    dd.sheet = await upload(c, f)
+    const { error } = await db.rpc('stock_set_details', { p_file: c.id, p: { sheet: dd.sheet } })
+    if (error) throw error
+    await load(); keepOpen(c)
+  } catch (e: any) { err.value = e.message } finally { busy.value = '' }
+}
+async function removeSheet(c: any) {
+  const p = pathOf(dd.sheet); dd.sheet = ''
+  await keep(c, { sheet: '' }); if (p) db.storage.from(BUCKET).remove([p])
+  keepOpen(c)
+}
+async function saveDetails(c: any) {
+  await keep(c, { first_reg_month: dd.first_reg_month ?? '', engine_cc: dd.engine_cc ?? '', transmission: dd.transmission, color: dd.color, grade: dd.grade, mileage_km: dd.mileage_km ?? '', vehicle_type: dd.vehicle_type ?? '', note: dd.note })
+  if (!err.value) { saved.value = c.id; keepOpen(c) }
+}
+/** load() rebuilds the list: put the open panel back with what is typed in it */
+function keepOpen(c: any) { detFor.value = c.id }
+async function setPublic(c: any, ev: Event) {
+  const box = ev.target as HTMLInputElement, on = box.checked
+  busy.value = c.id; err.value = ''
+  const { error } = await db.rpc('stock_set_public', { p_file: c.id, p_on: on })
+  busy.value = ''
+  if (error) { err.value = error.message; box.checked = !on; return }
+  c.public = on
+}
 const sf = reactive<{ dealer: string | null; price: number | null; basis: string; deposit: number | null }>({ dealer: null, price: null, basis: 'cif', deposit: null })
 
 const state = (c: any) => (!c.in_stock ? { label: 'Sold', cls: '' } : c.reserved_dealer_id ? { label: 'Reserved: ' + c.reserved_name, cls: 'warn' } : { label: 'In stock', cls: 'ok' })
@@ -109,6 +220,12 @@ onMounted(load)
 .kv { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0 0; font-size: 13.5px; } .kv span { color: var(--mu); }
 .price { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 10px; align-items: end; margin-top: 10px; }
 .form { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; background: var(--s2); border-radius: 10px; padding: 12px; margin-top: 10px; }
+.pub { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+.chk { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; } .chk input { width: auto; height: auto; }
+.ths { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.th { width: 104px; } .th img { width: 104px; height: 78px; object-fit: cover; border-radius: 8px; display: block; border: 1px solid var(--line); }
+.tb { display: flex; gap: 3px; margin-top: 3px; } .tb button { flex: 1; height: 26px; border: 1px solid var(--line); background: var(--s); color: inherit; border-radius: 6px; cursor: pointer; } .tb button:disabled { opacity: .35; cursor: default; }
+.up { cursor: pointer; display: inline-flex; align-items: center; }
 .btn.sm { height: 32px; padding: 0 12px; font-size: 13px; display: inline-flex; align-items: center; }
 @media (max-width: 600px) { .price { grid-template-columns: 1fr 1fr; } .price .btn { grid-column: 1 / -1; } .search { max-width: none; flex: 1 1 100%; } }
 </style>
