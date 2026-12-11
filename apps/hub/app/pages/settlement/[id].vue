@@ -24,7 +24,12 @@
             <p class="muted small">Floating money is already counted in what is still to receive until Accounts confirm that it cleared.</p>
           </div>
 
-          <form v-if="o.status === 'open'" class="card" aria-label="Record a dealer transfer" @submit.prevent="save">
+          <div v-if="o.status === 'open' && !pf.payment_id" class="card" aria-label="Record a dealer transfer">
+            <h2>Money from the dealer</h2>
+            <p class="muted small">Record the transfer the dealer sent, then choose which invoices it pays. One transfer can pay this invoice and the dealer’s other invoices together.</p>
+            <div class="omrow omactions"><NuxtLink :to="'/settlement/new?order=' + o.id" class="btn omb">New settlement for this dealer</NuxtLink></div>
+          </div>
+          <form v-if="o.status === 'open' && pf.payment_id" class="card" aria-label="Record a dealer transfer" @submit.prevent="save">
             <h2>{{ pf.payment_id ? 'Check the dealer’s slip' : 'Record a dealer transfer' }}</h2>
             <p class="muted small">The dealer says they sent the money. Keep their transfer slip here as proof. It stays floating until Accounts confirm it reached our account.</p>
             <div class="omgrid">
