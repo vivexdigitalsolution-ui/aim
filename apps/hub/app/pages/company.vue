@@ -47,7 +47,7 @@
             <h2>Logo and signature</h2>
             <div class="omgrid">
               <div v-for="k in PICS" :key="k[0]">
-                <label class="f">{{ k[1] }} (PNG with a see-through background is best)<input type="file" accept="image/png,image/jpeg" @change="pick(k[0], $event)" /></label>
+                <label class="f">{{ k[1] }} (PNG with a see-through background is best)<FileDrop accept="image/png,image/jpeg" @change="pick(k[0], $event)" /></label>
                 <div class="ompic"><img v-if="pic[k[0]]" :src="pic[k[0]]!" :alt="k[1]" /><span v-else>No {{ k[1].toLowerCase() }} yet</span></div>
                 <button v-if="pic[k[0]] && isAdmin" type="button" class="btn ghost sm omb" @click="setPic(k[0], '')">Remove</button>
               </div>

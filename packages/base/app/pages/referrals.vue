@@ -16,7 +16,7 @@
         <div class="omgrid" style="margin-top: 14px">
           <label class="f">Full name as in IC<input v-model="f.legal_name" /></label>
           <label class="f">IC number<input v-model="f.ic_no" inputmode="numeric" /></label>
-          <label class="f">Photo of your IC (kept private)<input type="file" accept="application/pdf,image/*" @change="file = ($event.target as HTMLInputElement).files?.[0] || null" /></label>
+          <label class="f">Photo of your IC (kept private)<FileDrop v-model="file" accept="application/pdf,image/*" clearable /></label>
           <label class="f">Bank<input v-model="f.bank_name" /></label>
           <label class="f">Account number, in your own name<input v-model="f.bank_account" inputmode="numeric" /></label>
         </div>

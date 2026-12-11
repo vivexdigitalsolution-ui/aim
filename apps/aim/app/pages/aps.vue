@@ -169,6 +169,9 @@
         <div class="grid2">
           <div class="f"><span>Plan</span><div><b>{{ planLabel(planToday(sel)) }}</b><template v-if="planToday(sel) !== 'free' && sel.expires_at"> until {{ fmtMytDate(sel.expires_at) }}</template> · <NuxtLink :to="`/membership/${sel.id}`" class="ac">Open in Membership</NuxtLink></div></div>
           <label class="f">History price until<input v-model="edit.history_until" type="date" /></label>
+          <label class="f">Country (sets the currency they pay in)
+            <select v-model="edit.country_code"><option :value="null">Not set</option><option v-for="c in countries" :key="c.code" :value="c.code">{{ c.name }} ({{ c.currency_code }})</option></select>
+          </label>
           <label class="f">Highest bid per car (¥)<NumInput v-model="edit.bid_limit_jpy" /></label>
           <label class="f">Total open orders cap (¥, empty = none)<NumInput v-model="edit.open_limit_jpy" /></label>
           <label class="f" style="grid-column: 1 / -1">Service level
@@ -281,6 +284,7 @@ async function addUser() {
     await load()
   } catch (e: any) { nuErr.value = e.message } finally { busy.value = false }
 }
+const countries = ref<any[]>([])
 const sel = ref<any>(null), edit = reactive<any>({}), contacts = ref<any[]>([]), nc = reactive({ name: '', position: '', phone: '' })
 const form = ref<any>(null), formErr = ref('')
 const statuses = [{ key: 'all', label: 'All' }, { key: 'pending', label: 'Waiting approval' }, { key: 'active', label: 'Active' }, { key: 'suspended', label: 'Suspended' }]
@@ -318,6 +322,8 @@ async function load() {
   if (bad) { err.value = bad.error!.message; return }
   const rn = await db.rpc('membership_renewals')
   renewals.value = rn.error ? {} : (rn.data as any) || {}
+  const co = await db.from('countries').select('code,name,currency_code').order('name')   // empty until migration 126 is run
+  countries.value = co.error ? [] : co.data || []
   aps.value = a.data || []; rules.value = r.data || []; bids.value = b.data || []; settings.value = s.data; levels.value = lv.data || []; rebates.value = rbt.data || []
   if (sel.value) select(aps.value.find((x) => x.id === sel.value.id) || null)
 }
@@ -327,7 +333,7 @@ async function select(a: any | null) {
   const n = await db.from('ap_notes').select('notes').eq('ap_id', a.id).maybeSingle()   // staff-only table: a dealer can read their own profile row, never this
   const tm = await db.from('dealer_terms').select('sees_won_price').eq('ap_id', a.id).maybeSingle()
   edit.sees_before = edit.sees_won_price = tm.data?.sees_won_price === true
-  Object.assign(edit, { bid_limit_jpy: a.bid_limit_jpy, open_limit_jpy: a.open_limit_jpy, fee_rule_id: a.fee_rule_id, service_level_id: a.service_level_id || null, history_until: a.history_until, notes: n.data?.notes || '' })
+  Object.assign(edit, { country_code: a.country_code || null, bid_limit_jpy: a.bid_limit_jpy, open_limit_jpy: a.open_limit_jpy, fee_rule_id: a.fee_rule_id, service_level_id: a.service_level_id || null, history_until: a.history_until, notes: n.data?.notes || '' })
   const { data } = await db.from('ap_contacts').select('*').eq('ap_id', a.id).order('created_at')
   contacts.value = data || []
 }
@@ -337,6 +343,8 @@ async function save() {
     bid_limit_jpy: Number(edit.bid_limit_jpy) || 0, open_limit_jpy: edit.open_limit_jpy === '' || edit.open_limit_jpy == null ? null : Number(edit.open_limit_jpy),
     fee_rule_id: edit.fee_rule_id || null, service_level_id: edit.service_level_id || null, history_until: edit.history_until || null,
   }).eq('id', sel.value.id)
+  const ct = error || (edit.country_code || null) === (sel.value.country_code || null) ? null : await db.rpc('ap_country_set', { p_ap: sel.value.id, p_country: edit.country_code || null })
+  if (ct?.error) { busy.value = false; err.value = ct.error.message; return }
   const nt = error ? null : await db.from('ap_notes').upsert({ ap_id: sel.value.id, notes: edit.notes || null, updated_at: new Date().toISOString() }, { onConflict: 'ap_id' })
   // saved only when it changed: it also changes this dealer's orders that have no result yet
   const tm = error || nt?.error || edit.sees_won_price === edit.sees_before ? null : await db.rpc('dealer_won_price_set', { p_ap: sel.value.id, p_sees: edit.sees_won_price })

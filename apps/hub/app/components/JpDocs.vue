@@ -15,7 +15,7 @@
       <p v-if="docs && !papers.length" class="muted small">{{ t('No documents yet.', '書類はまだありません。') }}</p>
       <div class="grid2" style="margin-top: 10px">
         <label class="f">{{ t('Kind of document', '書類の種類') }}<select v-model="newKind" @change="newSee = newKind !== 'auction_sheet'"><option v-for="k in KINDS" :key="k" :value="k">{{ kind(k) }}</option></select></label>
-        <label class="f">{{ t('Add a document (PDF or photo)', '書類を追加 (PDF・写真)') }}<input type="file" accept="application/pdf,image/jpeg,image/png,image/webp" :disabled="busy" @change="addDoc" /></label>
+        <label class="f">{{ t('Add a document (PDF or photo)', '書類を追加 (PDF・写真)') }}<FileDrop accept="application/pdf,image/jpeg,image/png,image/webp" :disabled="busy" @change="addDoc" /></label>
       </div>
       <label class="see small" style="margin-top: 6px"><input v-model="newSee" type="checkbox" /> {{ t('The dealer may see it', 'ディーラーに公開する') }}</label>
     </div>
@@ -29,7 +29,7 @@
           <button type="button" class="x" :disabled="busy" :aria-label="t('Remove', '削除') + ' ' + d.name" @click="remove(d)">×</button>
         </div>
       </div>
-      <label class="f" style="margin-top: 10px">{{ t('Add photos', '写真を追加') }}<input type="file" accept="image/*" multiple :disabled="busy" @change="addPhotos" /></label>
+      <label class="f" style="margin-top: 10px">{{ t('Add photos', '写真を追加') }}<FileDrop accept="image/*" multiple :disabled="busy" @change="addPhotos" /></label>
       <div v-if="progress" class="muted small">{{ progress }}</div>
       <div v-if="photoErr" class="err" role="alert">{{ photoErr }}</div>
     </div>

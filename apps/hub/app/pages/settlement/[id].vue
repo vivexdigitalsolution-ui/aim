@@ -26,12 +26,22 @@
             <p class="muted small">The dealer says they sent the money. Keep their transfer slip here as proof. It stays floating until Accounts confirm it reached our account.</p>
             <div class="omgrid">
               <label class="f">For<select v-model="pf.kind"><option v-for="k in kinds" :key="k" :value="k">{{ omWhat[k] }}</option></select></label>
-              <label class="f">Amount the dealer sent (¥)<OmNum v-model="pf.amount" pre="¥" required /></label>
+              <label class="f">{{ others.length ? "Amount for this invoice (¥)" : "Amount the dealer sent (¥)" }}<OmNum v-model="pf.amount" pre="¥" required /></label>
               <label class="f">Date the dealer transferred<input v-model="pf.transfer_on" type="date" :max="today" required /></label>
               <label class="f">Dealer’s reference (optional)<input v-model="pf.bank_ref" /></label>
-              <label class="f">RM the dealer sent (optional)<OmNum v-model="pf.sent_myr" pre="RM" /></label>
+              <label class="f">Amount paid in {{ curCode }} (optional)<OmNum v-model="pf.sent_amount" :pre="curCode" /></label>
               <label class="f">Note (optional)<input v-model="pf.note" /></label>
-              <label class="f omwide">Transfer slip (PDF or picture)<input type="file" accept="application/pdf,image/*" @change="file = ($event.target as HTMLInputElement).files?.[0] || null" /><span v-if="pf.payment_id && pf.has_slip" class="muted small">The dealer’s slip is already kept. Choose a file only to replace it.</span></label>
+              <label class="f omwide">Transfer slip (PDF or picture)<FileDrop v-model="file" accept="application/pdf,image/*" clearable /><span v-if="pf.payment_id && pf.has_slip" class="muted small">The dealer’s slip is already kept. Choose a file only to replace it.</span></label>
+            </div>
+            <div v-if="others.length" class="also">
+              <h3>Same transfer also pays other invoices (optional)</h3>
+              <p class="muted small">If the dealer paid this late and added another invoice in the same transfer, type the amount against that invoice. One slip and one reference cover them all. Leave blank for invoices not in this transfer.</p>
+              <div v-for="x in others" :key="x.id" class="alsorow">
+                <span class="who"><b>{{ x.no }}</b><span class="muted small">{{ x.car }} · still to receive {{ money(x.outstanding) }}<template v-if="x.late_days"> · {{ x.late_days }} days late</template></span></span>
+                <select v-model="alsoKind[x.id]" aria-label="For"><option v-for="k in kinds" :key="k" :value="k">{{ omWhat[k] }}</option></select>
+                <OmNum v-model="alsoAmt[x.id]" pre="¥" />
+              </div>
+              <p v-if="alsoSum > 0" class="small"><b>Whole transfer: {{ money(Number(pf.amount || 0) + alsoSum) }}</b></p>
             </div>
             <div v-if="formErr" class="err" style="margin-bottom: 8px">{{ formErr }}</div>
             <div class="omrow omactions"><button class="btn omb" :disabled="busy">Save the transfer</button><button v-if="pf.payment_id" type="button" class="btn ghost omb" @click="reset">Cancel</button></div>
@@ -54,9 +64,12 @@
               <span v-if="p.status === 'confirmed'">Cleared {{ omDay(p.cleared_on || p.paid_on) }}<template v-if="p.receipt_no"> · {{ p.receipt_no }}</template></span>
               <span v-else-if="p.status !== 'void'">Not cleared yet</span>
               <span v-if="p.bank_ref">Ref {{ p.bank_ref }}</span>
-              <span v-if="p.sent_myr">RM{{ p.sent_myr }} sent</span>
+              <span v-if="x(p).sent_amount">{{ x(p).sent_currency || '' }} {{ Number(x(p).sent_amount).toLocaleString('en-US') }} sent</span>
+              <span v-else-if="x(p).sent_currency">Paid in {{ x(p).sent_currency }}</span>
+              <span v-else-if="p.sent_myr">RM{{ p.sent_myr }} sent</span>
               <span v-if="p.status === 'void' && p.void_reason">Void: {{ p.void_reason }}</span>
             </div>
+            <div v-if="(x(p).with || []).length" class="muted small withs">Same transfer also paid: <template v-for="(w, i) in x(p).with" :key="w.order_id"><NuxtLink :to="'/settlement/' + w.order_id" class="ac">{{ w.no }}</NuxtLink> {{ omWhat[w.kind] }} {{ money(w.amount) }}<template v-if="i < x(p).with.length - 1">, </template></template></div>
             <div class="omrow">
               <button v-if="p.slip_path" type="button" class="btn ghost sm omb" @click="view(p.slip_path)">View slip</button>
               <button v-if="p.status === 'waiting'" type="button" class="btn sm omb" @click="check(p)">Check and record</button>
@@ -82,8 +95,13 @@ const o = computed(() => d.value?.order), c = computed(() => d.value?.calc), pay
 const today = computed(() => d.value?.today || omToday())
 const money = (n: unknown) => '¥' + Math.round(Number(n) || 0).toLocaleString('en-US')
 const kinds = ['deposit', 'balance', 'other']
-const blank = () => ({ payment_id: '', has_slip: false, kind: c.value?.next_what === 'balance' ? 'balance' : 'deposit', amount: (c.value?.next_amount as number) || ('' as number | ''), transfer_on: today.value, bank_ref: '', sent_myr: '' as number | '', note: '' })
+const blank = () => ({ sent_amount: '' as number | '', payment_id: '', has_slip: false, kind: c.value?.next_what === 'balance' ? 'balance' : 'deposit', amount: (c.value?.next_amount as number) || ('' as number | ''), transfer_on: today.value, bank_ref: '', note: '' })
 const pf = ref<any>(blank())
+const curCode = ref('MYR')   // the dealer's currency, from the country set on the AP holder
+const extra = ref<Record<string, any>>({})
+const x = (p: any) => extra.value[p.id] || {}
+const others = ref<any[]>([]), alsoAmt = reactive<Record<string, number | ''>>({}), alsoKind = reactive<Record<string, string>>({})
+const alsoSum = computed(() => others.value.reduce((a, y) => a + (Number(alsoAmt[y.id]) || 0), 0))
 const reset = () => { pf.value = blank(); file.value = null; formErr.value = '' }
 
 // the deposit and the balance as two lines (amount, due date, red when late)
@@ -102,16 +120,25 @@ async function load() {
   if (error) { err.value = error.message; return }
   d.value = data
   if (!pf.value.payment_id) pf.value = blank()
+  const e = await db.rpc('settlement_payments', { p_order: id })
+  curCode.value = (e.data as any)?.currency || 'MYR'
+  extra.value = Object.fromEntries((((e.data as any)?.rows as any[]) || []).map((r) => [r.id, r]))
+  const l = await db.rpc('settlement_list')
+  const mine = o.value
+  others.value = ((l.data as any)?.orders || []).filter((y: any) => y.id !== id && (mine.ap_id ? y.ap_id === mine.ap_id : y.party_name === mine.party_name))
+  for (const y of others.value) { if (!(y.id in alsoKind)) alsoKind[y.id] = Number(y.deposit_left) > 0 ? 'deposit' : 'balance' }
 }
 function check(p: any) {
   formErr.value = ''; file.value = null
-  pf.value = { payment_id: p.id, has_slip: !!p.slip_path, kind: p.kind === 'booking' ? 'other' : p.kind, amount: Number(p.amount), transfer_on: String(p.transfer_on || p.paid_on).slice(0, 10), bank_ref: p.bank_ref || '', sent_myr: p.sent_myr || '', note: p.note || '' }
+  pf.value = { payment_id: p.id, has_slip: !!p.slip_path, kind: p.kind === 'booking' ? 'other' : p.kind, amount: Number(p.amount), transfer_on: String(p.transfer_on || p.paid_on).slice(0, 10), bank_ref: p.bank_ref || '', note: p.note || '', sent_amount: '' }
   window.scrollTo?.({ top: 0, behavior: 'smooth' })
 }
 async function save() {
   busy.value = true; formErr.value = ''; msg.value = ''
   try {
-    const p: Record<string, unknown> = { kind: pf.value.kind, amount: pf.value.amount, transfer_on: pf.value.transfer_on, bank_ref: pf.value.bank_ref, sent_myr: pf.value.sent_myr === '' ? null : pf.value.sent_myr, note: pf.value.note }
+    const p: Record<string, unknown> = { kind: pf.value.kind, amount: pf.value.amount, transfer_on: pf.value.transfer_on, bank_ref: pf.value.bank_ref, sent_amount: pf.value.sent_amount === '' ? null : pf.value.sent_amount, note: pf.value.note }
+    const also = others.value.filter((y) => Number(alsoAmt[y.id]) > 0).map((y) => ({ order_id: y.id, kind: alsoKind[y.id], amount: Number(alsoAmt[y.id]) }))
+    if (also.length) p.also = also
     if (pf.value.payment_id) p.payment_id = pf.value.payment_id
     if (file.value) p.slip_path = await omUpload(db, o.value.ap_id || 'dealer', id, file.value)
     else if (!pf.value.has_slip) throw new Error('Choose the dealer’s transfer slip (PDF or picture)')
@@ -119,6 +146,7 @@ async function save() {
     if (error) throw error
     msg.value = 'Saved. The money is floating until Accounts confirm that it cleared.'
     pf.value = blank(); file.value = null
+    for (const k of Object.keys(alsoAmt)) alsoAmt[k] = ''
     await load()
   } catch (e: any) { formErr.value = e.message } finally { busy.value = false }
 }
@@ -140,6 +168,13 @@ onMounted(load)
 .pay.voided { opacity: .55; }
 .top { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
 .top b { font-size: 16px; }
+.omgrid .f { align-content: start; }
+.also { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 12px; margin-bottom: 12px; }
+.also h3 { font-size: 14px; margin: 0 0 4px; }
+.alsorow { display: grid; grid-template-columns: minmax(0, 1fr) 130px 150px; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
+.who { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.withs { margin-top: 2px; }
+@media (max-width: 600px) { .alsorow { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .alsorow .who { grid-column: 1 / -1; } }
 .dates { display: flex; flex-wrap: wrap; gap: 4px 14px; }
 @media (max-width: 860px) { .grid { grid-template-columns: minmax(0, 1fr); } }
 </style>

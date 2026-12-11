@@ -14,9 +14,12 @@
           <span class="amt"><b>{{ yen(p.amount) }}</b><span class="muted small">{{ omWhat[p.kind] }}</span></span>
         </div>
         <div class="muted small meta">
-          <span>Dealer transferred {{ omDay(p.transfer_on) }}</span><span v-if="p.bank_ref">Dealer’s ref {{ p.bank_ref }}</span><span v-if="p.sent_myr">RM{{ p.sent_myr }} sent</span><span v-if="p.by">Recorded by {{ p.by }}</span>
+          <span>Dealer transferred {{ omDay(p.transfer_on) }}</span><span v-if="p.bank_ref">Dealer’s ref {{ p.bank_ref }}</span><span v-if="p.sent_amount">{{ p.sent_currency || '' }} {{ Number(p.sent_amount).toLocaleString('en-US') }} sent</span><span v-else-if="p.sent_currency">Paid in {{ p.sent_currency }}</span><span v-else-if="p.sent_myr">RM{{ p.sent_myr }} sent</span><span v-if="p.by">Recorded by {{ p.by }}</span>
           <button v-if="p.slip_path" type="button" class="linkbtn" @click="view(p.slip_path)">View slip</button>
         </div>
+        <div v-if="(p.parts || []).length > 1" class="parts small">One transfer paying {{ p.parts.length }} invoices:
+          <span v-for="w in p.parts" :key="w.order_id + w.kind"><b>{{ w.no }}</b> {{ omWhat[w.kind] }} {{ yen(w.amount) }}</span>
+          <span class="muted">If less arrived, every invoice gets its share and the rest stays outstanding.</span></div>
         <div class="omgrid">
           <label class="f">Date on the bank statement<input v-model="fm[p.id].on" type="date" :min="String(p.transfer_on).slice(0, 10)" :max="today" required /></label>
           <label class="f">Amount that arrived (¥)<OmNum v-model="fm[p.id].amount" pre="¥" required /></label>
@@ -76,6 +79,7 @@ onMounted(load)
 .who, .amt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .amt { text-align: right; } .amt b { font-size: 20px; }
 .meta { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 6px 0 12px; align-items: center; }
+.parts { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0 0 12px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
 .warn { color: var(--warn); margin: 0 0 8px; }
 .grp { font-size: 13px; color: var(--mu); margin: 18px 0 6px; }
 .drow { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }

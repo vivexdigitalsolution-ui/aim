@@ -35,7 +35,7 @@
               <label class="f">Yen you sent<OmNum v-model="slip.amount" pre="¥" min="1" required /></label>
               <label class="f">Ringgit you paid (optional)<OmNum v-model="slip.myr" pre="RM" min="0" step="0.01" /></label>
               <label class="f">Day of the transfer<input v-model="slip.day" type="date" :max="d.today" required /></label>
-              <label class="f">Slip (PDF or photo)<input type="file" accept="application/pdf,image/*" required @change="slip.file = ($event.target as HTMLInputElement).files?.[0] || null" /></label>
+              <label class="f">Slip (PDF or photo)<FileDrop v-model="slip.file" accept="application/pdf,image/*" required clearable /></label>
             </div>
             <div v-if="slipErr" class="err" style="margin-bottom: 8px">{{ slipErr }}</div>
             <div class="omrow"><button class="btn omb" :disabled="busy">{{ busy ? 'Sending ...' : 'Send the slip' }}</button><button type="button" class="btn ghost omb" @click="slip = null">Cancel</button></div>

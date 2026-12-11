@@ -120,7 +120,7 @@
                 <label class="f">Date on the bank statement<input v-model="pf.paid_on" type="date" :max="d.today" required /></label>
                 <label class="f">Bank reference<input v-model="pf.bank_ref" required /></label>
                 <label class="f">Note (optional)<input v-model="pf.note" /></label>
-                <label v-if="!pf.payment_id" class="f">Slip (optional)<input type="file" accept="application/pdf,image/*" @change="pfFile = ($event.target as HTMLInputElement).files?.[0] || null" /></label>
+                <label v-if="!pf.payment_id" class="f">Slip (optional)<FileDrop v-model="pfFile" accept="application/pdf,image/*" clearable /></label>
               </div>
               <div v-if="pfErr" class="err" style="margin-bottom: 8px">{{ pfErr }}</div>
               <div class="omrow"><button class="btn omb" :disabled="busy">Save (waits for admin)</button><button type="button" class="btn ghost omb" @click="pf = null">Cancel</button></div>
@@ -153,7 +153,7 @@
                 <button type="button" class="btn ghost sm omb" @click="removeDoc(f)">Remove</button></span>
             </div>
             <div class="omrow" style="margin-top: 10px">
-              <label class="f" style="margin: 0">Upload a document (PDF or photo)<input type="file" accept="application/pdf,image/*" :disabled="busy" @change="addDoc" /></label>
+              <label class="f" style="margin: 0">Upload a document (PDF or photo)<FileDrop accept="application/pdf,image/*" :disabled="busy" @change="addDoc" /></label>
               <label v-if="isDealer" class="omrow small"><input v-model="docVisible" type="checkbox" /> the dealer may see it</label>
             </div>
           </div>
