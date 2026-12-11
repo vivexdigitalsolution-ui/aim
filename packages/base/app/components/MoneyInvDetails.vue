@@ -4,10 +4,10 @@
     <p class="muted small">Filled from the auction data where it is known. Check every line against the export papers before the invoice goes out.<template v-if="!order.invoiced_on && info.next_no"> It will be numbered <b>{{ info.next_no }}</b>.</template></p>
     <p v-if="!info.company_ok" class="warnline">The company or bank information is not filled in yet: <NuxtLink to="/company" class="ac">Company profile</NuxtLink>.</p>
     <p v-if="missing.length" class="warnline">Not filled in: {{ missing.join(', ') }}. The dealer's own details are not typed here: add them under <NuxtLink :to="co?.companies?.length ? '/aps?tab=dealers' : '/aps'" class="ac">AP holders</NuxtLink>. The colour code is optional and is left off the invoice when empty.</p>
-    <p v-if="fileId" class="muted small">Make, model, grade, chassis, engine number, colour and mileage come from the car file, so they are the same on both pages.<template v-if="hub"> To change them: <NuxtLink :to="'/japan/' + fileId" class="ac">Car progress</NuxtLink>.</template></p>
+    <p v-if="fileId" class="muted small">The car information is typed once, on the car file, and only shown here. Anything missing is filled in on Car progress.<template v-if="hub"> To change them: <NuxtLink :to="'/japan/' + fileId" class="ac">Car progress</NuxtLink>.</template></p>
     <p v-if="info.same_chassis.length" class="err">The same chassis number is also on: {{ info.same_chassis.join(', ') }}.</p>
     <div class="omgrid">
-      <label v-for="x in FIELDS" :key="x[0]" class="f">{{ x[1] }}<template v-if="fromFile(x[0])"> <span class="muted small">(from the car file)</span></template><NumInput v-if="NUMS.includes(x[0])" :model-value="num(f[x[0]])" :disabled="locked || fromFile(x[0])" @update:model-value="f[x[0]] = $event == null ? '' : String($event)" /><input v-else v-model="f[x[0]]" :disabled="locked || fromFile(x[0])" /></label>
+      <label v-for="x in FIELDS" :key="x[0]" class="f"><span class="flbl"><span class="ft">{{ x[1] }}</span><em v-if="fromFile(x[0])" class="fsrc" title="Comes from the car file">car file</em></span><NumInput v-if="NUMS.includes(x[0])" :model-value="num(f[x[0]])" :disabled="locked || fromFile(x[0])" @update:model-value="f[x[0]] = $event == null ? '' : String($event)" /><input v-else v-model="f[x[0]]" :disabled="locked || fromFile(x[0])" /></label>
       <label class="f">Port of loading<select v-model="f.loading_port" :disabled="locked"><option v-for="p in ports('loading')" :key="p" :value="p">{{ p }}</option></select></label>
       <label class="f">Port of discharge<select v-model="f.discharge_port" :disabled="locked"><option v-for="p in ports('discharge')" :key="p" :value="p">{{ p }}</option></select></label>
       <label class="f">Shipping term<input v-model="f.ship_term" :disabled="locked" /></label>
@@ -51,7 +51,7 @@ async function pick(id: string) {
   if (r.error) { coErr.value = r.error.message; await loadCo(); return }
   emit('changed')
 }
-const FROM_FILE = ['make', 'model', 'grade', 'chassis', 'engine_no', 'color', 'mileage_km']
+const FROM_FILE = ['make', 'model', 'grade', 'first_reg', 'chassis', 'engine_no', 'model_code', 'engine_cc', 'fuel', 'color', 'color_code', 'mileage_km', 'seats']
 const fromFile = (k: string) => !!props.fileId && FROM_FILE.includes(k)
 const FIELDS: [string, string][] = [['make', 'Make'], ['model', 'Model'], ['grade', 'Grade'], ['first_reg', 'First registration (e.g. DEC 2023)'], ['chassis', 'Chassis number'], ['engine_no', 'Engine number'], ['model_code', 'Model code'], ['engine_cc', 'Engine size (cc)'], ['fuel', 'Fuel'], ['color', 'Colour'], ['color_code', 'Colour code'], ['mileage_km', 'Mileage at auction (km)'], ['seats', 'Seats']]
 const NUMS = ['engine_cc', 'mileage_km']

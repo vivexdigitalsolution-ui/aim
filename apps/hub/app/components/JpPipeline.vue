@@ -34,6 +34,10 @@
             </label>
             <label class="f">{{ invPct >= 100 ? t('Payment due, days after the invoice', '支払期限(請求日から日数)') : t('Deposit due, days after the invoice', '手付金期限(請求日から日数)') }}<NumInput v-model="invDep" /></label>
             <label v-if="invPct < 100" class="f">{{ t('Balance due, days before the ETA', '残金期限(ETAの何日前)') }}<NumInput v-model="invBal" /></label>
+            <label v-if="'bill_company' in file" class="f" style="grid-column: 1 / -1">{{ t('Bill to', '請求先') }}
+              <select v-model="invBill"><option :value="null">{{ invCompanies.length ? t('The dealer’s default company', 'ディーラーの既定の会社') : t('The dealer has no company set up', 'ディーラーに会社が登録されていません') }}</option><option v-for="c in invCompanies" :key="c.id" :value="c.id">{{ c.name }}</option></select>
+              <span class="muted small">{{ t('The company the invoice is made out to. It can still be changed on the invoice.', '請求書の宛名になる会社。請求書でも変更できます。') }}</span></label>
+            <label v-if="'deposit_jpy' in file" class="f">{{ t('Deposit asked (¥)', '手付金額 (¥)') }}<NumInput v-model="invDeposit" /><span class="muted small">{{ t('Leave empty when the dealer pays the full amount.', '全額払いの場合は空欄のままにしてください。') }}</span></label>
           </div>
           <div class="row wrap act"><button type="button" class="btn" :disabled="invBusy || busy" @click="makeInvoice">{{ t('Create the invoice', '請求書を作成') }}</button></div>
         </template>
@@ -105,6 +109,7 @@ const invOptions = computed(() => omTermOptions(invTerms.value, OM_DEFAULT_DAYS.
 const invChosen = computed(() => invOptions.value.find((o) => o.key === invKey.value) || null)
 const invPct = computed(() => invChosen.value?.pct ?? 0)
 watch(invKey, () => { if (invChosen.value) { invDep.value = invChosen.value.dep; invBal.value = invChosen.value.bal } })
+const invBill = ref<string | null>(null), invDeposit = ref<number | null>(null), invCompanies = ref<{ id: string; name: string }[]>([])
 async function loadInv() {
   const r = await db.rpc('car_file_invoice', { p_file: props.file.id }); inv.value = r.error ? null : r.data || null
   if (inv.value || !isStaff.value) return
@@ -113,6 +118,8 @@ async function loadInv() {
     invTerms.value = q.error ? [] : q.data || []
   }
   if (!invKey.value) invKey.value = invTerms.value.find((x) => x.is_main)?.id || ''
+  invBill.value = props.file.bill_company || null; invDeposit.value = props.file.deposit_jpy == null ? null : Number(props.file.deposit_jpy)
+  if (props.file.dealer_id) { const c = await db.from('dealer_companies').select('id,name').eq('dealer_id', props.file.dealer_id).eq('active', true).order('name'); invCompanies.value = (c.data as any[]) || [] }
 }
 async function makeInvoice() {
   invErr.value = ''
@@ -121,6 +128,10 @@ async function makeInvoice() {
   const dep = Number(invDep.value), bal = Number(invBal.value)
   if (invChosen.value && (!(dep >= 0 && dep <= 90) || (invPct.value < 100 && !(bal >= 0 && bal <= 90)))) { invErr.value = t('Days are between 0 and 90', '日数は0〜90で入力してください'); return }
   invBusy.value = true
+  const own: Record<string, unknown> = {}      // the bill-to company and the deposit are chosen here, on the car file the invoice is made from
+  if ('bill_company' in props.file) own.bill_company = invBill.value || null
+  if ('deposit_jpy' in props.file) own.deposit_jpy = invDeposit.value == null ? null : Number(invDeposit.value)
+  if (Object.keys(own).length) { const u = await db.from('car_files').update(own).eq('id', props.file.id); if (u.error) { invBusy.value = false; invErr.value = u.error.message; return } }
   const { data, error } = await db.rpc('money_order_from_file', { p_file: props.file.id, p_deposit_pct: hand ? invPct.value : null })
   invBusy.value = false
   if (error) { invErr.value = error.message; return }

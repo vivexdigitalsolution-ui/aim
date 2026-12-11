@@ -73,12 +73,18 @@
           <div class="grid2">
             <label class="f">{{ t('Make', 'メーカー') }}<input v-model="e.brand" /></label>
             <label class="f">{{ t('Model', '車種') }}<input v-model="e.model" /></label>
-            <label class="f">{{ t('Year', '年式') }}<input v-model="e.mfg_year" inputmode="numeric" /></label>
             <label class="f">{{ t('Grade', '評価点') }}<input v-model="e.grade" /></label>
+            <label v-if="'model_code' in f" class="f">{{ t('Model code', '型式') }}<input v-model="e.model_code" /></label>
+            <label class="f">{{ t('Year', '年式') }}<input v-model="e.mfg_year" inputmode="numeric" /></label>
+            <label v-if="'first_reg_month' in f" class="f">{{ t('First registration month', '初度登録月') }}<select v-model="e.first_reg_month"><option :value="null">—</option><option v-for="m in 12" :key="m" :value="m">{{ String(m).padStart(2, '0') }}</option></select></label>
             <label class="f">{{ t('Chassis number', '車台番号') }}<input v-model="e.chassis_no" /></label>
             <label v-if="'engine_no' in f" class="f">{{ t('Engine number', 'エンジン番号') }}<input v-model="e.engine_no" /></label>
+            <label v-if="'engine_cc' in f" class="f">{{ t('Engine size (cc)', '排気量 (cc)') }}<NumInput v-model="e.engine_cc" /></label>
+            <label v-if="'fuel' in f" class="f">{{ t('Fuel', '燃料') }}<input v-model="e.fuel" /></label>
             <label class="f">{{ t('Colour', '色') }}<input v-model="e.color" /></label>
+            <label v-if="'color_code' in f" class="f">{{ t('Colour code', 'カラーコード') }}<input v-model="e.color_code" /></label>
             <label class="f">{{ t('Mileage (km)', '走行距離 (km)') }}<NumInput v-model="e.mileage_km" /></label>
+            <label v-if="'seats' in f" class="f">{{ t('Seats', '乗車定員') }}<NumInput v-model="e.seats" /></label>
           </div>
           <h3 class="sub">{{ t('Auction', 'オークション') }}</h3>
           <div class="grid2">
@@ -104,12 +110,9 @@
               </template>
               <label class="f">{{ t('Dealer’s highest offer (¥)', 'ディーラー上限額 (¥)') }}<NumInput v-model="e.offer_jpy" /></label>
               <label class="f">{{ t('The offer is', '上限額の条件') }}<select v-model="e.deal_basis"><option value="bid_plus_fixed">{{ t('Excluding CIF', 'CIF別') }}</option><option value="cif">{{ t('Including CIF', 'CIF込み') }}</option></select></label>
+              <label v-if="e.deal_basis === 'bid_plus_fixed' && 'cif_charge_jpy' in f" class="f">{{ t('Our CIF (¥)', '当社CIF (¥)') }}<NumInput v-model="e.cif_charge_jpy" /><span class="muted small">{{ t('The offer excludes CIF, so CIF is added on top. Leave empty to use the CIF table; type an amount to overwrite it.', '上限額はCIF別のため、CIFが加算されます。空欄ならCIF料金表を使い、金額を入力すると上書きします。') }}</span></label>
             </template>
-            <label v-if="'bill_company' in f" class="f" style="grid-column: 1 / -1">{{ t('Bill to', '請求先') }}
-              <select v-model="e.bill_company" :disabled="billLocked || !billOptions.length"><option :value="null">{{ billOptions.length ? t('The dealer’s default company', 'ディーラーの既定の会社') : t('The dealer has no company set up', 'ディーラーに会社が登録されていません') }}</option><option v-for="c in billOptions" :key="c.id" :value="c.id">{{ c.name }}</option></select>
-              <span class="muted small">{{ billLocked ? t('The invoice is issued: only an admin can change the company.', '請求書は発行済みです。会社の変更は管理者のみ可能です。') : billIssued ? t('The invoice is issued: changing it updates the invoice and tells the dealer.', '請求書は発行済みです。変更すると請求書が更新され、ディーラーに通知されます。') : t('The company the invoice is made out to. Only this dealer’s companies are listed.', '請求書の宛名になる会社。このディーラーの会社のみ表示されます。') }}</span></label>
             <label class="f">{{ t('Salesperson', '営業担当') }}<select v-model="e.salesperson_id"><option :value="null">—</option><option v-for="s in staff" :key="s.id" :value="s.id">{{ s.name }}</option></select></label>
-            <label class="f">{{ t('Deposit asked (¥)', '手付金額 (¥)') }}<NumInput v-model="e.deposit_jpy" /></label>
           </div>
           <label v-if="!f.bid_id" class="row small" style="justify-content: flex-start; gap: 8px; margin-top: 12px"><input v-model="e.sees_won_price" type="checkbox" style="width: auto; height: auto" /> {{ t('The dealer sees the final winning price and pays it', 'ディーラーに落札価格を開示し、その金額で請求する') }}</label>
           <label class="f">{{ t('Note (staff only)', 'メモ(社内のみ)') }}<textarea v-model="e.note" rows="3" /></label>
@@ -171,13 +174,13 @@ useSlidePill(tabsEl, pillEl, 'button.on', false, () => tab.value + (f.value?.id 
 const where = computed(() => standing(f.value, line.value.now))
 const price = computed(() => dealerCarPrice(f.value))
 
-const EDIT = ['brand', 'model', 'mfg_year', 'chassis_no', 'engine_no', 'bill_company', 'auction_house', 'lot_no', 'auction_date', 'auction_due', 'purchase_type', 'grade', 'color', 'mileage_km', 'salesperson_id', 'deposit_jpy', 'note']
+const EDIT = ['brand', 'model', 'mfg_year', 'chassis_no', 'engine_no', 'bill_company', 'auction_house', 'lot_no', 'auction_date', 'auction_due', 'purchase_type', 'grade', 'color', 'mileage_km', 'salesperson_id', 'note', 'first_reg_month', 'model_code', 'engine_cc', 'fuel', 'color_code', 'seats']
 const buyType = (k: string) => (k === 'buy' ? t('One price buy', 'ワンプライス購入') : t('Bid won', '入札落札'))
 // the purchase date is kept as a moment; the form shows and takes Malaysia time (UTC+8)
 const toLocal = (iso: string | null) => (iso ? new Date(new Date(iso).getTime() + 8 * 3600_000).toISOString().slice(0, 16) : '')
 const fromLocal = (s: string) => (s ? new Date(s + ':00+08:00').toISOString() : null)
-const EDIT_HAND = ['source', 'dealer_id', 'party_name', 'party_phone', 'offer_jpy', 'deal_basis', 'sees_won_price']      // on a file made from a bid these belong to the bid
-const NUMBERS = ['mileage_km', 'deposit_jpy', 'offer_jpy']
+const EDIT_HAND = ['source', 'dealer_id', 'party_name', 'party_phone', 'offer_jpy', 'deal_basis', 'sees_won_price', 'cif_charge_jpy']      // on a file made from a bid these belong to the bid
+const NUMBERS = ['mileage_km', 'offer_jpy', 'cif_charge_jpy', 'engine_cc', 'seats', 'first_reg_month']
 
 async function load(keepForm = false) {
   const id = String(route.params.id)

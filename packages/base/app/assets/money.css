@@ -8,6 +8,9 @@
 .omrow { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .omgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; align-items: start; margin-bottom: 12px; }
 .omgrid .f { margin-top: 0; }
+.omgrid .flbl { display: flex; align-items: baseline; gap: 8px; white-space: nowrap; min-width: 0; }
+.omgrid .flbl .ft { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.omgrid .flbl .fsrc { flex: none; font-style: normal; font-size: 11px; color: var(--mu); border: 1px solid var(--line); border-radius: 999px; padding: 0 7px; line-height: 17px; }
 .om .f input, .om .f select, .om .f textarea, .om input.omsearch, .om input.ompct { min-height: 44px; }
 .omwide { grid-column: 1 / -1; }
 /* no up / down arrows on any number box, in both apps */
