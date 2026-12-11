@@ -1,6 +1,6 @@
 <template>
   <div class="om mt">
-    <NuxtLink :to="'/reconciliation' + (acct ? '?a=' + acct : '')" class="back">← Bank reconciliation</NuxtLink>
+    <BackLink :to="'/reconciliation' + (acct ? '?a=' + acct : '')">Bank reconciliation</BackLink>
     <h1>Match side by side</h1>
     <p class="sub">Left: money that really arrived, from the bank statement. Right: what the dealers told us they sent. Pick a bank line, tick what it pays, then reconcile. The statement date and amount are used, so nothing is typed.</p>
     <div v-if="err" class="err" role="alert" style="margin-bottom: 10px">{{ err }}</div>
@@ -184,11 +184,10 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.back { display: inline-block; margin-bottom: 8px; color: var(--ac); text-decoration: none; }
-.accts { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; margin-bottom: 12px; }
+.accts { display: flex; gap: 8px; overflow-x: auto; overflow-y: hidden; padding-bottom: 4px; margin-bottom: 12px; }
 .accts button { flex: 0 0 auto; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; background: var(--s1); border: 1px solid var(--line); color: var(--tx); border-radius: 12px; padding: 9px 14px; cursor: pointer; font: inherit; text-align: left; min-height: 44px; }
 .accts button.on { border-color: var(--ac); box-shadow: inset 0 0 0 1px var(--ac); }
-.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 12px; overflow-x: auto; }
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 12px; overflow-x: auto; overflow-y: hidden; }
 .tabs button { background: none; border: 0; color: var(--mu); padding: 9px 14px; cursor: pointer; font: inherit; border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; }
 .tabs button.on { color: var(--tx); border-bottom-color: var(--ac); font-weight: 600; }
 .n { background: var(--line); border-radius: 10px; padding: 1px 8px; font-size: 12px; margin-left: 4px; }

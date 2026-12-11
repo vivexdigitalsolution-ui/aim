@@ -33,7 +33,7 @@
               <label class="f">Settled to (our bank account)<select v-model="pf.bank_account_id" :required="banks.length > 0"><option v-for="b in banks" :key="b.id" :value="b.id">{{ b.nickname }} · {{ b.account_no }}{{ b.is_default ? ' (default)' : '' }}</option></select></label>
               <label class="f">Date the dealer transferred<input v-model="pf.transfer_on" type="date" :max="today" required /></label>
               <label class="f">Dealer’s reference (optional)<input v-model="pf.bank_ref" /></label>
-              <label class="f">Amount paid in {{ curCode }} (optional)<OmNum v-model="pf.sent_amount" :pre="curCode" /></label>
+              <label class="f">Amount paid in {{ curCode }} (optional)<OmNum v-model="pf.sent_amount" :pre="curCode === 'MYR' ? 'RM' : curCode" /></label>
               <label class="f">Note (optional)<input v-model="pf.note" /></label>
               <label class="f omwide">Transfer slip (PDF or picture)<FileDrop v-model="file" accept="application/pdf,image/*" clearable /><span v-if="pf.payment_id && pf.has_slip" class="muted small">The dealer’s slip is already kept. Choose a file only to replace it.</span></label>
             </div>
@@ -71,8 +71,8 @@
               <span v-else-if="p.status !== 'void'">Not cleared yet</span>
               <span v-if="x(p).bank">To {{ x(p).bank }}</span>
               <span v-if="p.bank_ref">Ref {{ p.bank_ref }}</span>
-              <span v-if="x(p).sent_amount">{{ x(p).sent_currency || '' }} {{ Number(x(p).sent_amount).toLocaleString('en-US') }} sent</span>
-              <span v-else-if="x(p).sent_currency">Paid in {{ x(p).sent_currency }}</span>
+              <span v-if="x(p).sent_amount">{{ omForeign(x(p).sent_currency, x(p).sent_amount) }} sent</span>
+              <span v-else-if="x(p).sent_currency">Paid in {{ x(p).sent_currency === 'MYR' ? 'RM' : x(p).sent_currency }}</span>
               <span v-else-if="p.sent_myr">RM{{ p.sent_myr }} sent</span>
               <span v-if="p.status === 'void' && p.void_reason">Void: {{ p.void_reason }}</span>
             </div>
@@ -92,7 +92,7 @@
 </template>
 
 <script setup lang="ts">
-import { omDay, omToday, omWhat, omUpload, omOpenFile } from '../../../../../packages/base/app/utils/orderMoney'
+import { omDay, omToday, omWhat, omUpload, omOpenFile, omForeign } from '../../../../../packages/base/app/utils/orderMoney'
 const route = useRoute()
 const id = String(route.params.id)
 const db = useDb()

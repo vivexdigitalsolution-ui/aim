@@ -1,6 +1,11 @@
 // Order money (phase 4): shared words and formats. The figures themselves are worked out by the database (migration 80).
 export const omFmt = (currency: string, n: unknown) => (currency === 'JPY' ? '¥' : 'RM') + Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })
-export const omDay = (d?: string | null) => (d ? new Date(String(d).slice(0, 10) + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '—')
+/** An amount in a foreign currency, with RM for Ringgit instead of MYR. */
+export const omForeign = (cur?: string | null, amt?: number | string | null) => {
+  const c = cur === 'MYR' ? 'RM' : (cur || '')
+  return (c ? c + ' ' : '') + Number(amt || 0).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 })
+}
+export const omDay =(d?: string | null) => (d ? new Date(String(d).slice(0, 10) + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '—')
 export const omToday = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kuala_Lumpur' })
 export const omWhat: Record<string, string> = { booking: 'Booking', deposit: 'Deposit', balance: 'Balance', other: 'Other payment', penalty: 'Penalty', refund: 'Refund' }
 export const omRating: Record<string, { label: string; cls: string }> = { good: { label: 'Good', cls: 'ok' }, watch: { label: 'Watch', cls: 'warn' }, poor: { label: 'Poor', cls: 'bad' } }

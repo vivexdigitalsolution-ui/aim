@@ -1,6 +1,6 @@
 <template>
   <div class="om stmtup">
-    <NuxtLink to="/reconciliation" class="back">← Bank reconciliation</NuxtLink>
+    <BackLink to="/reconciliation">Bank reconciliation</BackLink>
     <h1>Upload a bank statement</h1>
     <p class="sub">Choose the statement your bank gives you (CSV or PDF). It is read here in your browser, checked line by line, and only saved when you press Save. Lines already on file are skipped, so overlapping months are safe.</p>
     <div v-if="err" class="err" role="alert" style="margin-bottom: 10px">{{ err }}</div>
@@ -117,7 +117,6 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.back { display: inline-block; margin-bottom: 8px; color: var(--ac); text-decoration: none; }
 .step { display: grid; gap: 12px; margin-bottom: 12px; } .step .f { margin-top: 0; }
 .okcard { border-color: var(--ok); display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
 .goes { display: flex; gap: 8px; flex-wrap: wrap; }

@@ -69,26 +69,28 @@
 
         <div class="card">
           <h2>{{ t('Car and order', '車両・受注内容') }}</h2>
+          <h3 class="sub">{{ t('Car', '車両') }}</h3>
           <div class="grid2">
             <label class="f">{{ t('Make', 'メーカー') }}<input v-model="e.brand" /></label>
             <label class="f">{{ t('Model', '車種') }}<input v-model="e.model" /></label>
             <label class="f">{{ t('Year', '年式') }}<input v-model="e.mfg_year" inputmode="numeric" /></label>
+            <label class="f">{{ t('Grade', '評価点') }}<input v-model="e.grade" /></label>
             <label class="f">{{ t('Chassis number', '車台番号') }}<input v-model="e.chassis_no" /></label>
             <label v-if="'engine_no' in f" class="f">{{ t('Engine number', 'エンジン番号') }}<input v-model="e.engine_no" /></label>
-            <label v-if="'bill_company' in f" class="f" style="grid-column: 1 / -1">{{ t('Bill to', '請求先') }}
-              <select v-model="e.bill_company" :disabled="billLocked || !billOptions.length"><option :value="null">{{ billOptions.length ? t('The dealer’s default company', 'ディーラーの既定の会社') : t('The dealer has no company set up', 'ディーラーに会社が登録されていません') }}</option><option v-for="c in billOptions" :key="c.id" :value="c.id">{{ c.name }}</option></select>
-              <span class="muted small">{{ billLocked ? t('The invoice is issued: only an admin can change the company.', '請求書は発行済みです。会社の変更は管理者のみ可能です。') : billIssued ? t('The invoice is issued: changing it updates the invoice and tells the dealer.', '請求書は発行済みです。変更すると請求書が更新され、ディーラーに通知されます。') : t('The company the invoice is made out to. Only this dealer’s companies are listed.', '請求書の宛名になる会社。このディーラーの会社のみ表示されます。') }}</span></label>
+            <label class="f">{{ t('Colour', '色') }}<input v-model="e.color" /></label>
+            <label class="f">{{ t('Mileage (km)', '走行距離 (km)') }}<NumInput v-model="e.mileage_km" /></label>
+          </div>
+          <h3 class="sub">{{ t('Auction', 'オークション') }}</h3>
+          <div class="grid2">
             <label class="f">{{ t('Auction house or seller', 'オークション会場・仕入先') }}<input v-model="e.auction_house" /></label>
             <label class="f">{{ t('Lot number', '出品番号') }}<input v-model="e.lot_no" /></label>
             <label class="f">{{ t('Auction date', '開催日') }}<input v-model="e.auction_date" type="date" /></label>
             <label v-if="'purchase_type' in f" class="f">{{ t('Bought by', '仕入方法') }}<select v-model="e.purchase_type"><option :value="null">—</option><option v-for="k in ['bid', 'buy']" :key="k" :value="k">{{ buyType(k) }}</option></select></label>
             <label v-if="f.result === 'won'" class="f">{{ t('Purchase date and time', '購入日時') }}<input v-model="e.won_local" type="datetime-local" /><span class="muted small">{{ t('Malaysia time. Used for the commission month.', 'マレーシア時間。コミッションの対象月に使われます。') }}</span></label>
             <label class="f">{{ t('Payment due date', '支払期限') }}<input v-model="e.auction_due" type="date" /><span class="muted small">{{ t('The deadline to pay the auction house (USS, TAA, ASNET ...).', '会場(USS・TAA・ASNETなど)への支払期限。') }}</span></label>
-            <label class="f">{{ t('Grade', '評価点') }}<input v-model="e.grade" /></label>
-            <label class="f">{{ t('Colour', '色') }}<input v-model="e.color" /></label>
-            <label class="f">{{ t('Mileage (km)', '走行距離 (km)') }}<NumInput v-model="e.mileage_km" /></label>
-            <label class="f">{{ t('Salesperson', '営業担当') }}<select v-model="e.salesperson_id"><option :value="null">—</option><option v-for="s in staff" :key="s.id" :value="s.id">{{ s.name }}</option></select></label>
-            <label class="f">{{ t('Deposit asked (¥)', '手付金額 (¥)') }}<NumInput v-model="e.deposit_jpy" /></label>
+          </div>
+          <h3 class="sub">{{ t('Order and amount', '受注・金額') }}</h3>
+          <div class="grid2">
             <template v-if="!f.bid_id">
               <label class="f">{{ t('Order came from', '受注経路') }}<select v-model="e.source"><option v-for="k in ['whatsapp', 'phone', 'stock']" :key="k" :value="k">{{ source(k) }}</option></select></label>
               <template v-if="'dealer_id' in f">
@@ -103,6 +105,11 @@
               <label class="f">{{ t('Dealer’s highest offer (¥)', 'ディーラー上限額 (¥)') }}<NumInput v-model="e.offer_jpy" /></label>
               <label class="f">{{ t('The offer is', '上限額の条件') }}<select v-model="e.deal_basis"><option value="bid_plus_fixed">{{ t('Excluding CIF', 'CIF別') }}</option><option value="cif">{{ t('Including CIF', 'CIF込み') }}</option></select></label>
             </template>
+            <label v-if="'bill_company' in f" class="f" style="grid-column: 1 / -1">{{ t('Bill to', '請求先') }}
+              <select v-model="e.bill_company" :disabled="billLocked || !billOptions.length"><option :value="null">{{ billOptions.length ? t('The dealer’s default company', 'ディーラーの既定の会社') : t('The dealer has no company set up', 'ディーラーに会社が登録されていません') }}</option><option v-for="c in billOptions" :key="c.id" :value="c.id">{{ c.name }}</option></select>
+              <span class="muted small">{{ billLocked ? t('The invoice is issued: only an admin can change the company.', '請求書は発行済みです。会社の変更は管理者のみ可能です。') : billIssued ? t('The invoice is issued: changing it updates the invoice and tells the dealer.', '請求書は発行済みです。変更すると請求書が更新され、ディーラーに通知されます。') : t('The company the invoice is made out to. Only this dealer’s companies are listed.', '請求書の宛名になる会社。このディーラーの会社のみ表示されます。') }}</span></label>
+            <label class="f">{{ t('Salesperson', '営業担当') }}<select v-model="e.salesperson_id"><option :value="null">—</option><option v-for="s in staff" :key="s.id" :value="s.id">{{ s.name }}</option></select></label>
+            <label class="f">{{ t('Deposit asked (¥)', '手付金額 (¥)') }}<NumInput v-model="e.deposit_jpy" /></label>
           </div>
           <label v-if="!f.bid_id" class="row small" style="justify-content: flex-start; gap: 8px; margin-top: 12px"><input v-model="e.sees_won_price" type="checkbox" style="width: auto; height: auto" /> {{ t('The dealer sees the final winning price and pays it', 'ディーラーに落札価格を開示し、その金額で請求する') }}</label>
           <label class="f">{{ t('Note (staff only)', 'メモ(社内のみ)') }}<textarea v-model="e.note" rows="3" /></label>
@@ -317,6 +324,8 @@ onMounted(async () => { await load(); await loadPipe() })
 .act { gap: 8px; margin-top: 12px; justify-content: flex-start; align-items: flex-end; }
 .act > input { flex: 1; min-width: 150px; }
 .step { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; padding: 8px 0; border-bottom: 1px solid var(--line); }
+h3.sub { margin: 20px 0 0; padding-top: 14px; border-top: 1px solid var(--line); font-size: 12px; color: var(--mu); text-transform: uppercase; letter-spacing: .04em; font-weight: 600; }
+h2 + h3.sub { margin-top: 8px; padding-top: 0; border-top: 0; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
 .grid2 .f { margin-top: 0; }
 .down { color: var(--bad); }
