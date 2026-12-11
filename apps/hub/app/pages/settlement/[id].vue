@@ -30,6 +30,7 @@
             <div class="omgrid">
               <label class="f">For<select v-model="pf.kind" @change="fillMain"><option v-for="k in kinds" :key="k" :value="k" :disabled="off(k, mainOpen)">{{ kindName[k] }}{{ tag(k, mainOpen, c) }}</option></select></label>
               <label class="f">{{ others.length ? "Amount for this invoice (¥)" : "Amount the dealer sent (¥)" }}<OmNum v-model="pf.amount" pre="¥" required /></label>
+              <label class="f">Settled to (our bank account)<select v-model="pf.bank_account_id" :required="banks.length > 0"><option v-for="b in banks" :key="b.id" :value="b.id">{{ b.nickname }} · {{ b.account_no }}{{ b.is_default ? ' (default)' : '' }}</option></select></label>
               <label class="f">Date the dealer transferred<input v-model="pf.transfer_on" type="date" :max="today" required /></label>
               <label class="f">Dealer’s reference (optional)<input v-model="pf.bank_ref" /></label>
               <label class="f">Amount paid in {{ curCode }} (optional)<OmNum v-model="pf.sent_amount" :pre="curCode" /></label>
@@ -68,6 +69,7 @@
               <span>Dealer transferred {{ omDay(p.transfer_on || p.paid_on) }}</span>
               <span v-if="p.status === 'confirmed'">Cleared {{ omDay(p.cleared_on || p.paid_on) }}<template v-if="p.receipt_no"> · {{ p.receipt_no }}</template></span>
               <span v-else-if="p.status !== 'void'">Not cleared yet</span>
+              <span v-if="x(p).bank">To {{ x(p).bank }}</span>
               <span v-if="p.bank_ref">Ref {{ p.bank_ref }}</span>
               <span v-if="x(p).sent_amount">{{ x(p).sent_currency || '' }} {{ Number(x(p).sent_amount).toLocaleString('en-US') }} sent</span>
               <span v-else-if="x(p).sent_currency">Paid in {{ x(p).sent_currency }}</span>
@@ -122,7 +124,8 @@ const fillMain = () => { const a = amountFor(pf.value.kind, mainOpen.value); if 
 const fillAlso = (x: any) => { const a = amountFor(alsoKind[x.id] || '', openOf(x)); alsoAmt[x.id] = a > 0 ? a : '' }
 const firstKind = () => { const op = openFrom(Number(c.value?.deposit_left) || 0, Number(c.value?.outstanding) || 0, Number(c.value?.waiting) || 0); return op.deposit > 0 ? 'deposit' : op.balance > 0 ? 'balance' : 'other' }
 const firstAmount = () => { const op = openFrom(Number(c.value?.deposit_left) || 0, Number(c.value?.outstanding) || 0, Number(c.value?.waiting) || 0); return amountFor(firstKind(), op) }
-const blank = () => ({ sent_amount: '' as number | '', payment_id: '', has_slip: false, kind: firstKind(), amount: (firstAmount() as number) || ('' as number | ''), transfer_on: today.value, bank_ref: '', note: '' })
+const banks = ref<any[]>([]), orderBank = ref<string>('')
+const blank = () => ({ sent_amount: '' as number | '', payment_id: '', has_slip: false, kind: firstKind(), amount: (firstAmount() as number) || ('' as number | ''), transfer_on: today.value, bank_ref: '', note: '', bank_account_id: orderBank.value })
 const pf = ref<any>(blank())
 const penaltyIn = computed(() => payments.value.filter((p) => p.kind === 'penalty' && p.status === 'confirmed').reduce((a, p) => a + Number(p.amount), 0))
 const curCode = ref('MYR')   // the dealer's currency, from the country set on the AP holder
@@ -159,6 +162,10 @@ async function load() {
   if (!pf.value.payment_id) pf.value = blank()
   const e = await db.rpc('settlement_payments', { p_order: id })
   curCode.value = (e.data as any)?.currency || 'MYR'
+  const bl = await db.rpc('bank_accounts_list')
+  banks.value = ((bl.data as any[]) || []).filter((b) => b.active || b.id === (e.data as any)?.order_bank)
+  orderBank.value = (e.data as any)?.order_bank || banks.value.find((b) => b.is_default)?.id || ''
+  if (!pf.value.payment_id) pf.value.bank_account_id = orderBank.value
   extra.value = Object.fromEntries((((e.data as any)?.rows as any[]) || []).map((r) => [r.id, r]))
   const l = await db.rpc('settlement_list')
   const mine = o.value
@@ -167,13 +174,13 @@ async function load() {
 }
 function check(p: any) {
   formErr.value = ''; file.value = null
-  pf.value = { payment_id: p.id, has_slip: !!p.slip_path, kind: p.kind === 'booking' ? 'other' : p.kind, amount: Number(p.amount), transfer_on: String(p.transfer_on || p.paid_on).slice(0, 10), bank_ref: p.bank_ref || '', note: p.note || '', sent_amount: '' }
+  pf.value = { payment_id: p.id, has_slip: !!p.slip_path, kind: p.kind === 'booking' ? 'other' : p.kind, amount: Number(p.amount), transfer_on: String(p.transfer_on || p.paid_on).slice(0, 10), bank_ref: p.bank_ref || '', note: p.note || '', sent_amount: '', bank_account_id: x(p).bank_account_id || orderBank.value }
   window.scrollTo?.({ top: 0, behavior: 'smooth' })
 }
 async function save() {
   busy.value = true; formErr.value = ''; msg.value = ''
   try {
-    const p: Record<string, unknown> = { kind: kindSent(pf.value.kind), amount: pf.value.amount, transfer_on: pf.value.transfer_on, bank_ref: pf.value.bank_ref, sent_amount: pf.value.sent_amount === '' ? null : pf.value.sent_amount, note: pf.value.note }
+    const p: Record<string, unknown> = { kind: kindSent(pf.value.kind), amount: pf.value.amount, transfer_on: pf.value.transfer_on, bank_ref: pf.value.bank_ref, sent_amount: pf.value.sent_amount === '' ? null : pf.value.sent_amount, note: pf.value.note, bank_account_id: pf.value.bank_account_id || null }
     const also = others.value.filter((y) => Number(alsoAmt[y.id]) > 0).map((y) => ({ order_id: y.id, kind: kindSent(alsoKind[y.id] || 'balance'), amount: Number(alsoAmt[y.id]) }))
     if (also.length) p.also = also
     if (pf.value.payment_id) p.payment_id = pf.value.payment_id

@@ -57,20 +57,7 @@
         </div>
 
         <div v-show="tab === 'bank'" class="pane">
-          <div class="card" aria-label="Bank information">
-            <h2>Bank information</h2>
-            <p class="muted small">Printed on the invoice and shown to dealers in My payments. Type it from the bank's own record and check every digit.</p>
-            <div class="omgrid">
-              <label class="f">Bank name<input v-model="f.bank_name" /></label>
-              <label class="f">Account number<input v-model="f.bank_account" inputmode="numeric" /></label>
-              <label class="f">Branch code<input v-model="f.bank_branch" /></label>
-              <label class="f">SWIFT code<input v-model="f.bank_swift" /></label>
-              <label class="f omwide">Beneficiary<input v-model="f.bank_beneficiary" /></label>
-              <label class="f omwide">Bank address<textarea v-model="f.bank_address" rows="2" /></label>
-              <label class="f omwide">Beneficiary address<textarea v-model="f.beneficiary_address" rows="2" /></label>
-            </div>
-            <template v-if="!f.bank_account && d.jp_account"><p class="muted small">Dealers see this now (typed earlier in Money settings). Filling in the boxes above replaces it.</p><p class="small" style="white-space: pre-line">{{ d.jp_account }}</p></template>
-          </div>
+          <BankAccounts :is-admin="isAdmin" />
         </div>
 
         <div v-show="tab === 'invoice'" class="pane">
@@ -103,7 +90,7 @@
           </div>
         </div>
       </fieldset>
-      <div v-if="isAdmin" class="omrow omsavebar"><button class="btn omb" :disabled="busy">{{ busy ? 'Saving ...' : 'Save' }}</button><span v-if="sMsg" role="status" class="small" :class="{ ombad: bad }">{{ sMsg }}</span></div>
+      <div v-if="isAdmin && tab !== 'bank'" class="omrow omsavebar"><button class="btn omb" :disabled="busy">{{ busy ? 'Saving ...' : 'Save' }}</button><span v-if="sMsg" role="status" class="small" :class="{ ombad: bad }">{{ sMsg }}</span></div>
     </form>
   </div>
 </template>
@@ -117,7 +104,7 @@ const TABS = [{ key: 'profile', label: 'Company profile' }, { key: 'logo', label
 useSlidePill(tabsEl, pillEl, 'button.on', false, () => tab.value)
 const d = ref<any>(null), loading = ref(true), err = ref(''), busy = ref(false), sMsg = ref(''), bad = ref(false)
 const PKEYS = ['name_ja', 'address_ja', 'representative', 'established', 'reg_no', 'licence_no', 'website', 'whatsapp', 'hours', 'about']
-const KEYS = ['company_name', 'address', 'tel', 'email', 'bank_name', 'bank_account', 'bank_branch', 'bank_swift', 'bank_beneficiary', 'bank_address', 'beneficiary_address', 'below_total', 'terms', 'ship_term', 'no_format']
+const KEYS = ['company_name', 'address', 'tel', 'email', 'below_total', 'terms', 'ship_term', 'no_format']
 const PICS: ['logo' | 'sign', string][] = [['logo', 'Logo'], ['sign', 'Signature']]
 const f = reactive<Record<string, any>>({}), loading_ = ref(''), discharge_ = ref(''), nextSeq = ref(''), seqWas = ref('')
 const pic = reactive<Record<string, string | null>>({ logo: null, sign: null }), newPic = reactive<Record<string, string>>({})

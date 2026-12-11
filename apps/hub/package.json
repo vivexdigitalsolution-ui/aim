@@ -16,6 +16,7 @@
     "@supabase/supabase-js": "^2.112.3",
     "gsap": "3.12.5",
     "nuxt": "^4.5.2",
+    "pdfjs-dist": "4.10.38",
     "vue": "^3.5.41",
     "vue-router": "^5.2.0"
   },

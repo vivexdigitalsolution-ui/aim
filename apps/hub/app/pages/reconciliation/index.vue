@@ -1,20 +1,30 @@
 <template>
   <div class="om rec">
     <h1>Bank reconciliation</h1>
-    <p class="sub">Match what the dealers sent against the Japan bank statement. For each line enter the date and amount on the statement and its reference, then reconcile. Only reconciled money counts as received.</p>
+    <p class="sub">Upload the bank statement and match it side by side with what the dealers sent, or type each line by hand. Only reconciled money counts as received.</p>
     <div v-if="err" class="err" role="alert" style="margin-bottom: 10px">{{ err }}</div>
     <div v-if="msg" class="okmsg" role="status" style="margin-bottom: 10px">{{ msg }}</div>
     <div v-if="loading" class="muted"><span class="spin" aria-hidden="true"></span>Loading ...</div>
     <template v-else>
+      <div v-if="banks.length" class="accts" role="tablist" aria-label="Bank account">
+        <button v-for="b in banks" :key="b.id" type="button" role="tab" :aria-selected="b.id === acct" :class="{ on: b.id === acct }" @click="pickAcct(b.id)"><b>{{ b.nickname }}</b><span class="muted small">{{ b.account_no }}<template v-if="b.waiting_n"> · {{ b.waiting_n }} waiting</template></span></button>
+      </div>
+
       <div class="tiles">
         <div class="card tile"><span class="muted small">To reconcile</span><b>{{ yen(total) }}</b><span class="muted small">{{ queue.length }} transfer{{ queue.length === 1 ? '' : 's' }}</span></div>
         <div class="card tile" :class="{ warnt: oldest > 7 }"><span class="muted small">Oldest waiting</span><b>{{ queue.length ? oldest + (oldest === 1 ? ' day' : ' days') : '—' }}</b><span class="muted small">since the dealer sent it</span></div>
+        <div v-if="recon" class="card tile" :class="{ warnt: recon.lines_open > 0 }"><span class="muted small">Bank lines not matched</span><b>{{ yen(recon.lines_open_total) }}</b><span class="muted small">{{ recon.lines_open }} line{{ recon.lines_open === 1 ? '' : 's' }} of money in · statement {{ recon.covers_to ? 'to ' + omDay(recon.covers_to) : 'not uploaded yet' }}</span></div>
         <div class="card tile"><span class="muted small">Reconciled, last 30 days</span><b>{{ yen(done30) }}</b><span class="muted small">{{ done30n }} line{{ done30n === 1 ? '' : 's' }}</span></div>
       </div>
 
+      <div v-if="acct" class="goes">
+        <NuxtLink :to="'/reconciliation/match?a=' + acct" class="btn omb">Match side by side</NuxtLink>
+        <NuxtLink :to="'/reconciliation/upload?a=' + acct" class="btn ghost omb">Upload a statement</NuxtLink>
+      </div>
+
       <div class="bar">
-        <div class="tabs" role="tablist"><button role="tab" :aria-selected="tab === 'todo'" :class="{ on: tab === 'todo' }" @click="tab = 'todo'">To reconcile <span class="n">{{ queue.length }}</span></button><button role="tab" :aria-selected="tab === 'done'" :class="{ on: tab === 'done' }" @click="tab = 'done'">Reconciled <span class="n">{{ done.length }}</span></button></div>
-        <input v-model="q" class="search" type="search" placeholder="Search dealer, invoice, reference or amount" aria-label="Search" />
+        <div class="tabs" role="tablist"><button role="tab" :aria-selected="tab === 'todo'" :class="{ on: tab === 'todo' }" @click="tab = 'todo'">To reconcile <span class="n">{{ queue.length }}</span></button><button role="tab" :aria-selected="tab === 'done'" :class="{ on: tab === 'done' }" @click="tab = 'done'">Reconciled <span class="n">{{ done.length }}</span></button><button v-if="recon" role="tab" :aria-selected="tab === 'stmts'" :class="{ on: tab === 'stmts' }" @click="tab = 'stmts'">Statements <span class="n">{{ recon.statements.length }}</span></button></div>
+        <input v-if="tab !== 'stmts'" v-model="q" class="search" type="search" placeholder="Search dealer, invoice, reference or amount" aria-label="Search" />
       </div>
 
       <!-- ── TO RECONCILE ── -->
@@ -51,6 +61,18 @@
         </div>
       </template>
 
+      <!-- ── STATEMENTS ── -->
+      <template v-else-if="tab === 'stmts'">
+        <p v-if="!recon.statements.length" class="card muted">No statement uploaded for this account yet. Use <b>Upload a statement</b>.</p>
+        <div v-else class="stlist">
+          <article v-for="s in recon.statements" :key="s.id" class="card st">
+            <div class="sttop"><b>{{ omDay(s.period_from) }} to {{ omDay(s.period_to) }}</b><span class="muted small">{{ s.file_name || 'statement' }} · uploaded {{ omDay(s.at) }}<template v-if="s.by"> by {{ s.by }}</template></span></div>
+            <div class="stnums"><span><span class="muted small">Opening</span><b>{{ yen(s.opening) }}</b></span><span><span class="muted small">Money in</span><b>{{ yen(s.in_total) }}</b></span><span><span class="muted small">Money out</span><b>{{ yen(s.out_total) }}</b></span><span><span class="muted small">Closing</span><b>{{ yen(s.closing) }}</b></span><span><span class="muted small">Lines</span><b>{{ s.new_count }} new of {{ s.line_count }}</b></span></div>
+            <button v-if="s.file_path" type="button" class="linkbtn small" @click="view(s.file_path)">View the statement file</button>
+          </article>
+        </div>
+      </template>
+
       <!-- ── RECONCILED ── -->
       <template v-else>
         <div class="row between">
@@ -76,10 +98,14 @@
 </template>
 
 <script setup lang="ts">
-import { omDay, omWhat, omOpenFile } from '../../../../packages/base/app/utils/orderMoney'
+import { omDay, omWhat, omOpenFile } from '../../../../../packages/base/app/utils/orderMoney'
 const db = useDb()
 const yen = (n: unknown) => '¥' + Math.round(Number(n) || 0).toLocaleString('en-US')
-const queue = ref<any[]>([]), done = ref<any[]>([]), today = ref(''), loading = ref(true), err = ref(''), msg = ref(''), busy = ref(''), tab = ref<'todo' | 'done'>('todo'), q = ref('')
+const allQueue = ref<any[]>([]), allDone = ref<any[]>([]), banks = ref<any[]>([]), acct = ref(''), recon = ref<any>(null)
+const route = useRoute(), router = useRouter()
+const queue = computed(() => (acct.value ? allQueue.value.filter((p) => p.bank_account_id === acct.value) : allQueue.value))
+const done = computed(() => (acct.value ? allDone.value.filter((p) => p.bank_account_id === acct.value) : allDone.value))
+const today = ref(''), loading = ref(true), err = ref(''), msg = ref(''), busy = ref(''), tab = ref<'todo' | 'done' | 'stmts'>('todo'), q = ref('')
 const fm = reactive<Record<string, { on: string; amount: number | ''; ref: string }>>({})
 const picked = ref<Record<string, boolean>>({})
 
@@ -118,14 +144,19 @@ const allPicked = computed(() => shownQueue.value.length > 0 && shownQueue.value
 const pickAll = (on: boolean) => { const m = { ...picked.value }; for (const p of shownQueue.value) m[p.id] = on; picked.value = m }
 
 async function load() {
+  const bl = await db.rpc('bank_accounts_list')
+  banks.value = ((bl.data as any[]) || []).filter((b) => b.active)
+  if (!acct.value) acct.value = banks.value.find((b) => b.id === route.query.a)?.id || banks.value.find((b) => b.is_default)?.id || banks.value[0]?.id || ''
   const { data, error } = await db.rpc('clearing_list')
   loading.value = false
   if (error) { err.value = error.message; return }
   const x = data as any
-  today.value = x.today; queue.value = x.queue || []; done.value = x.done || []
-  for (const p of queue.value) if (!fm[p.id]) fm[p.id] = { on: x.today, amount: Number(p.amount), ref: p.bank_ref || '' }
+  today.value = x.today; allQueue.value = x.queue || []; allDone.value = x.done || []
+  if (acct.value) { const r = await db.rpc('bank_recon_data', { p_account: acct.value }); recon.value = r.error ? null : r.data }
+  for (const p of allQueue.value) if (!fm[p.id]) fm[p.id] = { on: x.today, amount: Number(p.amount), ref: p.bank_ref || '' }
   picked.value = Object.fromEntries(Object.entries(picked.value).filter(([k, v]) => v && queue.value.some((p) => p.id === k)))
 }
+async function pickAcct(id: string) { acct.value = id; router.replace({ query: { a: id } }); picked.value = {}; const r = await db.rpc('bank_recon_data', { p_account: id }); recon.value = r.error ? null : r.data; if (tab.value === 'stmts' && !recon.value) tab.value = 'todo' }
 async function call(p: any) {
   const f = fm[p.id]!
   const { data, error } = await db.rpc('settlement_clear', { p_payment: p.id, p_cleared_on: f.on, p_amount: Number(f.amount), p_bank_ref: f.ref })
@@ -161,6 +192,12 @@ onMounted(load)
 </script>
 
 <style scoped>
+.accts { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; margin-bottom: 12px; }
+.accts button { flex: 0 0 auto; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; background: var(--s1); border: 1px solid var(--line); color: var(--tx); border-radius: 12px; padding: 9px 14px; cursor: pointer; font: inherit; text-align: left; min-height: 44px; }
+.accts button.on { border-color: var(--ac); box-shadow: inset 0 0 0 1px var(--ac); }
+.goes { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.stlist { display: grid; gap: 10px; } .st { display: flex; flex-direction: column; gap: 8px; } .sttop { display: flex; flex-direction: column; gap: 2px; }
+.stnums { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; } .stnums > span { display: flex; flex-direction: column; } .stnums b { font-variant-numeric: tabular-nums; }
 .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 14px; }
 .tile { display: flex; flex-direction: column; gap: 2px; } .tile b { font-size: 22px; } .tile.warnt b { color: var(--warn); }
 .bar { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-bottom: 12px; }
