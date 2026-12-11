@@ -93,7 +93,7 @@
             <div class="omkv omgood"><span>Cleared in the Japan account</span><b>{{ money(c.net) }}</b></div>
             <div class="omkv"><span>Floating (sent, not cleared yet)</span><b>{{ money(c.waiting) }}</b></div>
             <div class="omkv total"><span>Still to receive</span><b :class="{ ombad: c.late_days }">{{ money(c.outstanding) }}</b></div>
-            <p class="muted small">Payments, the dealer's transfer slips and the clearing dates are on the Settlement page.</p>
+            <p class="muted small">Payments, the dealer's transfer slips and the bank dates are on the Settlement page.</p>
             <NuxtLink :to="'/settlement/' + o.id" class="btn omb">Open settlement</NuxtLink>
           </div>
 

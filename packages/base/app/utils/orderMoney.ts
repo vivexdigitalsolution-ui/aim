@@ -2,7 +2,7 @@
 export const omFmt = (currency: string, n: unknown) => (currency === 'JPY' ? '¥' : 'RM') + Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })
 export const omDay = (d?: string | null) => (d ? new Date(String(d).slice(0, 10) + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '—')
 export const omToday = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kuala_Lumpur' })
-export const omWhat: Record<string, string> = { booking: 'Booking', deposit: 'Deposit', balance: 'Balance', other: 'Other payment', refund: 'Refund' }
+export const omWhat: Record<string, string> = { booking: 'Booking', deposit: 'Deposit', balance: 'Balance', other: 'Other payment', penalty: 'Penalty', refund: 'Refund' }
 export const omRating: Record<string, { label: string; cls: string }> = { good: { label: 'Good', cls: 'ok' }, watch: { label: 'Watch', cls: 'warn' }, poor: { label: 'Poor', cls: 'bad' } }
 export const omPayState: Record<string, { label: string; cls: string }> = {
   waiting: { label: 'Slip waiting for staff', cls: 'warn' }, recorded: { label: 'Waiting for admin', cls: 'warn' }, confirmed: { label: 'Confirmed', cls: 'ok' }, void: { label: 'Voided', cls: 'bad' },

@@ -1,7 +1,7 @@
 <template>
   <div class="om">
     <h1>Settlement</h1>
-    <p class="sub">Dealer invoices that are issued and not fully paid. Open one to record the money the dealer sent and keep their transfer slip. Accounts confirm that it reached our account on the <NuxtLink v-if="can('clearing')" to="/clearing" class="ac">Clearing</NuxtLink><template v-else>Clearing</template> page.</p>
+    <p class="sub">Dealer invoices that are issued and not fully paid. Open one to record the money the dealer sent and keep their transfer slip. Accounts confirm that it reached our account on the <NuxtLink v-if="can('clearing')" to="/reconciliation" class="ac">Bank reconciliation</NuxtLink><template v-else>Bank reconciliation</template> page.</p>
     <div v-if="err" class="err" role="alert" style="margin-bottom: 10px">{{ err }}</div>
     <div v-if="loading" class="muted"><span class="spin" aria-hidden="true"></span>Loading ...</div>
     <template v-else>
