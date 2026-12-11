@@ -88,7 +88,16 @@
             <MoneyIssue v-if="isDealer && !o.invoiced_on && o.status === 'open'" :key="'issue' + o.id + (termsStamp)" :order="o" :busy="busy" :blocked="invDirty" :deposit-pct="d.deposit_pct" :settings="d.settings" @issue="(a) => run('money_invoice', a, 'Invoice issued. The dealer is told.')" />
           </div>
 
-          <div v-if="!isStock" class="card" aria-label="Payments">
+          <div v-if="hub && isDealer" class="card" aria-label="Settlement">
+            <h2>Settlement</h2>
+            <div class="omkv omgood"><span>Cleared in the Japan account</span><b>{{ money(c.net) }}</b></div>
+            <div class="omkv"><span>Floating (sent, not cleared yet)</span><b>{{ money(c.waiting) }}</b></div>
+            <div class="omkv total"><span>Still to receive</span><b :class="{ ombad: c.late_days }">{{ money(c.outstanding) }}</b></div>
+            <p class="muted small">Payments, the dealer's transfer slips and the clearing dates are on the Settlement page.</p>
+            <NuxtLink :to="'/settlement/' + o.id" class="btn omb">Open settlement</NuxtLink>
+          </div>
+
+          <div v-else-if="!isStock" class="card" aria-label="Payments">
             <h2>Payments{{ isDealer ? ' (Japan account)' : '' }}</h2>
             <p v-if="isDealer" class="muted small">Record the yen that arrived. Anything short, such as bank charges, stays outstanding.</p>
             <p v-if="!d.payments.length" class="muted small">No payment yet.</p>

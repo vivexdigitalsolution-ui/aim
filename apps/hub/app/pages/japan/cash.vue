@@ -10,9 +10,15 @@
         <div class="card tile" :aria-label="t('Coming in, next 30 days', '今後30日の入金予定')"><div class="muted small">{{ t('Coming in, next 30 days', '今後30日の入金予定') }}</div><b class="up">{{ yen(sum.in30) }}</b></div>
         <div class="card tile" :aria-label="t('Going out, next 30 days', '今後30日の支払予定')"><div class="muted small">{{ t('Going out, next 30 days', '今後30日の支払予定') }}</div><b class="down">{{ yen(sum.out30) }}</b></div>
         <div class="card tile" :aria-label="t('Difference', '差引')"><div class="muted small">{{ t('Difference', '差引') }}</div><b :class="sum.in30 - sum.out30 < 0 ? 'down' : 'up'">{{ yen(sum.in30 - sum.out30) }}</b></div>
+        <div class="card tile" :aria-label="t('Floating', '未着金')"><div class="muted small">{{ t('Floating (sent, not cleared)', '未着金(送金済み)') }}</div><b>{{ yen(floatTotal) }}</b></div>
         <div class="card tile" :aria-label="t('Overdue', '期限超過')"><div class="muted small">{{ t('Overdue', '期限超過') }}</div><b :class="{ down: sum.overdue }">{{ sum.overdue }}</b><div v-if="sum.overdue" class="muted small">{{ t('in', '入金') }} {{ yen(sum.overdueIn) }} · {{ t('out', '支払') }} {{ yen(sum.overdueOut) }}</div></div>
       </div>
       <p v-if="sum.noDateIn || sum.noDateOut" class="muted small" style="margin-bottom: 10px">{{ t('Not in the figures above, because there is no due date yet', '期限未設定のため上の金額に含まれていません') }}: {{ t('in', '入金') }} {{ yen(sum.noDateIn) }} · {{ t('out', '支払') }} {{ yen(sum.noDateOut) }}</p>
+      <div v-if="floating.length" class="card" :aria-label="t('Floating', '未着金')">
+        <h2>{{ t('Floating', '未着金(送金済み・入金未確認)') }} <small class="muted">{{ yen(floatTotal) }}</small></h2>
+        <p class="muted small">{{ t('Dealers have sent this money and the slip is kept, but Accounts have not confirmed it in our account yet. It is still inside Coming in above.', 'ディーラーが送金済みですが、口座での入金確認がまだです。上の入金予定にも含まれています。') }}</p>
+        <div v-for="r in floating" :key="r.id" class="flrow"><span><b>{{ r.party }}</b> <span class="muted small">{{ r.file_no || '' }} {{ r.car }} · {{ r.what }} · {{ t('sent', '送金') }} {{ r.transfer_on }}<template v-if="!r.checked"> · {{ t('slip not checked', '未確認') }}</template></span></span><b>{{ yen(r.amount) }}</b></div>
+      </div>
       <div class="card">
         <div class="row wrap" style="gap: 6px; justify-content: flex-start">
           <button v-for="x in FILTERS" :key="x.k" type="button" class="chip tag" :class="{ on: dir === x.k }" @click="dir = x.k">{{ t(x.en, x.ja) }}</button>
@@ -32,6 +38,7 @@ import { cashBucket, cashTotals, CASH_BUCKETS, type CashBucket } from '@aim/core
 
 const db = useDb()
 const { t, yen } = useJp()
+const floating = ref<any[]>([]), floatTotal = computed(() => floating.value.reduce((a, r) => a + Number(r.amount), 0))
 const rows = ref<any[] | null>(null), today = ref(''), loading = ref(true), err = ref(''), dir = ref<'all' | 'in' | 'out'>('all')
 const FILTERS = [{ k: 'all' as const, en: 'All', ja: 'すべて' }, { k: 'in' as const, en: 'Money in', ja: '入金' }, { k: 'out' as const, en: 'Money out', ja: '支払' }]
 const NAMES: Record<CashBucket, [string, string]> = { overdue: ['Overdue', '期限超過'], week: ['This week', '今週'], next: ['Next week', '来週'], later: ['Later', 'それ以降'], nodate: ['No due date yet', '期限未設定'], paid: ['Paid or received in the last 7 days', '直近7日の入出金'] }
@@ -43,13 +50,15 @@ async function load() {
   if (error) { err.value = /jp_cash/.test(error.message) ? t('Run database file 96 first.', 'データベース更新96を先に実行してください。') : error.message; return }
   err.value = ''
   const d = data as any
+  floating.value = d.floating || []
   today.value = d.today; rows.value = (d.rows || []).map((r: any) => ({ ...r, amount: Number(r.amount) }))
 }
 onMounted(load)
 </script>
 
 <style scoped>
-.tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
+.flrow { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 12px; }
 .tile b { font-size: 22px; display: block; margin-top: 4px; overflow-wrap: anywhere; }
 .grp { font-size: 13px; color: var(--mu); margin: 16px 0 0; }
 .up { color: var(--ok); } .down { color: var(--bad); }
