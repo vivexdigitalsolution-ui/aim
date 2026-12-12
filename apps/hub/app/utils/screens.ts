@@ -31,6 +31,7 @@ export const SCREENS: Screen[] = [
   { key: "japan_company", label: "Company profile", group: "Finance", to: "/company", def: "MA" },
   { key: "stock", label: "Stock", group: "Japan", to: "/stock", def: "M" },
   { key: "settlement", label: "Settlement", group: "Finance", to: "/settlement", def: "MSA" },
+  { key: "payables", label: "Payees", group: "Finance", to: "/payables", def: "MA" },
   { key: "clearing", label: "Bank reconciliation", group: "Finance", to: "/reconciliation", def: "MA" },
   { key: "jp_cash", label: "Cash flow", group: "Finance", to: "/japan/cash", def: "MAJ" },
   { key: "jp_refunds", label: "Refunds", group: "Finance", to: "/japan/refunds", def: "MAJ" },
