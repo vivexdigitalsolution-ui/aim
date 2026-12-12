@@ -19,14 +19,17 @@
         <span class="muted small">{{ blurb(shown) }}</span>
       </div>
       <div class="check">
-        <label v-for="x in tasks" :key="x.key" :class="{ on: isOn(x.key) }"><input type="checkbox" :checked="isOn(x.key)" :disabled="busy || ended || auto" @change="emit('tick', shown + '.' + x.key, ($event.target as HTMLInputElement).checked)" /> {{ t(x.en, x.ja) }}</label>
+        <label v-for="x in tasks" :key="x.key" :class="{ on: isOn(x.key) }"><input type="checkbox" :checked="isOn(x.key)" :disabled="busy || ended || locked" @change="emit('tick', shown + '.' + x.key, ($event.target as HTMLInputElement).checked)" /> {{ t(x.en, x.ja) }}</label>
       </div>
-      <p v-if="auto && !line.done[shown]" class="small muted" style="margin: 0">{{ t('These are ticked by themselves as each part is saved below.', '下の各項目を保存すると自動でチェックされます。') }}</p>
-      <JpPortStage v-if="shown === 'port' && isStaff && file.result === 'won'" :file="file" :stamp="portStamp" @status="portSt = $event" @changed="portChanged" />
+      <NuxtLink v-if="shown === 'port' && isStaff && file.result === 'won'" :to="'/japan/port/' + file.id" class="gobtn" :class="{ ghost: line.done.port }">
+        <span>{{ line.done.port ? t('Go to At port page', '港ページへ') : t('Go to At port page to complete this step', '港ページへ移動してこの工程を完了') }}</span><svg class="gochev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9.500 5 7 7-7 7" /></svg>
+      </NuxtLink>
       <div v-if="shown === 'invoice' && isStaff && file.result === 'won'" class="invbox">
         <template v-if="inv">
           <div class="invline"><span>{{ t('Invoice', '請求書') }} <b>{{ inv.invoice_no || inv.no }}</b></span><span class="chip" :class="inv.issued ? 'ok' : 'warn'">{{ inv.issued ? t('issued', '発行済み') : t('draft', '下書き') }}</span><b>{{ yen(inv.total) }}</b></div>
-          <NuxtLink :to="'/money/' + inv.id" class="btn">{{ inv.issued ? t('Open the invoice', '請求書を開く') : t('Open the invoice to issue it', '請求書を開いて発行') }}</NuxtLink>
+          <NuxtLink :to="'/money/' + inv.id" class="gobtn" :class="{ ghost: inv.issued }">
+            <span>{{ inv.issued ? t('Go to Invoice page', '請求書ページへ') : t('Go to Invoice page to complete this step', '請求書ページへ移動してこの工程を完了') }}</span><svg class="gochev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9.500 5 7 7-7 7" /></svg>
+          </NuxtLink>
         </template>
         <template v-else>
           <p class="small muted" style="margin: 0 0 10px">{{ t('The car, buyer, price, CIF and inland are filled in from this car file. Choose the payment term here; the invoice date and the due dates are checked on the next screen.', '車両・請求先・価格・CIF・陸送費は車両ファイルから自動入力されます。ここで支払条件を選び、請求日と期日は次の画面で確認します。') }}</p>
@@ -48,12 +51,12 @@
       <div v-if="!ended" class="row wrap act">
         <template v-if="mark.kind === 'auto'"><span class="small muted">{{ autoHint(shown) }}</span></template>
         <template v-else>
-          <button v-if="!line.done[shown]" type="button" class="btn pri" :disabled="busy || (shown === 'port' && !!portSt && !portSt.ok)" @click="emit('mark', shown, true)">{{ t('Mark “' + pipe(shown) + '” done', '「' + pipe(shown) + '」を完了にする') }}</button>
-          <button v-else type="button" class="btn ghost sm" :disabled="busy" @click="emit('mark', shown, false)">{{ t('Undo this step', 'この完了を取り消す') }}</button>
-          <span v-if="mark.kind === 'stage'" class="small muted">{{ t('The dealer is told when this step is marked.', 'このステップを完了にするとディーラーに通知されます。') }}</span>
+          <button v-if="!line.done[shown] && !locked" type="button" class="btn pri" :disabled="busy" @click="emit('mark', shown, true)">{{ t('Mark “' + pipe(shown) + '” done', '「' + pipe(shown) + '」を完了にする') }}</button>
+          <button v-else-if="line.done[shown] && isAdmin" type="button" class="btn ghost sm" :disabled="busy" @click="emit('mark', shown, false)">{{ t('Undo this step', 'この完了を取り消す') }}</button>
+          <span v-if="mark.kind === 'stage' && !locked" class="small muted">{{ t('The dealer is told when this step is marked.', 'このステップを完了にするとディーラーに通知されます。') }}</span>
         </template>
         <span v-if="shown === 'port' && !line.done.port && portSt && !portSt.ok" class="small bad">{{ t('Not ready: ', '未完了: ') }}{{ portMissing }}</span>
-        <button v-if="shown !== line.now && line.now" type="button" class="btn ghost sm" @click="shown = line.now">{{ t('Back to the current step', '現在のステップへ') }}</button>
+        <button v-if="isAdmin && shown !== line.now && line.now" type="button" class="btn ghost sm" @click="shown = line.now">{{ t('Back to the current step', '現在のステップへ') }}</button>
       </div>
     </div>
 
@@ -96,12 +99,12 @@
 
 <script setup lang="ts">
 import { OM_DEFAULT_DAYS, omTermOptions } from '../../../../packages/base/app/utils/orderMoney'
-import { pipelineOf, STEP_MARK, STEP_TASKS, type PipelineStep } from '@aim/core'
+import { pipelineOf, PAGE_STEPS, STEP_MARK, STEP_TASKS, type PipelineStep } from '@aim/core'
 
 const props = defineProps<{ file: any; stages: any[]; inside: any[]; ticks: Set<string>; money: any; ship: any; problems: any[]; busy?: boolean }>()
 const emit = defineEmits<{ mark: [step: PipelineStep, on: boolean]; tick: [task: string, on: boolean]; changed: [] }>()
 const db = useDb()
-const { isStaff } = useAuth()
+const { isStaff, isAdmin } = useAuth()
 const { t, pipe, yen, today: todayFn } = useJp()
 const today = todayFn()
 
@@ -151,8 +154,11 @@ watch(() => line.value.now, (n) => { shown.value = n || line.value.steps[line.va
 const mark = computed(() => STEP_MARK[shown.value])
 const tasks = computed(() => STEP_TASKS[shown.value])
 // a done step counts all its tasks as done
-const portSt = ref<any>(null), portStamp = ref(0)
-const auto = computed(() => shown.value === 'port')       // the port checks follow what is saved on the port page
+const portSt = ref<any>(null)
+async function loadPort() { if (shown.value !== 'port' || !isStaff.value) return; const r = await db.rpc('port_status', { p_file: props.file.id }); portSt.value = r.error ? null : r.data }
+watch(() => [shown.value, props.file.id, props.stages.length], loadPort)
+onMounted(loadPort)
+const locked = computed(() => PAGE_STEPS.includes(shown.value))       // completed on its own page: the checks here are only shown
 const isOn = (k: string) => line.value.done[shown.value] || (shown.value === 'port' && portSt.value ? !!portSt.value[k] : props.ticks.has(shown.value + '.' + k))
 const portMissing = computed(() => {
   const s = portSt.value; if (!s) return ''
@@ -162,7 +168,7 @@ const portMissing = computed(() => {
   if (!s.vessel) m.push(t('vessel booked', 'ブッキング')); if (!s.docs) m.push(t('car documents', '車両書類'))
   return m.join(', ')
 })
-const portChanged = () => emit('changed')
+
 
 function dateOf(k: PipelineStep) {
   const m = STEP_MARK[k]
@@ -260,6 +266,10 @@ async function submit() {
 .warnline.soft { border-color: #5a4520; background: #271f10; color: #ffd88a; }
 .hist { margin-top: 10px; } .hi { padding: 3px 0; }
 .bad { color: var(--bad); }
+/* the same look as the Back link: accent text, no box, a chevron */
+.gobtn { display: inline-flex; align-items: center; gap: 2px; align-self: flex-start; width: fit-content; max-width: 100%; font-size: 14px; font-weight: 600; padding: 4px 2px 4px 8px; margin-left: -8px; border-radius: 8px; color: var(--ac); text-decoration: none; transition: background .18s; }
+.gobtn:hover { background: var(--acbg, rgba(255, 255, 255, .06)); }
+.gochev { width: 22px; height: 22px; flex: none; }
 .prob-wrap { margin-top: 12px; }
 .prob { border: 1px solid #6b2a31; background: #1f1214; border-radius: 12px; padding: 14px; margin-top: 10px; display: grid; gap: 10px; }
 .prob h3 { margin: 0; font-size: 14px; color: #ff8a95; }

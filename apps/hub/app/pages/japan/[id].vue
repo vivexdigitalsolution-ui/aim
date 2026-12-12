@@ -17,7 +17,6 @@
       </div></ScrollRow>
 
       <div v-if="tab === 'over'" key="over" class="pane">
-        <JpTodo :file="f" :stages="roundSteps" :inside="inside" :ticks="ticks" :busy="busy" @tick="onTick" />
         <div class="cols">
           <div class="grid">
           <div class="card">

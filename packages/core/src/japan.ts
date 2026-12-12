@@ -23,6 +23,9 @@ export const STEP_MARK: Record<PipelineStep, { kind: 'stage' | 'inside' | 'auto'
   balance: { kind: 'stage', stage: 'paid' }, originals: { kind: 'stage', stage: 'documents_sent' }, arrived: { kind: 'stage', stage: 'arrived' },
 }
 
+/** Steps that have a page of their own: they are completed there, and the car page only shows the checks (ticked by the system) and a button to that page. */
+export const PAGE_STEPS: PipelineStep[] = ['invoice', 'port']
+
 /** What has to be done at each step: ticked by staff, shown on the car file and its overview. */
 export const STEP_TASKS: Record<PipelineStep, { key: string; en: string; ja: string }[]> = {
   order: [{ key: 'record', en: 'Dealer, car and offer recorded', ja: 'ディーラー・車両・上限額を登録' }, { key: 'deposit_terms', en: 'Deposit amount agreed', ja: '手付金額を合意' }],

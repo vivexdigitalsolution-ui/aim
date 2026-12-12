@@ -120,8 +120,9 @@ const stagesOf = (f: any) => steps.value.filter((s) => s.file_id === f.id && (s.
 const insideOf = (f: any) => progress.value.filter((p) => p.file_id === f.id && p.round === (f.round ?? 1)).map((p) => p.step)
 const where = (f: any) => standing(f, pipelineOf(f, stagesOf(f), insideOf(f)).now)
 const isOpen = (f: any) => !f.closed_at && (f.result === 'bidding' || f.result === 'won')
-const tabs = computed(() => [{ key: 'open', label: t('Open', '進行中') }, { key: 'closed', label: t('Closed or not won', '完了・不成立') }, { key: 'all', label: t('All', 'すべて') }])
-const inTab = (f: any, k: string) => k === 'all' || (k === 'open') === isOpen(f)
+const tabs = computed(() => [{ key: 'open', label: t('Open', '進行中') }, { key: 'toinv', label: t('To invoice', '請求書待ち') }, { key: 'closed', label: t('Closed or not won', '完了・不成立') }, { key: 'all', label: t('All', 'すべて') }])
+const toInvoice = (f: any) => isOpen(f) && f.result === 'won' && pipelineOf(f, stagesOf(f), insideOf(f)).now === 'invoice'
+const inTab = (f: any, k: string) => k === 'all' || (k === 'toinv' ? toInvoice(f) : (k === 'open') === isOpen(f))
 const countOf = (k: string) => files.value.filter((f) => inTab(f, k)).length
 const sort = ref('new')
 const sorts = computed(() => [{ key: 'new', label: t('Newest first', '新しい順') }, { key: 'no_asc', label: t('JP number, low to high', 'JP番号 昇順') }, { key: 'no_desc', label: t('JP number, high to low', 'JP番号 降順') }, { key: 'bought_new', label: t('Purchase date, newest', '購入日 新しい順') }, { key: 'bought_old', label: t('Purchase date, oldest', '購入日 古い順') }, { key: 'due', label: t('Payment due, soonest', '支払期限 近い順') }, { key: 'car_asc', label: t('Car title, A to Z', '車名 A→Z') }, { key: 'car_desc', label: t('Car title, Z to A', '車名 Z→A') }])
