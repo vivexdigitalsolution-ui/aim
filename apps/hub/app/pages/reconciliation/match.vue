@@ -81,13 +81,26 @@
 
         <!-- ── MONEY OUT ── -->
         <template v-else>
-          <p class="muted small">Money that left the account. Kept for the record. Matching payouts and refunds comes later.</p>
+          <p class="muted small">Money that left the account. Match each transfer to the payment recorded on the Payables page: its invoices are then cleared and the bank fee becomes a cost of the cars.</p>
           <p v-if="outLines === null" class="muted"><span class="spin" aria-hidden="true"></span>Loading ...</p>
           <p v-else-if="!outLines.length" class="card muted">No money out in the last 120 days.</p>
           <div class="stack wide">
             <article v-for="l in outLines" :key="l.id" class="item line out">
               <div class="r1"><span class="sdate">{{ omDay(l.tx_date) }}</span><b class="amt neg">−{{ yen(l.out_amt) }}</b></div>
               <div class="sdesc">{{ l.description }}</div>
+              <div v-if="l.payment" class="muted small">Matched: payment to {{ l.payment.payee }}<template v-if="l.payment.reference"> · ref {{ l.payment.reference }}</template>
+                <button type="button" class="ac small mlink" :disabled="busy" @click="unmatchOut(l.payment.id)">Undo</button></div>
+              <div v-else-if="l.status !== 'open'" class="muted small">{{ l.note || 'Set aside' }}</div>
+              <template v-else-if="!l.charge_for">
+                <button v-if="outSel !== l.id" type="button" class="ac small mlink" @click="outSel = l.id">Match to a payment →</button>
+                <div v-else class="mpick">
+                  <p v-if="!outPays.length" class="muted small">No payment is waiting for this account. Record the payment on the Payables page first.</p>
+                  <button v-for="x in outPays" :key="x.id" type="button" class="mpay" :class="{ hit: x.amount === l.out_amt || x.amount + x.fee === l.out_amt }" :disabled="busy" @click="matchOut(l, x)">
+                    <span><b>{{ x.payee }}</b><span class="muted small">{{ x.invoices }} · sent {{ omDay(x.paid_on) }}<template v-if="x.reference"> · ref {{ x.reference }}</template></span></span>
+                    <span class="r"><b>{{ yen(x.amount) }}</b><span v-if="x.fee" class="muted small">+ fee {{ yen(x.fee) }}</span></span></button>
+                  <button type="button" class="ac small mlink" @click="outSel = ''">Cancel</button>
+                </div>
+              </template>
             </article>
           </div>
         </template>
@@ -102,6 +115,7 @@ const db = useDb(), route = useRoute(), router = useRouter()
 const yen = (n: unknown) => '¥' + Math.round(Number(n) || 0).toLocaleString('en-US')
 const loading = ref(true), err = ref(''), msg = ref(''), busy = ref(false)
 const banks = ref<any[]>([]), acct = ref(''), recon = ref<any>(null), openLines = ref<any[]>([]), doneLines = ref<any[] | null>(null), outLines = ref<any[] | null>(null)
+const outSel = ref(''), outPays = ref<any[]>([])
 const tab = ref<'open' | 'done' | 'out'>('open'), line = ref<any>(null), picked = ref<Record<string, boolean>>({})
 
 // our records, one item per transfer (a combined transfer is one item that pays several invoices)
@@ -148,9 +162,25 @@ async function loadAll() {
 }
 async function ensure(v: 'done' | 'out') {
   if (v === 'done' && doneLines.value === null) { const r = await db.rpc('bank_lines_list', { p_account: acct.value, p_view: 'in_done' }); if (r.error) err.value = r.error.message; else doneLines.value = (r.data as any[]) || [] }
-  if (v === 'out' && outLines.value === null) { const r = await db.rpc('bank_lines_list', { p_account: acct.value, p_view: 'out' }); if (r.error) err.value = r.error.message; else outLines.value = (r.data as any[]) || [] }
+  if (v === 'out' && outLines.value === null) { const [r, w] = await Promise.all([db.rpc('pay_out_lines', { p_account: acct.value }), db.rpc('pay_open_payments', { p_account: acct.value })]); if (r.error || w.error) err.value = /pay_out_lines|pay_open_payments/.test((r.error || w.error)!.message) ? 'Run supabase/migrations/144_payments_out.sql in the Supabase SQL Editor first.' : (r.error || w.error)!.message; else { outLines.value = (r.data as any[]) || []; outPays.value = (w.data as any[]) || [] } }
 }
 async function pickAcct(id: string) { acct.value = id; router.replace({ query: { a: id } }); line.value = null; picked.value = {}; msg.value = ''; await loadAll(); if (tab.value !== 'open') await ensure(tab.value) }
+async function matchOut(l: any, x: any) {
+  busy.value = true; err.value = ''; msg.value = ''
+  const { error } = await db.rpc('pay_bank_match', { p_line: l.id, p_payment: x.id })
+  busy.value = false
+  if (error) { err.value = error.message; return }
+  msg.value = `Matched ${yen(l.out_amt)} to the payment to ${x.payee}. Its invoices are cleared.`; outSel.value = ''
+  outLines.value = null; await ensure('out')
+}
+async function unmatchOut(id: string) {
+  if (!(await askYes('Undo this match? The payment goes back to waiting for the bank, and the bank fee cost is removed.', { ok: 'Undo match', danger: true }))) return
+  busy.value = true; err.value = ''
+  const { error } = await db.rpc('pay_bank_unmatch', { p_payment: id })
+  busy.value = false
+  if (error) { err.value = error.message; return }
+  outLines.value = null; await ensure('out')
+}
 async function reconcile() {
   const l = line.value
   if (!l || !pickedIds.value.length) return
@@ -219,4 +249,9 @@ onMounted(async () => {
 @media (max-width: 760px) {
   .actbar { bottom: calc(76px + env(safe-area-inset-bottom)); border: 1px solid var(--line); border-radius: 12px; margin: 0 0 12px; }
 }
+.mlink { background: none; border: 0; cursor: pointer; font: inherit; padding: 4px 0 }
+.mpick { display: flex; flex-direction: column; gap: 6px; margin-top: 6px }
+.mpay { display: flex; justify-content: space-between; gap: 12px; text-align: left; padding: 10px 12px; border: 1px solid var(--line, #333); border-radius: 10px; background: transparent; color: inherit; font: inherit; cursor: pointer }
+.mpay.hit { border-color: var(--ok, #4fc27a); background: rgba(79, 194, 122, 0.08) }
+.mpay span { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere } .mpay .r { text-align: right }
 </style>

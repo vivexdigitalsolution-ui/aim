@@ -17,6 +17,9 @@
           <label class="f">Due date<input v-model="f.due_date" type="date" /><span class="muted small">{{ dueHint }}</span></label>
           <label class="f">Pay to account<select v-model="f.bank_id"><option value="">Not chosen</option><option v-for="b in (payee?.banks || []).filter((x: any) => x.active)" :key="b.id" :value="b.id">{{ b.purpose }} · {{ [b.bank_name, b.branch, b.account_no].filter(Boolean).join(' ') }}</option></select></label>
           <label class="f">Total printed on the invoice (to check)<input v-model="f.check_total" inputmode="numeric" placeholder="Optional" /></label>
+          <label class="f omwide">Invoice file (PDF or picture)
+            <input type="file" accept="application/pdf,image/*" :disabled="up" @change="pickFile" />
+            <span v-if="up" class="muted small">Uploading ...</span><span v-else-if="file.path" class="muted small">{{ file.name }}</span></label>
           <label class="f omwide">Note<input v-model="f.note" /></label>
         </div>
       </div>
@@ -46,13 +49,14 @@
         <span>Invoice total</span><b>{{ yen(total) }}</b>
         <span v-if="checkNum != null" :class="checkNum === total ? 'pyok' : 'pybad'">{{ checkNum === total ? 'Matches the invoice ✓' : 'Does not match ' + yen(checkNum) + ' (difference ' + yen(total - checkNum) + ')' }}</span>
       </div>
-      <div class="pyact"><button class="btn omb" :disabled="busy">{{ busy ? 'Saving ...' : 'Save purchase invoice' }}</button><NuxtLink to="/payables" class="btn ghost">Cancel</NuxtLink></div>
+      <div class="pyact"><button class="btn omb" :disabled="busy || up">{{ busy ? 'Saving ...' : 'Save purchase invoice' }}</button><NuxtLink to="/payables" class="btn ghost">Cancel</NuxtLink></div>
     </form>
   </div>
 </template>
 
 <script setup lang="ts">
 import { omDay } from '../../../../../packages/base/app/utils/orderMoney'
+import { payFilePut } from '../../../../../packages/base/app/utils/payFile'
 const db = useDb(), route = useRoute(), router = useRouter()
 const yen = (n: unknown) => '¥' + Math.round(Number(n) || 0).toLocaleString('en-US')
 const KINDS = [{ key: 'car_price', label: 'Car price', refundable: false }, { key: 'auction_fee', label: 'Auction / bid fee', refundable: false }, { key: 'relisting', label: 'Relisting fee', refundable: false }, { key: 'transport', label: 'Transport', refundable: false },
@@ -61,6 +65,13 @@ const editId = computed(() => String(route.query.id || ''))
 const payees = ref<any[]>([]), cars = ref<any[]>([]), loading = ref(true), err = ref(''), busy = ref(false), q = ref('')
 const today = new Date().toISOString().slice(0, 10)
 const f = ref<any>({ payee_id: '', venue_id: '', invoice_no: '', invoice_date: today, sale_date: '', due_date: '', bank_id: '', check_total: '', note: '' })
+const up = ref(false), file = ref({ path: '', name: '' })
+async function pickFile(e: Event) {
+  const x = (e.target as HTMLInputElement).files?.[0]; if (!x) return
+  up.value = true; err.value = ''
+  try { file.value = { path: await payFilePut(db, x, x.name), name: x.name } } catch (z: any) { err.value = z.message }
+  up.value = false
+}
 const sel = ref(new Set<string>()), lines = ref<Record<string, any[]>>({})
 const payee = computed(() => payees.value.find((p) => p.id === f.value.payee_id) || null)
 const newLine = (kind: string) => ({ kind, label: '', amount: '', tax: '', refundable: !!KINDS.find((k) => k.key === kind)?.refundable })
@@ -101,6 +112,7 @@ onMounted(async () => {
     const g = await db.rpc('pay_invoice_get', { p_id: editId.value })
     if (g.error || !g.data) { loading.value = false; err.value = g.error?.message || 'Invoice not found'; return }
     const d: any = g.data
+    file.value = { path: d.file_path || '', name: d.file_name || '' }
     f.value = { payee_id: d.payee_id, venue_id: d.venue_id || '', invoice_no: d.invoice_no || '', invoice_date: d.invoice_date, sale_date: d.sale_date || '', due_date: d.due_date || '', bank_id: d.bank_id || '', check_total: '', note: d.note || '' }
     for (const l of d.lines) { if (!l.file_id) continue; sel.value.add(l.file_id); (lines.value[l.file_id] ||= []).push({ kind: l.kind, label: l.label, amount: String(l.amount), tax: l.tax ? String(l.tax) : '', refundable: l.refundable }) }
     sel.value = new Set(sel.value)
@@ -116,7 +128,8 @@ async function save() {
   busy.value = true
   const payload = { ...f.value, id: editId.value || null, check_total: checkNum.value == null ? null : checkNum.value,
     lines: selCars.value.flatMap((c) => (lines.value[c.id] || []).filter((l) => num(l.amount) + num(l.tax) > 0).map((l) => ({ file_id: c.id, kind: l.kind, label: l.kind === 'other' ? l.label : KINDS.find((k) => k.key === l.kind)?.label, amount: num(l.amount), tax: num(l.tax), refundable: l.refundable }))) }
-  const { error } = await db.rpc('pay_invoice_save', { p: payload })
+  const { data: nid, error } = await db.rpc('pay_invoice_save', { p: payload })
+  if (!error && (file.value.path || editId.value)) await db.rpc('pay_invoice_file', { p_id: nid as string, p_path: file.value.path, p_name: file.value.name })
   busy.value = false
   if (error) { err.value = error.message; return }
   await router.push('/payables?saved=1')

@@ -1,13 +1,15 @@
 <template>
   <div class="om pyl">
-    <div class="pyhead"><h1>Payables</h1><div class="pyhb"><NuxtLink to="/payables/payees" class="btn ghost">Payees</NuxtLink><NuxtLink to="/payables/new" class="btn omb">+ Key in purchase invoice</NuxtLink></div></div>
+    <div class="pyhead"><h1>Payables</h1><div class="pyhb"><NuxtLink to="/payables/payees" class="btn ghost">Payees</NuxtLink><NuxtLink to="/payables/pay" class="btn ghost">Record payment</NuxtLink><NuxtLink to="/payables/new" class="btn omb">+ Key in purchase invoice</NuxtLink></div></div>
     <p class="sub">Invoices suppliers send us: auction houses, shipping, insurance, transport. Key in each invoice with the cars it covers; the due date comes from the payee's term. Payments and bank matching come next.</p>
+    <div v-if="route.query.paid" class="okmsg" role="status" style="margin-bottom: 10px">Payment recorded. It is floating until Accounts match it to the bank statement.</div>
     <div v-if="route.query.saved" class="okmsg" role="status" style="margin-bottom: 10px">Purchase invoice saved. Its lines are now confirmed costs on the cars.</div>
     <div v-if="err" class="err" role="alert" style="margin-bottom: 10px">{{ err }}</div>
     <div v-if="loading" class="muted"><span class="spin" aria-hidden="true"></span>Loading ...</div>
     <template v-else>
       <div class="pyt4">
         <div class="card pytile"><div class="muted small">We still owe</div><b>{{ yen(sum.owed) }}</b></div>
+        <div class="card pytile"><div class="muted small">Paid, not cleared in bank</div><b :class="{ pywarn: sum.float > 0 }">{{ yen(sum.float) }}</b></div>
         <div class="card pytile"><div class="muted small">Due in the next 7 days</div><b>{{ yen(sum.week) }}</b></div>
         <div class="card pytile"><div class="muted small">Overdue</div><b :class="{ pybad: sum.late > 0 }">{{ yen(sum.late) }}</b></div>
         <div class="card pytile"><div class="muted small">Cars waiting for an invoice</div><b :class="{ pywarn: awaiting.length }">{{ awaiting.length }}</b></div>
@@ -27,7 +29,7 @@
             <span class="pyc2" data-l="Cars">{{ i.cars || 'No car on this invoice' }}</span>
             <span class="pyc3" data-l="Due">{{ i.due_date ? day(i.due_date) : 'No due date' }}</span>
             <span class="pyc4" data-l="Still to pay"><b>{{ yen(i.owed) }}</b><span class="muted small">of {{ yen(i.total) }}</span></span>
-            <span class="pyc5"><span v-if="i.late_days > 0" class="chip bad">{{ i.late_days }} days late</span></span>
+            <span class="pyc5"><span v-if="i.late_days > 0" class="chip bad">{{ i.late_days }} days late</span><span v-if="i.floating > 0" class="chip warn">Floating {{ yen(i.floating) }}</span><span v-if="i.owed <= 0" class="chip ok">Paid</span></span>
           </NuxtLink>
         </div>
       </template>
@@ -68,7 +70,7 @@ const termText = (x: any) => !x.term_kind ? 'Term not set' : x.term_kind === 'da
 const payees = ref<any[]>([]), awaiting = ref<any[]>([]), loading = ref(true), err = ref(''), tab = ref('payee')
 const today = new Date(); today.setHours(0, 0, 0, 0)
 const dueSoon = computed(() => payees.value.flatMap((p) => p.invoices.map((i: any) => ({ ...i, payee: p.name }))).filter((i: any) => i.due_date && new Date(i.due_date + 'T00:00:00').getTime() <= today.getTime() + 7 * 86400000).sort((a: any, b: any) => a.due_date.localeCompare(b.due_date)))
-const sum = computed(() => ({ owed: payees.value.reduce((a, p) => a + Number(p.owed), 0), week: dueSoon.value.filter((i: any) => i.late_days <= 0).reduce((a: number, i: any) => a + Number(i.owed), 0), late: payees.value.flatMap((p) => p.invoices).filter((i: any) => i.late_days > 0).reduce((a: number, i: any) => a + Number(i.owed), 0) }))
+const sum = computed(() => ({ float: payees.value.reduce((a, p) => a + Number(p.floating || 0), 0), owed: payees.value.reduce((a, p) => a + Number(p.owed), 0), week: dueSoon.value.filter((i: any) => i.late_days <= 0).reduce((a: number, i: any) => a + Number(i.owed), 0), late: payees.value.flatMap((p) => p.invoices).filter((i: any) => i.late_days > 0).reduce((a: number, i: any) => a + Number(i.owed), 0) }))
 onMounted(async () => {
   const { data, error } = await db.rpc('pay_list')
   loading.value = false
@@ -81,7 +83,7 @@ onMounted(async () => {
 <style scoped>
 .pyhead { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap }
 .pyhb { display: flex; gap: 10px; flex-wrap: wrap }
-.pyt4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 12px 0 }
+.pyt4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin: 12px 0 }
 .pytile { padding: 14px } .pytile b { display: block; font-size: 22px; margin-top: 6px }
 .pybad { color: var(--bad, #ff5a4f) } .pywarn { color: var(--warn, #f0b23c) }
 .pytabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0 10px }
