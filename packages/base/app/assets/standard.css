@@ -1,0 +1,16 @@
+/* One size for every button, input and select, in every app. Written with !important on purpose: many pages have their own old sizes
+   and this file is the single place to change them. Tabs, chips and segmented buttons are not .btn and keep their own look.
+   Desktop: button 40, small button 32, field 40.  Phone (touch): button 44, small button 36, field 44. */
+:root { --ctl-h: 40px; --ctl-h-sm: 32px; --ctl-r: 10px }
+@media (max-width: 640px) { :root { --ctl-h: 44px; --ctl-h-sm: 36px } }
+
+.btn, .omb { display: inline-flex !important; align-items: center !important; justify-content: center !important; box-sizing: border-box !important; height: var(--ctl-h) !important; min-height: 0 !important; padding: 0 18px !important;
+  border-radius: var(--ctl-r) !important; font-size: 14px !important; font-weight: 600 !important; line-height: 1 !important; white-space: nowrap; text-decoration: none; cursor: pointer }
+.btn.sm, .btn.small { height: var(--ctl-h-sm) !important; padding: 0 12px !important; font-size: 13px !important }
+.btn:disabled { opacity: .5; cursor: default }
+
+input:not([type=checkbox], [type=radio], [type=file], [type=range], [type=color], [type=hidden]):not(.apw input):not(.afield input), select {
+  box-sizing: border-box !important; height: var(--ctl-h) !important; min-height: 0 !important; padding-top: 0 !important; padding-bottom: 0 !important; border-radius: var(--ctl-r) !important; font-size: 14px !important }
+select { padding-right: 30px !important }
+textarea { box-sizing: border-box; border-radius: var(--ctl-r) !important; font-size: 14px !important; padding: 10px 12px !important; min-height: 84px }
+@media (max-width: 640px) { input:not([type=checkbox], [type=radio], [type=file], [type=range], [type=color], [type=hidden]):not(.apw input):not(.afield input), select, textarea { font-size: 16px !important } } /* 16 stops phones zooming in on focus */

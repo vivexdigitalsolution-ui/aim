@@ -11,8 +11,7 @@
       </div>
       <p class="muted small nwnote">{{ kind === 'dealer' ? 'An AP holder wants a car in yen. This makes the car file and the order.' : 'PAW-J buys the car first. No dealer yet: when a buyer is found, open the car file and enter the dealer and their price.' }}</p>
 
-      <div class="card" aria-label="Car and order">
-        <h2>Car and order</h2>
+      <div class="card nwcard" aria-label="Car">
         <h3 class="nwsub">Car</h3>
         <div class="nwseg" role="tablist" aria-label="How to enter the car">
           <button type="button" role="tab" :aria-selected="!byHand" :class="{ on: !byHand }" @click="byHand = false">Pick from car list</button>
@@ -44,6 +43,9 @@
             <span class="muted small">Decides whether the port step needs the deregistration.</span></label>
         </div>
 
+      </div>
+
+      <div class="card nwcard" aria-label="Auction">
         <h3 class="nwsub">Auction</h3>
         <div class="nwgrid">
           <label v-if="platforms.length" class="f">Auction platform<select v-model="form.platform_id" @change="form.venue_id = null; form.location = ''"><option :value="null">Choose</option><option v-for="p in platforms" :key="p.id" :value="p.id">{{ p.name }}</option></select></label>
@@ -56,6 +58,9 @@
           <label class="f">Payment due date<input v-model="form.auction_due" type="date" /><span class="muted small">The deadline to pay the auction house (USS, TAA, ASNET ...).</span></label>
         </div>
 
+      </div>
+
+      <div class="card nwcard nwlast" aria-label="Order and amount">
         <h3 class="nwsub">Order and amount</h3>
         <div class="nwgrid">
           <label v-if="kind === 'dealer'" class="f">Order came from<select v-model="form.source"><option value="whatsapp">WhatsApp</option><option value="phone">Phone</option></select></label>
@@ -85,7 +90,7 @@
         <label class="f">Note (staff only)<textarea v-model="form.note" rows="3" /></label>
       </div>
       <div v-if="formErr" class="err" role="alert">{{ formErr }}</div>
-      <div class="nwact"><button class="btn omb" :disabled="busy">{{ busy ? 'Saving ...' : 'Save order' }}</button><NuxtLink to="/sales-orders" class="btn ghost">Cancel</NuxtLink></div>
+      <div class="nwact nwbar"><button class="btn" :disabled="busy">{{ busy ? 'Saving ...' : 'Save order' }}</button><NuxtLink to="/sales-orders" class="btn ghost">Cancel</NuxtLink></div>
     </form>
   </div>
 </template>
@@ -209,12 +214,15 @@ onMounted(async () => {
 .nwseg button:hover { background: rgba(255, 255, 255, 0.05) }
 .nwseg button.on { background: var(--accent, #ff6a33); color: #fff }
 .nwnote { margin: 0 0 10px }
-.nwsub { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--mu, #9a9a9a); margin: 18px 0 8px }
+.nwsub { font-size: 15px; font-weight: 700; color: #fff; margin: 0 0 8px }
+.nwcard { margin-top: 0; border-radius: 0; border-top-width: 0 } .nwseg + .nwnote + .nwcard, .nwnote + .nwcard { border-top-width: 1px; border-radius: 14px 14px 0 0 } .nwcard.nwlast { border-radius: 0 0 14px 14px }
 .nwgrid { margin-top: 12px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px }
 .nwgrid .f { margin-top: 0 } .nwwide { grid-column: 1 / -1 }
 .nwfound { display: grid; gap: 4px; max-height: 220px; overflow-y: auto; margin: 6px 0 }
 .nwfound button { text-align: left; background: transparent; border: 1px solid var(--line, #333); border-radius: 10px; padding: 8px 10px; cursor: pointer; color: inherit; font: inherit }
 .nwcur { position: relative; display: block } .nwcur i { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); font-style: normal; color: var(--mu, #9a9a9a); pointer-events: none } .nwcur :deep(input) { padding-left: 28px }
+.nwbar { margin: 16px 0 28px; gap: 12px }
+@media (max-width: 640px) { .nwbar .btn { flex: 1 } }
 .nwdep { margin: 10px 0 }
 .nwcif { display: grid; gap: 8px; border: 1px solid var(--line, #333); border-radius: 10px; padding: 12px; margin: 10px 0 }
 .nwwarn { color: var(--warn, #f0b23c) }
