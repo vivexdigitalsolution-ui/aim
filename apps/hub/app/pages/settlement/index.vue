@@ -38,15 +38,13 @@
           </button>
           <div class="sgbar" aria-hidden="true"><span class="sgb1" :style="{ width: pct(g.cleared, g.total) + '%' }" /><span class="sgb2" :style="{ width: pct(g.float, g.total) + '%' }" /></div>
           <template v-if="open[g.key] !== false">
-            <NuxtLink v-for="o in g.orders" :key="o.id" :to="'/settlement/' + o.id" class="str">
-              <span class="sdealer"><b>{{ o.no }}<template v-if="o.invoice_no"> · invoice {{ o.invoice_no }}</template></b><span class="muted small">{{ o.car || '—' }}</span></span>
-              <span class="sdue" data-l="Next due">{{ o.next_due ? omDay(o.next_due) : '—' }}</span>
-              <span class="samt r" data-l="Still to receive"><b :class="{ bad: o.late_days > 0 }">{{ yen(o.outstanding) }}</b><span class="muted small">of {{ yen(o.total) }}</span></span>
-              <span class="schips">
-                <span v-if="o.late_days > 0" class="chip bad">{{ o.late_days }} days late</span>
-                <span v-if="o.floating > 0" class="chip warn">Floating {{ yen(o.floating) }}</span>
-                <span v-if="!(o.late_days > 0) && !(o.floating > 0)" class="muted small">On time</span>
-              </span>
+            <NuxtLink v-for="o in g.orders" :key="o.id" :to="'/settlement/' + o.id" class="str sgrow">
+              <span class="sdealer"><b>{{ o.no }}<template v-if="o.invoice_no"> · invoice {{ o.invoice_no }}</template></b><span class="muted small">{{ o.car || '—' }}</span>
+                <span class="small sgdue"><span class="muted">{{ dueOf(o).label }}</span> {{ dueOf(o).date ? omDay(dueOf(o).date) : '—' }}<span v-if="o.late_days > 0" class="chip bad">{{ o.late_days }} days late</span><span v-else-if="dueOf(o).date" class="muted"> · on time</span></span></span>
+              <span class="sgm" data-l="Invoiced"><b>{{ yen(o.total) }}</b></span>
+              <span class="sgm" data-l="Cleared"><b :class="{ sgok: o.total - o.outstanding > 0 }">{{ yen(o.total - o.outstanding) }}</b></span>
+              <span class="sgm" data-l="Floating"><b :class="{ sgwarn: o.floating > 0 }">{{ yen(o.floating) }}</b></span>
+              <span class="sgm" data-l="Still owes"><b :class="{ sgbad: o.late_days > 0 }">{{ yen(o.outstanding) }}</b></span>
             </NuxtLink>
           </template>
         </div>
@@ -63,6 +61,8 @@ const { can } = useAccess()
 const yen = (n: unknown) => '¥' + Math.round(Number(n) || 0).toLocaleString('en-US')
 const unassigned = ref<any[]>([]), orders = ref<any[]>([]), loading = ref(true), err = ref('')
 const sum = computed(() => ({ out: orders.value.reduce((a, o) => a + Number(o.outstanding), 0), float: orders.value.reduce((a, o) => a + Number(o.floating), 0), late: orders.value.filter((o) => o.late_days > 0).length, unas: unassigned.value.reduce((a, t) => a + Number(t.remaining), 0) }))
+// the next payment still waiting: the deposit while any of it is unpaid, then the balance
+const dueOf = (o: any) => (Number(o.deposit_left) > 0 && o.deposit_due ? { label: 'Deposit due', date: o.deposit_due } : o.balance_due ? { label: 'Balance due', date: o.balance_due } : { label: 'Due', date: o.deposit_due || '' })
 const VIEWS = computed(() => [{ key: 'all', label: 'All dealers', n: build('all').length }, { key: 'late', label: 'Overdue', n: build('late').length }, { key: 'float', label: 'Floating', n: build('float').length }])
 const view = ref('all'), open = ref<Record<string, boolean>>({})
 const pct = (a: number, t: number) => (t > 0 ? Math.min(100, Math.round((a / t) * 100)) : 0)
@@ -75,7 +75,7 @@ function build(v: string) {
     if (!m.has(k)) m.set(k, { key: k, name: o.party_name, orders: [], total: 0, cleared: 0, float: 0, owes: 0, late: 0, next: '' })
     const g = m.get(k)
     g.orders.push(o); g.total += Number(o.total); g.cleared += Number(o.total) - Number(o.outstanding); g.float += Number(o.floating); g.owes += Number(o.outstanding); g.late = Math.max(g.late, Number(o.late_days) || 0)
-    if (o.next_due && (!g.next || o.next_due < g.next)) g.next = o.next_due
+    const dd = dueOf(o).date; if (dd && (!g.next || dd < g.next)) g.next = dd
   }
   return [...m.values()].sort((a, b) => b.late - a.late || b.owes - a.owes)
 }
@@ -134,6 +134,8 @@ onMounted(async () => {
 .sgbar { height: 6px; background: rgba(255, 255, 255, 0.08); margin: 0 16px 12px; border-radius: 4px; overflow: hidden; display: flex }
 .sgb1 { background: var(--ok, #4fc27a) } .sgb2 { background: var(--warn, #f0b23c) }
 @media (max-width: 800px) { .sgh { grid-template-columns: 1fr 1fr } .sgn { grid-column: 1 / -1 } .sgm { text-align: left } }
-.sgd .str { grid-template-columns: minmax(180px, 1.6fr) 120px 150px minmax(150px, 1fr) }
-@media (max-width: 1000px) { .sgd .str { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
+.sgd .sgrow { grid-template-columns: minmax(180px, 1.6fr) repeat(4, minmax(110px, 1fr)); gap: 8px 16px; padding: 12px 16px; align-items: start }
+.sgdue { display: flex; align-items: center; gap: 6px; flex-wrap: wrap }
+.sgrow .sgm b { font-size: 15px; font-weight: 600 } .sgrow .sgm { padding-top: 2px }
+@media (max-width: 800px) { .sgd .sgrow { grid-template-columns: repeat(2, minmax(0, 1fr)) } .sgd .sgrow .sdealer { grid-column: 1 / -1 } .sgrow .sgm::before { content: attr(data-l); display: block; font-size: 11px; color: var(--mu, #9a9a9a); text-transform: uppercase; letter-spacing: .03em } }
 </style>

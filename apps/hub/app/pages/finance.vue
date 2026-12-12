@@ -34,7 +34,7 @@ const out = computed(() => ({ owed: invs.value.reduce((a, i) => a + Number(i.owe
 const weeks = computed(() => {
   const B = [{ key: 'late', label: 'Overdue', f: (n: number | null) => n !== null && n < 0 }, { key: 'w0', label: 'This week (next 7 days)', f: (n: number | null) => n !== null && n >= 0 && n <= 7 }, { key: 'w1', label: 'Next week', f: (n: number | null) => n !== null && n > 7 && n <= 14 },
     { key: 'w2', label: 'Later', f: (n: number | null) => n !== null && n > 14 }, { key: 'none', label: 'No due date', f: (n: number | null) => n === null }]
-  return B.map((b) => ({ key: b.key, label: b.label, in: orders.value.filter((o) => b.f(diff(o.next_due))).reduce((a, o) => a + Number(o.outstanding), 0), out: invs.value.filter((i) => b.f(diff(i.due_date))).reduce((a, i) => a + Number(i.owed), 0) }))
+  return B.map((b) => ({ key: b.key, label: b.label, in: orders.value.filter((o) => b.f(diff(Number(o.deposit_left) > 0 && o.deposit_due ? o.deposit_due : o.balance_due || o.deposit_due || null))).reduce((a, o) => a + Number(o.outstanding), 0), out: invs.value.filter((i) => b.f(diff(i.due_date))).reduce((a, i) => a + Number(i.owed), 0) }))
 })
 onMounted(async () => {
   const [s, p] = await Promise.all([db.rpc('settlement_list'), db.rpc('pay_list')])
