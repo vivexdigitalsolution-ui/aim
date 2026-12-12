@@ -6,40 +6,64 @@
     </div>
 
     <ScrollRow><ol class="pipe" :aria-label="t('Steps', 'ステップ')">
-      <li v-for="(k, i) in line.steps" :key="k" :class="{ done: line.done[k], now: line.now === k, view: shown === k }" tabindex="0" :aria-current="line.now === k ? 'step' : undefined" @click="shown = k" @keydown.enter="shown = k">
-        <div class="dot">{{ line.done[k] ? '✓' : i + 1 }}</div>
-        <div class="lb">{{ pipe(k) }}</div>
-        <div class="dt">{{ line.done[k] ? dateOf(k) : line.now === k ? t('now', '現在') : '' }}</div>
+      <li v-for="(k, i) in visible" :key="k" :class="{ done: line.done[k], now: line.now === k, view: shown === k, lostx: lost && k === 'won' }" tabindex="0" :aria-current="line.now === k ? 'step' : undefined" @click="shown = k" @keydown.enter="shown = k">
+        <div class="dot">{{ lost && k === 'won' ? '✕' : line.done[k] ? '✓' : i + 1 }}</div>
+        <div class="lb">{{ lost && k === 'won' ? t('Lost', '不成立') : pipe(k) }}</div>
+        <div class="dt">{{ lost && k === 'won' ? t('closed', '終了') : line.done[k] ? dateOf(k) : line.now === k ? t('now', '現在') : '' }}</div>
       </li>
     </ol></ScrollRow>
 
     <div class="nowbox" :class="{ other: shown !== line.now }">
       <div class="row wrap" style="gap: 8px; align-items: baseline">
-        <b class="ttl">{{ shown === line.now ? t('Now: ', '現在: ') : line.done[shown] ? t('Done: ', '完了: ') : t('Later: ', '今後: ') }}{{ pipe(shown) }}</b>
-        <span class="muted small">{{ blurb(shown) }}</span>
+        <b v-if="lost && shown === 'won'" class="ttl">{{ t('Lost at the auction · closed', '落札できず・終了') }}</b>
+        <b v-else class="ttl">{{ shown === line.now ? t('Now: ', '現在: ') : line.done[shown] ? t('Done: ', '完了: ') : t('Later: ', '今後: ') }}{{ pipe(shown) }}</b>
+        <span class="muted small">{{ lost && shown === 'won' ? (file.lost_price_jpy != null ? t('The car went up to ', '最終価格 ') + yen(file.lost_price_jpy) + '.' : t('No price was recorded.', '価格の記録なし。')) : blurb(shown) }}</span>
       </div>
-      <div class="check">
-        <label v-for="x in tasks" :key="x.key" :class="{ on: isOn(x.key) }"><input type="checkbox" :checked="isOn(x.key)" :disabled="busy || ended || locked" @change="emit('tick', shown + '.' + x.key, ($event.target as HTMLInputElement).checked)" /> {{ t(x.en, x.ja) }}</label>
+      <div v-if="!(lost && shown === 'won')" class="check">
+        <label v-for="x in chips" :key="x.key" :class="{ on: isOn(x.key) }"><input type="checkbox" :checked="isOn(x.key)" :disabled="busy || ended" :tabindex="taskLocked(x.key) ? -1 : undefined" :class="{ ro: taskLocked(x.key) }" @click="taskLocked(x.key) && $event.preventDefault()" @change="tickTask(x.key, ($event.target as HTMLInputElement).checked)" /> {{ t(x.en, x.ja) }}</label>
+      </div>
+      <div v-if="shown === 'won' && !lost" class="insp">
+        <b>{{ t('Inspection', '検査') }}</b>
+        <div class="resseg" role="radiogroup" :aria-label="t('Inspection', '検査')">
+          <button type="button" role="radio" :aria-checked="inspDone" :class="{ on: inspDone }" :disabled="busy || ended" @click="setInsp(true)">{{ t('Done', '実施') }}</button>
+          <button type="button" role="radio" :aria-checked="!inspDone" :class="{ on: !inspDone }" :disabled="busy || ended" @click="setInsp(false)">{{ t('Skipped', '検査なし') }}</button>
+        </div>
+        <span class="small muted">{{ inspChosen ? t('Saved. You can change it.', '保存済み。変更できます。') : t('Press Done or Skipped to confirm. The checklist above ticks once you choose.', '「実施」か「検査なし」を押して確定してください。選ぶと上のチェックが付きます。') }}</span>
+      </div>
+      <div v-if="shown === 'bidding' && file.result === 'bidding' && isStaff && !file.bid_id" class="resbox">
+        <b class="restitle">{{ t('Auction result', 'オークション結果') }}</b>
+        <div class="resline">
+        <div class="resseg" role="radiogroup" :aria-label="t('Result', '結果')">
+          <button type="button" role="radio" :aria-checked="pick === 'won'" :class="{ on: pick === 'won' }" @click="pick = 'won'">{{ t('Won', '落札') }}</button>
+          <button type="button" role="radio" :aria-checked="pick === 'lost'" :class="{ on: pick === 'lost' }" @click="pick = 'lost'">{{ t('Lost', '不成立') }}</button>
+        </div>
+        <div v-if="pick" class="resrow">
+          <label class="f" style="margin: 0">{{ pick === 'won' ? t('Winning price', '落札価格') : t('Price it went up to', '最終価格') }}<span class="rescur"><i>¥</i><NumInput v-model="pickPrice" /></span></label>
+          <button type="button" class="btn" :disabled="busy || !pickPrice" @click="emit('result', { result: pick, price: pickPrice! })">{{ pick === 'won' ? t('Save: won', '保存: 落札') : t('Save: lost and close', '保存: 不成立で終了') }}</button>
+        </div>
+        </div>
       </div>
       <NuxtLink v-if="shown === 'port' && isStaff && file.result === 'won'" :to="'/japan/port/' + file.id" class="gobtn" :class="{ ghost: line.done.port }">
         <span>{{ line.done.port ? t('Go to At port page', '港ページへ') : t('Go to At port page to complete this step', '港ページへ移動してこの工程を完了') }}</span><svg class="gochev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9.500 5 7 7-7 7" /></svg>
       </NuxtLink>
       <div v-if="shown === 'won' && isStaff && file.result === 'won'" class="invbox">
+        <div class="invhead">{{ t('Supplier purchase invoice', '仕入請求書(仕入先)') }}</div>
         <div v-for="x in purchases" :key="x.id" class="invline"><span>{{ t('Purchase invoice', '仕入請求書') }} <b>{{ x.payee }} · {{ x.invoice_no || x.no }}</b></span><span class="chip" :class="x.cleared >= x.total ? 'ok' : x.floating > 0 ? 'warn' : 'bad'">{{ x.cleared >= x.total ? t('paid', '支払済み') : x.floating > 0 ? t('floating', '振込中') : t('to pay', '未払い') }}</span><b>{{ yen(x.car_total) }}</b>
           <NuxtLink :to="'/payables/' + x.id" class="gobtn"><span>{{ t('Go to Purchase invoice', '仕入請求書へ') }}</span><svg class="gochev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9.500 5 7 7-7 7" /></svg></NuxtLink></div>
         <NuxtLink :to="'/payables/new?car=' + file.id" class="gobtn"><span>{{ purchases.length ? t('Key in another purchase invoice', '仕入請求書をもう1件入力') : t('Go to Purchase to key in the supplier invoice', '仕入ページへ移動して請求書を入力') }}</span><svg class="gochev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9.500 5 7 7-7 7" /></svg></NuxtLink>
       </div>
-      <div v-if="shown === 'invoice' && isStaff && file.result === 'won'" class="invbox">
+      <div v-if="shown === 'won' && isStaff && file.result === 'won' && !stockFree" class="invbox">
+        <div class="invhead">{{ t('Dealer invoice (sales)', 'ディーラー請求書(販売)') }}</div>
         <template v-if="inv">
           <div class="invline"><span>{{ t('Invoice', '請求書') }} <b>{{ inv.invoice_no || inv.no }}</b></span><span class="chip" :class="inv.issued ? 'ok' : 'warn'">{{ inv.issued ? t('issued', '発行済み') : t('draft', '下書き') }}</span><b>{{ yen(inv.total) }}</b></div>
           <NuxtLink :to="'/money/' + inv.id" class="gobtn" :class="{ ghost: inv.issued }">
-            <span>{{ inv.issued ? t('Go to Invoice page', '請求書ページへ') : t('Go to Invoice page to complete this step', '請求書ページへ移動してこの工程を完了') }}</span><svg class="gochev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9.500 5 7 7-7 7" /></svg>
+            <span>{{ inv.issued ? t('Go to Invoice page', '請求書ページへ') : t('Go to Invoice page to issue the dealer invoice', '請求書ページへ移動してディーラー請求書を発行') }}</span><svg class="gochev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9.500 5 7 7-7 7" /></svg>
           </NuxtLink>
         </template>
         <template v-else>
           <p class="small muted" style="margin: 0 0 8px">{{ t('The car, buyer, price, CIF and inland are filled in from this car file. The payment term, the company it is made out to and the dates are set on the Invoice page.', '車両・請求先・価格・CIF・陸送費は車両ファイルから自動入力されます。支払条件・請求先の会社・日付は請求書ページで設定します。') }}</p>
           <button type="button" class="gobtn" :disabled="invBusy || busy" @click="makeInvoice">
-            <span>{{ t('Go to Invoice page to complete this step', '請求書ページへ移動してこの工程を完了') }}</span><svg class="gochev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9.500 5 7 7-7 7" /></svg>
+            <span>{{ t('Go to Invoice page to issue the dealer invoice', '請求書ページへ移動してディーラー請求書を発行') }}</span><svg class="gochev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9.500 5 7 7-7 7" /></svg>
           </button>
         </template>
         <div v-if="invErr" class="err" role="alert" style="margin-top: 8px">{{ invErr }}</div>
@@ -94,10 +118,10 @@
 </template>
 
 <script setup lang="ts">
-import { pipelineOf, PAGE_STEPS, STEP_MARK, STEP_TASKS, type PipelineStep } from '@aim/core'
+import { pipelineOf, isStockFree, PAGE_STEPS, STEP_MARK, STEP_TASKS, type PipelineStep } from '@aim/core'
 
 const props = defineProps<{ file: any; stages: any[]; inside: any[]; ticks: Set<string>; money: any; ship: any; problems: any[]; busy?: boolean }>()
-const emit = defineEmits<{ mark: [step: PipelineStep, on: boolean]; tick: [task: string, on: boolean]; changed: [] }>()
+const emit = defineEmits<{ mark: [step: PipelineStep, on: boolean]; tick: [task: string, on: boolean]; changed: []; result: [e: { result: 'won' | 'lost'; price: number }] }>()
 const db = useDb()
 const { isStaff, isAdmin } = useAuth()
 const { t, pipe, yen, today: todayFn } = useJp()
@@ -123,19 +147,50 @@ onMounted(loadInv)
 
 const line = computed(() => pipelineOf(props.file, props.stages.map((s) => s.stage), props.inside.map((p) => p.step)))
 const ended = computed(() => !!props.file.closed_at || props.file.result === 'lost' || props.file.result === 'cancelled')
+const lost = computed(() => props.file.result === 'lost')
+// a lost car stops at step 3, which reads "Lost"
+const visible = computed(() => (lost.value ? line.value.steps.slice(0, line.value.steps.indexOf('won') + 1) : line.value.steps))
+const pick = ref<'won' | 'lost' | ''>(''), pickPrice = ref<number | null>(null)
 const shown = ref<PipelineStep>('order')
-watch(() => line.value.now, (n) => { shown.value = n || line.value.steps[line.value.steps.length - 1]! }, { immediate: true })
+watch(() => [line.value.now, lost.value] as const, ([n, l]) => { shown.value = l ? 'won' : n || line.value.steps[line.value.steps.length - 1]! }, { immediate: true })
 const mark = computed(() => STEP_MARK[shown.value])
 const tasks = computed(() => STEP_TASKS[shown.value])
 // a done step counts all its tasks as done
 const purchases = ref<any[]>([])
-async function loadPurchases() { if (!isStaff.value || props.file.result !== 'won') return; const r = await db.rpc('pay_car_invoices', { p_file: props.file.id }); purchases.value = r.error ? [] : (r.data as any[]) || [] }
+async function loadPurchases() {
+  if (!isStaff.value || props.file.result !== 'won') return
+  const r = await db.rpc('pay_car_invoices', { p_file: props.file.id }); purchases.value = r.error ? [] : (r.data as any[]) || []
+}
 const portSt = ref<any>(null)
 async function loadPort() { if (shown.value !== 'port' || !isStaff.value) return; const r = await db.rpc('port_status', { p_file: props.file.id }); portSt.value = r.error ? null : r.data }
 watch(() => [shown.value, props.file.id, props.stages.length], () => { loadPort(); loadPurchases() })
 onMounted(() => { loadPort(); loadPurchases() })
-const locked = computed(() => PAGE_STEPS.includes(shown.value))       // completed on its own page: the checks here are only shown
-const isOn = (k: string) => line.value.done[shown.value] || (shown.value === 'port' && portSt.value ? !!portSt.value[k] : props.ticks.has(shown.value + '.' + k))
+const locked = computed(() => PAGE_STEPS.includes(shown.value) || shown.value === 'bidding')   // bidding: “Result recorded” follows the saved result; “Bid placed” is ticked on the Bidding desk page       // completed on its own page: the checks here are only shown
+const stockFree = computed(() => isStockFree(props.file))
+// step 3 (Won): only the inspection is ticked by hand; the rest follow from the work done on the purchase and invoice pages
+const manualWon = ['inspection', 'inspection_skip']
+const autoWon = computed<Record<string, boolean>>(() => ({
+  inspection_set: props.ticks.has('won.inspection') || props.ticks.has('won.inspection_skip'),
+  paid_auction: purchases.value.length > 0 && purchases.value.every((x) => Number(x.cleared) >= Number(x.total)),
+  to_port: purchases.value.some((x) => (x.kinds || []).includes('transport')),
+  invoiced: !!inv.value?.issued,
+}))
+const chips = computed(() => (shown.value === 'won' ? tasks.value.filter((x) => !manualWon.includes(x.key)) : tasks.value))
+const inspChosen = computed(() => props.ticks.has('won.inspection') || props.ticks.has('won.inspection_skip'))
+const inspDone = computed(() => props.ticks.has('won.inspection'))
+function setInsp(done: boolean) {
+  if (done === inspDone.value && inspChosen.value) return
+  emit('tick', done ? 'won.inspection' : 'won.inspection_skip', true)
+  const other = done ? 'won.inspection_skip' : 'won.inspection'
+  if (props.ticks.has(other)) emit('tick', other, false)
+}
+const taskLocked = (k: string) => locked.value || (shown.value === 'won' && !manualWon.includes(k))
+function tickTask(k: string, on: boolean) {
+  emit('tick', shown.value + '.' + k, on)
+  // done and skipped exclude each other
+  if (on && shown.value === 'won' && manualWon.includes(k)) { const o = manualWon.find((x) => x !== k)!; if (props.ticks.has('won.' + o)) emit('tick', 'won.' + o, false) }
+}
+const isOn = (k: string) => shown.value === 'won' ? (manualWon.includes(k) ? props.ticks.has('won.' + k) : !!autoWon.value[k]) : line.value.done[shown.value] || (shown.value === 'port' && portSt.value ? !!portSt.value[k] : props.ticks.has(shown.value + '.' + k))
 const portMissing = computed(() => {
   const s = portSt.value; if (!s) return ''
   const m: string[] = []
@@ -152,7 +207,7 @@ function dateOf(k: PipelineStep) {
   return d ? new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }) : ''
 }
 const BLURB: Record<PipelineStep, [string, string]> = {
-  order: ['The order was taken', '受注済み'], bidding: ['Bidding or buying at the auction', 'オークションで入札・購入'], won: ['Won: inspection and transfer to the port', '落札:検査と港への搬送'],
+  order: ['The order was taken', '受注済み'], bidding: ['Bidding or buying at the auction', 'オークションで入札・購入'], won: ['Won: purchase invoice, payment, transfer to the port and the dealer invoice. The next step starts once the purchase invoice is keyed in.', '落札:仕入請求書・支払い・港への搬送・ディーラー請求書。仕入請求書の入力後に次のステップへ進みます。'],
   sold: ['PAW-J stock sold to a buyer', 'PAW-J在庫を買い手に販売'], invoice: ['Make and issue the invoice here. Nothing is sent automatically: send it to the dealer yourself.', 'ここで請求書を作成・発行します。自動送信はされません。ディーラーへは別途お送りください。'], deposit: ['The dealer’s deposit is in our bank', '手付金の入金'],
   port: ['The car is at the port: photos, engine number, spare parts, deregistration, vessel booking and car documents', '港:写真・エンジン番号・付属品・抹消登録・船のブッキング・車両書類'],
   shipped: ['The ship has sailed', '出港済み'], bl: ['The bill of lading is received from the shipping company', '船会社からB/Lを受領'], soft: ['The soft copy of the documents is sent to the dealer', '書類のコピーをディーラーへ送付'], balance: ['The balance is fully in our bank (due 7 days before ETA)', '残金の全額入金(ETAの7日前が期限)'],
@@ -161,7 +216,7 @@ const BLURB: Record<PipelineStep, [string, string]> = {
 const blurb = (k: PipelineStep) => t(BLURB[k][0], BLURB[k][1])
 function autoHint(k: PipelineStep) {
   const h: Partial<Record<PipelineStep, [string, string]>> = {
-    order: ['Done when the order is entered.', '受注登録で完了します。'], bidding: ['Done when the auction result is entered (Deal card).', '落札結果の入力で完了します(取引条件)。'], won: ['Done when you press “Mark won” in the Deal card.', '「落札にする」を押すと完了します。'],
+    order: ['Done when the order is entered.', '受注登録で完了します。'], bidding: ['“Result recorded” ticks by itself when you save the result below. “Bid placed or car bought” is ticked on the Bidding desk.', '「結果を記録」は下で結果を保存すると自動で完了します。「入札または購入」は入札デスクで完了にします。'], won: ['Only “Inspection” is chosen here. The other checks tick by themselves when the purchase invoice is paid and the dealer invoice is issued.', 'ここで手動チェックするのは「検査」のみです。その他は仕入請求書の支払いとディーラー請求書の発行で自動的にチェックされます。'],
     sold: ['Done when you enter the dealer and their price in Car and order.', '「車両・受注内容」でディーラーと価格を入力すると完了します。'], closed: ['Done when you press “Close the case”.', '「案件を完了する」で完了します。'],
   }
   return h[k] ? t(h[k]![0], h[k]![1]) : ''
@@ -222,6 +277,14 @@ async function submit() {
 @media (prefers-reduced-motion: reduce) { .pipe li.now .dot { animation: none; box-shadow: 0 0 0 4px rgba(255, 107, 53, .35); } }
 .lb { font-size: 12px; line-height: 1.25; color: var(--mu); } .pipe li.done .lb { color: var(--tx); } .pipe li.now .lb { color: var(--ac); font-weight: 700; }
 .dt { font-size: 11px; color: var(--mu); margin-top: 2px; min-height: 14px; }
+.resbox { display: grid; gap: 12px; justify-items: start; border: 1px solid var(--line); background: var(--s1, rgba(255, 255, 255, .03)); border-radius: 12px; padding: 14px 16px } .restitle { font-size: 14px }
+.resline { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; width: 100% } .resrow { display: contents } .resrow .f { flex: 1 1 200px; max-width: 360px; min-width: 0 } .resrow .btn { flex: none }
+@media (max-width: 640px) { .resrow .f { max-width: none } .resrow .btn { width: 100% } }
+.resseg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden }
+.resseg button { border: 0; border-right: 1px solid var(--line); background: transparent; color: inherit; font: inherit; font-weight: 600; height: var(--ctl-h, 40px); padding: 0 22px; cursor: pointer } .resseg button:last-child { border-right: 0 }
+.resseg button.on { background: var(--ac); color: #fff }
+.rescur { position: relative; display: block } .rescur i { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); font-style: normal; color: var(--mu); pointer-events: none } .rescur :deep(input) { padding-left: 28px }
+.pipe li.lostx .dot { background: #5a2128; border-color: #b04050; color: #ffb4bb }
 .nowbox { margin-top: 12px; border: 1px solid #6a3a22; background: #221610; border-radius: 12px; padding: 12px 14px; display: grid; gap: 10px; }
 .nowbox.other { border-color: var(--line); background: var(--s2); }
 .nowbox .ttl { color: var(--ac); } .nowbox.other .ttl { color: var(--tx); }
@@ -230,7 +293,10 @@ async function submit() {
 .nowbox.other .check label { background: var(--s1); }
 .check label:hover { border-color: var(--ac); } .check label.on { border-color: var(--ac); color: var(--ac); }
 .check input { accent-color: var(--ac); width: auto; height: auto; }
+.check input.ro { pointer-events: none } /* ticked by the system: shown in the accent colour, not greyed like a disabled box */
 .invbox { margin-top: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--s1, rgba(255, 255, 255, .03)); }
+.insp { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 2px }
+.invhead { font-weight: 700; margin-bottom: 8px }
 .invline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 10px; } .invline b:last-child { margin-left: auto; }
 .invgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; align-items: start; } .invgrid .f { margin: 0; }
 .invbox .act { margin-top: 12px; }

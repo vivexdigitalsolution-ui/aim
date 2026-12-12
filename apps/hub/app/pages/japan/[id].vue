@@ -6,10 +6,10 @@
     <div v-if="loading" class="muted"><span class="spin" aria-hidden="true"></span>{{ t('Loading ...', '読み込み中 ...') }}</div>
     <div v-else-if="!f" class="card muted">{{ t('This file was not found.', 'ファイルが見つかりません。') }}</div>
     <template v-else>
-      <h1>{{ f.no }} · {{ [f.brand, f.model, f.mfg_year].filter(Boolean).join(' ') }}</h1>
+      <h1>{{ f.no }} · {{ [f.brand, f.model, f.grade, f.mfg_year].filter(Boolean).join(' ') }}</h1>
       <p class="sub">{{ partyOf(f) }}<template v-if="f.party_phone"> · {{ f.party_phone }}</template> · {{ source(f.source) }} <span class="chip" :class="where.cls">{{ where.label }}</span></p>
 
-      <JpPipeline :key="'pipe' + f.id + f.round" :file="f" :stages="roundSteps" :inside="inside" :ticks="ticks" :money="moneyNow" :ship="shipNow" :problems="problems" :busy="busy" @mark="onMark" @tick="onTick" @changed="stamp++; load(true)" />
+      <JpPipeline :key="'pipe' + f.id + f.round" :file="f" :stages="roundSteps" :inside="inside" :ticks="ticks" :money="moneyNow" :ship="shipNow" :problems="problems" :busy="busy" @mark="onMark" @tick="onTick" @result="onResult" @changed="stamp++; load(true)" />
 
       <ScrollRow class="tabrow"><div ref="tabsEl" class="tabs" role="tablist" :aria-label="t('Sections', 'セクション')">
         <div ref="pillEl" class="pill" />
@@ -28,6 +28,7 @@
             <div v-if="'purchase_type' in f && f.purchase_type" class="kv"><span>{{ t('Bought by', '仕入方法') }}</span><b>{{ buyType(f.purchase_type) }}</b></div>
             <div v-if="f.result === 'won'" class="kv"><span>{{ t('Purchase date', '購入日') }}</span><b>{{ f.won_at ? fmtMytDateTime(f.won_at) : '—' }}</b></div>
             <div v-if="f.result === 'won'" class="kv"><span>{{ t('Payment due date', '支払期限') }}</span><b>{{ f.auction_due || '—' }}</b></div>
+            <div v-if="f.result === 'lost'" class="kv"><span>{{ t('Lost at the auction. It went up to', '落札できず。最終価格') }}</span><b>{{ f.lost_price_jpy != null ? yen(f.lost_price_jpy) : '—' }}</b></div>
             <template v-if="f.result === 'won'">
               <div class="kv"><span>{{ t('Winning price', '落札価格') }}</span><b>{{ yen(f.won_price_jpy) }}</b></div>
               <div v-if="price" class="kv total"><span>{{ t('Dealer pays for the car', '車両代の請求額') }}</span><b>{{ yen(price.priceJpy) }} <small class="muted">{{ price.cifIncluded ? t('CIF included', 'CIF込み') : t('plus CIF', '+CIF') }}</small></b></div>
@@ -39,9 +40,7 @@
             </template>
             <template v-else-if="!f.closed_at">
               <div v-if="f.result === 'bidding'" class="row wrap act">
-                <label class="f" style="margin: 0">{{ t('Winning price (¥)', '落札価格 (¥)') }}<NumInput v-model="wonPrice" /></label>
-                <button class="btn sm" :disabled="busy || !wonPrice" @click="markWon">{{ t('Mark won', '落札にする') }}</button>
-                <button class="btn ghost sm" :disabled="busy" @click="setResult('lost')">{{ t('Not won', '落札できず') }}</button>
+                <span class="muted small">{{ t('Record the result (won or lost) in “Where this car is”, step 2.', '結果(落札・不成立)は「車両の進捗」のステップ2で入力します。') }}</span>
                 <button class="btn ghost sm down" :disabled="busy" @click="cancelOrder">{{ t('Cancel order', '注文をキャンセル') }}</button>
               </div>
               <div v-else class="act"><button class="btn ghost sm" :disabled="busy" @click="backToBidding">{{ t('Back to bidding', '入札中に戻す') }}</button></div>
@@ -247,13 +246,14 @@ async function save() {
   if (f.value.result === 'won' && 'won_at' in f.value && e.won_local) row.won_at = fromLocal(e.won_local)
   if (await patch(row, false)) msg.value = t('Saved', '保存しました')
 }
-async function markWon() {
-  const over = !f.value.sees_won_price && Number(wonPrice.value) > Number(f.value.offer_jpy)
+function onResult(e: { result: 'won' | 'lost'; price: number }) { return e.result === 'won' ? markWon(e.price) : patch({ result: 'lost', lost_price_jpy: e.price, won_price_jpy: null }) }
+async function markWon(wp: number) {
+  const over = !f.value.sees_won_price && Number(wp) > Number(f.value.offer_jpy)
   if (over && !await askYes(t('The winning price is above the dealer’s offer. They will still pay their offer, so check the price.', '落札価格が上限額を超えています。請求は上限額のままです。価格を確認してください。'),
     { title: t('Price above the offer', '上限額を超えています'), ok: t('Save the win', '落札を保存'), cancel: t('Go back', '戻る'), danger: true })) return
-  if (await patch({ result: 'won', won_price_jpy: wonPrice.value })) wonPrice.value = null
+  await patch({ result: 'won', won_price_jpy: wp, lost_price_jpy: null })
 }
-const setResult = (result: string) => patch({ result, won_price_jpy: null })
+const setResult = (result: string) => patch({ result, won_price_jpy: null, lost_price_jpy: null })
 async function cancelOrder() {
   if (await askYes(t('Cancel this order? The file is kept.', 'この注文をキャンセルしますか?ファイルは残ります。'), { title: t('Cancel order', '注文をキャンセル'), ok: t('Cancel the order', 'キャンセルする'), cancel: t('Keep it', 'そのままにする'), danger: true })) await setResult('cancelled')
 }

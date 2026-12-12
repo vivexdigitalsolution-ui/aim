@@ -61,6 +61,7 @@ const JP_SUB = ['cash', 'refunds', 'estimate', 'lists', 'ports', 'rates', 'boss'
 /** Pages that belong to a screen under another address: a car page lights up Bid & One price, an order or invoice Sales orders, a car file Car progress. */
 export function screenAddress(path: string): string {
   if (path === '/cars' || path.startsWith('/cars/') || path.startsWith('/one-price/')) return '/bid-one-price'
+  if (path === '/bidding-desk') return '/car-progress'
   if (path === '/money' || (path.startsWith('/money/') && path !== '/money/company')) return '/sales-orders'
   if (path === '/japan' || (path.startsWith('/japan/') && !JP_SUB.includes(path.split('/')[2] || ''))) return '/car-progress'
   return path

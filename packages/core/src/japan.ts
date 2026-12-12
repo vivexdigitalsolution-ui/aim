@@ -9,10 +9,11 @@ export const ORDER_STAGE_LABELS: Record<OrderStage, string> = {
 }
 
 /** The life of a dealer's car, left to right. PAW-J stock sold later gets one more point, "sold", before the invoice. */
-export const PIPELINE = ['order', 'bidding', 'won', 'invoice', 'deposit', 'port', 'shipped', 'bl', 'soft', 'balance', 'originals', 'arrived', 'closed'] as const
-export type PipelineStep = (typeof PIPELINE)[number] | 'sold'
+export const PIPELINE = ['order', 'bidding', 'won', 'deposit', 'port', 'shipped', 'bl', 'soft', 'balance', 'originals', 'arrived', 'closed'] as const
+// 'invoice' is no longer a step on the line (the dealer invoice is made in step 3, Won); it stays a name so the saved record of an issued invoice still reads
+export type PipelineStep = (typeof PIPELINE)[number] | 'sold' | 'invoice'
 export const pipelineSteps = (f: { source?: string | null; was_stock?: boolean | null }): PipelineStep[] =>
-  f.source === 'stock' || f.was_stock ? ['order', 'bidding', 'won', 'sold', 'invoice', 'deposit', 'port', 'shipped', 'bl', 'soft', 'balance', 'originals', 'arrived', 'closed'] : [...PIPELINE]
+  f.source === 'stock' || f.was_stock ? ['order', 'bidding', 'won', 'sold', 'deposit', 'port', 'shipped', 'bl', 'soft', 'balance', 'originals', 'arrived', 'closed'] : [...PIPELINE]
 
 /** How a step is marked. 'stage' steps are the records the dealer also sees (and is alerted about); 'inside' steps are ours only; the rest follow from the file itself. */
 export const STEP_MARK: Record<PipelineStep, { kind: 'stage' | 'inside' | 'auto'; stage?: OrderStage }> = {
@@ -24,13 +25,13 @@ export const STEP_MARK: Record<PipelineStep, { kind: 'stage' | 'inside' | 'auto'
 }
 
 /** Steps that have a page of their own: they are completed there, and the car page only shows the checks (ticked by the system) and a button to that page. */
-export const PAGE_STEPS: PipelineStep[] = ['invoice', 'port']
+export const PAGE_STEPS: PipelineStep[] = ['port']
 
 /** What has to be done at each step: ticked by staff, shown on the car file and its overview. */
 export const STEP_TASKS: Record<PipelineStep, { key: string; en: string; ja: string }[]> = {
   order: [{ key: 'record', en: 'Dealer, car and offer recorded', ja: 'ディーラー・車両・上限額を登録' }, { key: 'deposit_terms', en: 'Deposit amount agreed', ja: '手付金額を合意' }],
   bidding: [{ key: 'bid', en: 'Bid placed or car bought', ja: '入札または購入' }, { key: 'result', en: 'Result recorded', ja: '結果を記録' }],
-  won: [{ key: 'inspection', en: 'Inspection done', ja: '検査完了' }, { key: 'paid_auction', en: 'Auction fee and car price paid', ja: 'オークション手数料と車両代を支払い' }, { key: 'to_port', en: 'Transfer to port arranged', ja: '港への搬送を手配' }],
+  won: [{ key: 'inspection_set', en: 'Inspection chosen (done or skipped)', ja: '検査の要否を選択済み' }, { key: 'inspection', en: 'Inspection done', ja: '検査完了' }, { key: 'inspection_skip', en: 'Inspection skipped', ja: '検査なし' }, { key: 'paid_auction', en: 'Car price and fees paid', ja: '車両代・手数料を支払い済み' }, { key: 'to_port', en: 'Transfer to port arranged', ja: '港への搬送を手配済み' }, { key: 'invoiced', en: 'Dealer invoice issued', ja: 'ディーラー請求書を発行済み' }],
   sold: [{ key: 'buyer', en: 'Buyer chosen from the dealer list', ja: '買い手をディーラー一覧から選択' }, { key: 'price', en: 'Price and deposit agreed', ja: '価格と手付金を合意' }],
   invoice: [{ key: 'company', en: 'Invoice made out to the right company', ja: '請求先の会社を確認' }, { key: 'issued', en: 'Invoice issued, and sent to the dealer by us', ja: '請求書を発行し、当社からディーラーへ送付' }],
   deposit: [{ key: 'seen', en: 'Deposit seen in our bank', ja: '手付金の入金を確認' }, { key: 'receipt', en: 'Receipt recorded', ja: '入金を記録' }],
@@ -58,6 +59,7 @@ export interface CarFileState {
   offer_jpy?: number | null
   was_stock?: boolean | null
   round_start?: string | null
+  purchased_at?: string | null      // when the supplier's purchase invoice was keyed in
 }
 
 /** PAW-J's own stock, paid for and not sold yet: there is no dealer, so no invoice, deposit or balance to wait for. A dealer's price on the file makes it a normal order. */
@@ -74,7 +76,8 @@ export function pipelineOf(f: CarFileState, stages: Iterable<string>, inside: It
   const done = {
     order: true,
     bidding: f.result === 'won' || f.result === 'lost',
-    won: f.result === 'won',
+    // Won stays until the purchase invoice is keyed in. A car that is already further on (older files) counts as done.
+    won: f.result === 'won' && (!!f.purchased_at || has.size > 0 || mine.has('invoice')),
     sold: !isStockFree(f),
     invoice: mine.has('invoice'),
     deposit: has.has('deposit_paid') || (f.deposit_jpy != null && Number(f.deposit_jpy) === 0 && f.result === 'won'),

@@ -55,7 +55,7 @@
           <label class="f">Lot number<input v-model="form.lot_no" /></label>
           <label class="f">Auction date<input v-model="form.auction_date" type="date" /></label>
           <label class="f">Bought by<select v-model="form.bought"><option value="">Choose</option><option value="bid">Bidding</option><option value="buy">One price</option></select></label>
-          <label class="f">Payment due date<input v-model="form.auction_due" type="date" /><span class="muted small">The deadline to pay the auction house (USS, TAA, ASNET ...).</span></label>
+          <label class="f">Payment due date<input v-model="form.auction_due" type="date" @input="dueTouched = true" /><span class="muted small">{{ dueAuto ? 'Filled in from the platform\'s payment term. You can change it.' : 'The deadline to pay the auction house. Set the term in Payables, Payees to have it filled in.' }}</span></label>
         </div>
 
       </div>
@@ -127,6 +127,15 @@ const guide = computed(() => cifGuide(guideRows.value, form.value.offer_jpy || n
 const above = computed(() => (guide.value && form.value.cif_jpy != null ? form.value.cif_jpy - guide.value.jpy : null))
 // make, model, grade, model code, chassis and engine number are always capital letters
 for (const k of ['brand', 'model', 'grade', 'model_code', 'chassis_no', 'engine_no']) watch(() => form.value[k], (v) => { if (typeof v === 'string' && v !== v.toUpperCase()) form.value[k] = v.toUpperCase() })
+// the payment due date follows the platform / venue term from Payables, Payees; a date typed by hand is left alone
+const dueTouched = ref(false), dueAuto = ref(false)
+watch(() => [form.value.platform_id, form.value.venue_id, form.value.auction_date] as const, async ([pid, vid, ad]) => {
+  if (!pid || dueTouched.value) return
+  const r = await db.rpc('pay_due', { p_payee: pid, p_venue: vid || null, p_sale: ad || null, p_invoice: null })
+  const d = r.error ? null : (r.data as string | null)
+  if (dueTouched.value) return
+  form.value.auction_due = d || ''; dueAuto.value = !!d
+})
 let filled: number | null = null
 watch(() => [form.value.dealer_id, guide.value?.pct] as const, () => {
   const v = form.value

@@ -39,7 +39,7 @@
 </template>
 
 <script setup lang="ts">
-import { pipelineOf } from '@aim/core'
+import { pipelineOf, isStockFree } from '@aim/core'
 
 const db = useDb()
 const { t, source, standing, yen, partyOf, loadCompany } = useJp()
@@ -54,7 +54,7 @@ const insideOf = (f: any) => progress.value.filter((p) => p.file_id === f.id && 
 const where = (f: any) => standing(f, pipelineOf(f, stagesOf(f), insideOf(f)).now)
 const isOpen = (f: any) => !f.closed_at && (f.result === 'bidding' || f.result === 'won')
 const tabs = computed(() => [{ key: 'open', label: t('Open', '進行中') }, { key: 'toinv', label: t('To invoice', '請求書待ち') }, { key: 'closed', label: t('Closed or not won', '完了・不成立') }, { key: 'all', label: t('All', 'すべて') }])
-const toInvoice = (f: any) => isOpen(f) && f.result === 'won' && pipelineOf(f, stagesOf(f), insideOf(f)).now === 'invoice'
+const toInvoice = (f: any) => isOpen(f) && f.result === 'won' && !isStockFree(f) && !insideOf(f).includes('invoice')
 const inTab = (f: any, k: string) => k === 'all' || (k === 'toinv' ? toInvoice(f) : (k === 'open') === isOpen(f))
 const countOf = (k: string) => files.value.filter((f) => inTab(f, k)).length
 const sort = ref('new')
