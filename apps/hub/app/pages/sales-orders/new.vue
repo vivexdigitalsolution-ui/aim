@@ -30,7 +30,7 @@
           <label class="f">Grade<input v-model="form.grade" /></label>
           <label class="f">Model code<input v-model="form.model_code" /></label>
           <label class="f">Year<input v-model="form.mfg_year" inputmode="numeric" /></label>
-          <label class="f">First registration month<select v-model="form.first_reg_month"><option :value="null">—</option><option v-for="m in 12" :key="m" :value="m">{{ String(m).padStart(2, '0') }}</option></select></label>
+          <label class="f">First registration month<select v-model="form.first_reg_month"><option :value="null">Choose</option><option v-for="m in 12" :key="m" :value="m">{{ String(m).padStart(2, '0') }}</option></select></label>
           <label class="f">Chassis number<input v-model="form.chassis_no" /></label>
           <label class="f">Engine number<input v-model="form.engine_no" /></label>
           <label class="f">Engine size (cc)<NumInput v-model="form.engine_cc" /></label>
@@ -40,16 +40,19 @@
           <label class="f">Mileage (km)<NumInput v-model="form.mileage_km" /></label>
           <label class="f">Seats<NumInput v-model="form.seats" /></label>
           <label class="f">Alive shaken / number plate
-            <select v-model="form.plate_shaken"><option :value="null">Not known yet</option><option value="have">Have</option><option value="none">Don't have</option></select>
+            <select v-model="form.plate_shaken"><option :value="null">Choose</option><option value="have">Have</option><option value="none">Don't have</option></select>
             <span class="muted small">Decides whether the port step needs the deregistration.</span></label>
         </div>
 
         <h3 class="nwsub">Auction</h3>
         <div class="nwgrid">
-          <label class="f">Auction house or seller<input v-model="form.auction_house" /></label>
+          <label v-if="platforms.length" class="f">Auction platform<select v-model="form.platform_id" @change="form.venue_id = null; form.location = ''"><option :value="null">Choose</option><option v-for="p in platforms" :key="p.id" :value="p.id">{{ p.name }}</option></select></label>
+          <label v-else class="f">Auction platform<input v-model="form.auction_house" /><span class="muted small">{{ platformErr || 'No platforms set up yet. Add them in Payables, Payees.' }}</span></label>
+          <label v-if="platform && platform.venues.length" class="f">Venue<select v-model="form.venue_id"><option :value="null">Choose</option><option v-for="v in platform.venues" :key="v.id" :value="v.id">{{ v.name }}</option></select></label>
+          <label v-else-if="platform" class="f">Car location<input v-model="form.location" placeholder="Where the car is" /></label>
           <label class="f">Lot number<input v-model="form.lot_no" /></label>
           <label class="f">Auction date<input v-model="form.auction_date" type="date" /></label>
-          <label class="f">Bought by<select v-model="form.bought"><option value="">—</option><option value="bid">Bid won</option><option value="buy">One price buy</option></select></label>
+          <label class="f">Bought by<select v-model="form.bought"><option value="">Choose</option><option value="bid">Bidding</option><option value="buy">One price</option></select></label>
           <label class="f">Payment due date<input v-model="form.auction_due" type="date" /><span class="muted small">The deadline to pay the auction house (USS, TAA, ASNET ...).</span></label>
         </div>
 
@@ -57,18 +60,18 @@
         <div class="nwgrid">
           <label v-if="kind === 'dealer'" class="f">Order came from<select v-model="form.source"><option value="whatsapp">WhatsApp</option><option value="phone">Phone</option></select></label>
           <template v-if="kind === 'dealer'">
-            <label class="f nwwide">Dealer<select v-model="form.dealer_id" @change="pickDealer"><option :value="null">Choose the dealer</option><option v-for="d in dealers.filter((x) => x.ap_id)" :key="d.id" :value="d.id">{{ d.name }}</option></select>
-              <span class="muted small">Only AP holders with an active account are listed. Not in the list? <NuxtLink to="/aps?tab=dealers" class="ac">Add the dealer first</NuxtLink></span></label>
-            <label class="f">Dealer's highest offer (¥)<NumInput v-model="form.offer_jpy" /></label>
+            <label class="f nwwide">Dealer<select v-model="form.dealer_id" @change="pickDealer"><option :value="null">Choose</option><option v-for="d in dealers" :key="d.id" :value="d.id">{{ d.name }}</option></select>
+              <span class="muted small">Not in the list? <NuxtLink to="/aps?tab=dealers" class="ac">Add the dealer first</NuxtLink></span></label>
+            <label class="f">Dealer's highest offer<span class="nwcur"><i>¥</i><NumInput v-model="form.offer_jpy" /></span></label>
             <label class="f">The offer is<select v-model="form.deal_basis"><option value="bid_plus_fixed">Excluding CIF</option><option value="cif">Including CIF</option></select></label>
           </template>
-          <label class="f">Salesperson<select v-model="form.salesperson_id"><option :value="null">—</option><option v-for="s in staff" :key="s.id" :value="s.id">{{ s.name }}</option></select></label>
+          <label class="f">Salesperson<select v-model="form.salesperson_id"><option v-for="s in staff" :key="s.id" :value="s.id">{{ s.name }}</option></select></label>
         </div>
         <template v-if="kind === 'dealer'">
           <p class="small muted nwdep">Deposit: {{ depositText }}</p>
           <div class="nwcif" aria-label="CIF for this order">
             <div class="small muted">CIF guideline (staff only): <b>{{ guide ? yen(guide.jpy) + (guide.pct != null ? ` (${guide.pct}%)` : '') : 'type the offer first' }}</b></div>
-            <label class="f">CIF for this customer (¥)<NumInput v-model="form.cif_jpy" /></label>
+            <label class="f">CIF for this customer<span class="nwcur"><i>¥</i><NumInput v-model="form.cif_jpy" /></span></label>
             <div class="nwact">
               <button v-if="guide && form.cif_jpy !== guide.jpy" type="button" class="btn ghost sm" @click="form.cif_jpy = guide.jpy">Use the guideline</button>
               <span v-if="above != null" class="chip" :class="above < 0 ? 'warn' : 'ok'">{{ above === 0 ? 'same as the guideline' : (above > 0 ? '+' : '') + yen(above) + (above > 0 ? ' above the guideline' : ' under the guideline') }}</span>
@@ -97,8 +100,17 @@ const kind = ref<'dealer' | 'stock'>('dealer')
 const loading = ref(true), err = ref(''), busy = ref(false), formErr = ref('')
 const guideRows = ref<any[]>([]), staff = ref<any[]>([]), dealers = ref<any[]>([]), dealerErr = ref('')
 const form = ref<any>({ lot_id: null, brand: '', model: '', grade: '', model_code: '', mfg_year: '', first_reg_month: null, chassis_no: '', engine_no: '', engine_cc: null, fuel: '', color: '', color_code: '', mileage_km: null, seats: null, plate_shaken: null,
-  auction_house: '', lot_no: '', auction_date: '', auction_due: '', bought: '',
+  auction_house: '', platform_id: null, venue_id: null, location: '', lot_no: '', auction_date: '', auction_due: '', bought: '',
   source: 'whatsapp', salesperson_id: null, dealer_id: null, offer_jpy: null, deal_basis: 'bid_plus_fixed', sees_won_price: false, cif_jpy: null, keep_cif: true, note: '' })
+const platforms = ref<any[]>([]), platformErr = ref('')
+const platform = computed(() => platforms.value.find((p) => p.id === form.value.platform_id) || null)
+const auctionText = computed(() => {
+  const p = platform.value
+  if (!p) return text0(form.value.auction_house)
+  const v = p.venues.find((x: any) => x.id === form.value.venue_id)
+  return p.venues.length ? (v ? `${p.name} ${v.name}` : p.name) : text0(form.value.location) ? `${p.name} · ${form.value.location.trim()}` : p.name
+})
+function text0(x: string) { return (x || '').trim() || null }
 const byHand = ref(true), lotQ = ref(''), found = ref<any[]>([]), searched = ref(false)
 // the deposit follows the dealer's own preset (their percentage); no preset: the invoice default applies
 const depPct = computed(() => (dealer.value?.deposit_pct != null ? Number(dealer.value.deposit_pct) : null))
@@ -132,7 +144,11 @@ function searchLots() {
 }
 function useLot(l: any) {
   Object.assign(form.value, { lot_id: l.id, brand: l.brand || '', model: l.model || '', mfg_year: l.mfg_year || '', grade: l.grade || '', color: l.color || '', chassis_no: l.chassis_no || '',
-    mileage_km: l.mileage_km ?? null, auction_house: l.venue || '', lot_no: l.lot_no != null ? String(l.lot_no) : '', auction_date: l.auction_date || '' })
+    mileage_km: l.mileage_km ?? null, auction_house: l.venue || '', platform_id: null, venue_id: null, lot_no: l.lot_no != null ? String(l.lot_no) : '', auction_date: l.auction_date || '' })
+  // match the picked car's venue (e.g. "USS Tokyo") to a platform and venue
+  const ven = String(l.venue || '').toLowerCase()
+  const p = platforms.value.find((x) => ven.startsWith(x.name.toLowerCase().split(' ')[0]))
+  if (p) { form.value.platform_id = p.id; form.value.venue_id = p.venues.find((x: any) => ven.includes(x.name.toLowerCase()))?.id || null }
   found.value = []; lotQ.value = ''; searched.value = false
 }
 function pickDealer() {
@@ -159,7 +175,7 @@ async function saveCar() {
     brand: v.brand.trim(), model: v.model.trim(), mfg_year: year ? +year : null, grade: text(v.grade), color: text(v.color), chassis_no: text(v.chassis_no), mileage_km: v.mileage_km,
     ...(text(v.engine_no) ? { engine_no: text(v.engine_no) } : {}), ...(text(v.model_code) ? { model_code: text(v.model_code) } : {}), ...(v.first_reg_month ? { first_reg_month: v.first_reg_month } : {}), ...(v.engine_cc ? { engine_cc: v.engine_cc } : {}),
     ...(text(v.fuel) ? { fuel: text(v.fuel) } : {}), ...(text(v.color_code) ? { color_code: text(v.color_code) } : {}), ...(v.seats ? { seats: v.seats } : {}), ...(v.plate_shaken ? { plate_shaken: v.plate_shaken } : {}),
-    auction_house: text(v.auction_house), lot_no: text(v.lot_no), auction_date: v.auction_date || null, ...(v.auction_due ? { auction_due: v.auction_due } : {}),
+    auction_house: auctionText.value, lot_no: text(v.lot_no), auction_date: v.auction_date || null, ...(v.auction_due ? { auction_due: v.auction_due } : {}),
     offer_jpy: stock ? null : v.offer_jpy, deal_basis: stock ? 'bid_plus_fixed' : v.deal_basis, sees_won_price: stock ? false : v.sees_won_price, deposit_jpy: stock ? null : deposit.value, cif_charge_jpy: stock ? null : v.cif_jpy, note: text(v.note),
   }).select('id').single()
   if (r.error) { busy.value = false; formErr.value = r.error.message; return }
@@ -173,9 +189,12 @@ async function saveCar() {
   await navigateTo(`/japan/${(r.data as any).id}`)
 }
 onMounted(async () => {
-  const [c, p, dl] = await Promise.all([db.from('cif_rates').select('from_jpy,to_jpy,mode,value,active').order('from_jpy'), db.rpc('japan_people'), db.rpc('jp_dealers')])
+  const [c, p, dl, pl] = await Promise.all([db.from('cif_rates').select('from_jpy,to_jpy,mode,value,active').order('from_jpy'), db.rpc('japan_people'), db.rpc('jp_dealers'), db.rpc('pay_payees_list')])
+  platformErr.value = pl.error ? (/pay_payees_list|schema cache/.test(pl.error.message) ? 'The platform list is not ready: run the database update 142.' : pl.error.message) : ''
+  const byName = (a: any, b: any) => String(a.name).localeCompare(String(b.name), undefined, { sensitivity: 'base' })
+  platforms.value = ((pl.data as any[]) || []).filter((x) => x.active && ['auction', 'platform'].includes(x.kind)).map((x) => ({ ...x, venues: (x.venues || []).filter((v: any) => v.active).sort(byName) })).sort(byName)
   guideRows.value = (c as any).data || []
-  staff.value = (p.data as any)?.staff || []
+  staff.value = [...((p.data as any)?.staff || [])].sort((a: any, b: any) => String(a.name).localeCompare(String(b.name), undefined, { sensitivity: 'base' }))
   if (user.value && staff.value.some((s) => s.id === user.value!.id)) form.value.salesperson_id = user.value.id
   dealerErr.value = dl.error ? (/jp_dealers|schema cache/.test(dl.error.message) ? 'The dealer list is not ready: run the database update 140.' : dl.error.message) : ''
   dealers.value = (dl.data as any[]) || []
@@ -195,6 +214,7 @@ onMounted(async () => {
 .nwgrid .f { margin-top: 0 } .nwwide { grid-column: 1 / -1 }
 .nwfound { display: grid; gap: 4px; max-height: 220px; overflow-y: auto; margin: 6px 0 }
 .nwfound button { text-align: left; background: transparent; border: 1px solid var(--line, #333); border-radius: 10px; padding: 8px 10px; cursor: pointer; color: inherit; font: inherit }
+.nwcur { position: relative; display: block } .nwcur i { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); font-style: normal; color: var(--mu, #9a9a9a); pointer-events: none } .nwcur :deep(input) { padding-left: 28px }
 .nwdep { margin: 10px 0 }
 .nwcif { display: grid; gap: 8px; border: 1px solid var(--line, #333); border-radius: 10px; padding: 12px; margin: 10px 0 }
 .nwwarn { color: var(--warn, #f0b23c) }
