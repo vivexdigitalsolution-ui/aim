@@ -24,14 +24,14 @@
           <div v-if="form.lot_id" class="okmsg">Picked from the car list. Check the details below.</div>
         </template>
         <div class="nwgrid">
-          <label class="f">Make<input v-model="form.brand" /></label>
-          <label class="f">Model<input v-model="form.model" /></label>
-          <label class="f">Grade<input v-model="form.grade" /></label>
-          <label class="f">Model code<input v-model="form.model_code" /></label>
+          <label class="f">Make<input v-model="form.brand" class="nwup" autocapitalize="characters" /></label>
+          <label class="f">Model<input v-model="form.model" class="nwup" autocapitalize="characters" /></label>
+          <label class="f">Grade<input v-model="form.grade" class="nwup" autocapitalize="characters" /></label>
+          <label class="f">Model code<input v-model="form.model_code" class="nwup" autocapitalize="characters" /></label>
           <label class="f">Year<input v-model="form.mfg_year" inputmode="numeric" /></label>
           <label class="f">First registration month<select v-model="form.first_reg_month"><option :value="null">Choose</option><option v-for="m in 12" :key="m" :value="m">{{ String(m).padStart(2, '0') }}</option></select></label>
-          <label class="f">Chassis number<input v-model="form.chassis_no" /></label>
-          <label class="f">Engine number<input v-model="form.engine_no" /></label>
+          <label class="f">Chassis number<input v-model="form.chassis_no" class="nwup" autocapitalize="characters" /></label>
+          <label class="f">Engine number<input v-model="form.engine_no" class="nwup" autocapitalize="characters" /></label>
           <label class="f">Engine size (cc)<NumInput v-model="form.engine_cc" /></label>
           <label class="f">Fuel<input v-model="form.fuel" /></label>
           <label class="f">Colour<input v-model="form.color" /></label>
@@ -125,6 +125,8 @@ const numOrNull = (v: unknown) => (v == null || v === '' ? null : Number(v))
 const dealer = computed(() => dealers.value.find((x) => x.id === form.value.dealer_id) || null)
 const guide = computed(() => cifGuide(guideRows.value, form.value.offer_jpy || null))
 const above = computed(() => (guide.value && form.value.cif_jpy != null ? form.value.cif_jpy - guide.value.jpy : null))
+// make, model, grade, model code, chassis and engine number are always capital letters
+for (const k of ['brand', 'model', 'grade', 'model_code', 'chassis_no', 'engine_no']) watch(() => form.value[k], (v) => { if (typeof v === 'string' && v !== v.toUpperCase()) form.value[k] = v.toUpperCase() })
 let filled: number | null = null
 watch(() => [form.value.dealer_id, guide.value?.pct] as const, () => {
   const v = form.value
@@ -215,7 +217,8 @@ onMounted(async () => {
 .nwseg button.on { background: var(--accent, #ff6a33); color: #fff }
 .nwnote { margin: 0 0 10px }
 .nwsub { font-size: 15px; font-weight: 700; color: #fff; margin: 0 0 8px }
-.nwcard { margin-top: 0; border-radius: 0; border-top-width: 0 } .nwseg + .nwnote + .nwcard, .nwnote + .nwcard { border-top-width: 1px; border-radius: 14px 14px 0 0 } .nwcard.nwlast { border-radius: 0 0 14px 14px }
+.nwup { text-transform: uppercase }
+.nwcard { margin-top: 0 !important; border-radius: 0; border-top-width: 0 } .nwseg + .nwnote + .nwcard, .nwnote + .nwcard { border-top-width: 1px; border-radius: 14px 14px 0 0 } .nwcard.nwlast { border-radius: 0 0 14px 14px }
 .nwgrid { margin-top: 12px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px }
 .nwgrid .f { margin-top: 0 } .nwwide { grid-column: 1 / -1 }
 .nwfound { display: grid; gap: 4px; max-height: 220px; overflow-y: auto; margin: 6px 0 }
