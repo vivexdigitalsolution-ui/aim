@@ -1,13 +1,13 @@
 <template>
   <div class="om">
     <div class="omhead">
-      <div><h1>{{ hub ? 'Orders &amp; invoices' : 'Orders &amp; money' }}</h1><p class="sub">Dealer orders in yen, customer orders in ringgit. Only money an admin has confirmed counts.</p></div>
-      <div class="omrow"><NuxtLink v-if="isAdmin" to="/commission" class="btn ghost omb">Commission payouts</NuxtLink><NuxtLink to="/company" class="btn ghost omb">Company profile</NuxtLink><button type="button" class="btn omb" @click="openNew">+ New customer order</button></div>
+      <div><h1>{{ hub ? 'Sales orders' : 'Orders &amp; money' }}</h1><p class="sub">Dealer orders in yen, customer orders in ringgit. Only money an admin has confirmed counts.</p></div>
+      <div class="omrow"><NuxtLink v-if="hub" to="/sales-orders/new" class="btn omb">+ New order</NuxtLink><button v-else type="button" class="btn omb" @click="openNew">+ New customer order</button></div>
     </div>
     <div v-if="err" class="err" style="margin-bottom: 12px">{{ err }}</div>
     <div v-if="loading" class="muted"><span class="spin" aria-hidden="true"></span>Loading ...</div>
     <template v-else-if="data">
-      <form v-if="making" class="card omform" @submit.prevent="create">
+      <form v-if="making && !hub" class="card omform" @submit.prevent="create">
         <h2>New customer order</h2>
         <div class="omgrid">
           <label class="f">Customer name<input v-model="nf.party_name" required /></label>
