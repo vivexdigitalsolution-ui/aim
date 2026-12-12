@@ -24,6 +24,7 @@ export const SCREENS: Screen[] = [
   { key: "cif", label: "CIF rates", group: "Setup", to: "/cif", def: "M" },
   { key: "docket", label: "Docket review", group: "Setup", to: "/review", def: "MS" },
   { key: "scrape", label: "Scrape targets", group: "Setup", to: "/targets", def: "M" },
+  { key: "finance", label: "Finance overview", group: "Finance", to: "/finance", def: "MA" },
   { key: "costing", label: "Order costing", group: "Finance", to: "/costing", def: "MA" },
   { key: "commission", label: "Commission payouts", group: "Finance", to: "/commission", def: "MA" },
   { key: "my_commission", label: "My commission", group: "My", to: "/my-commission", def: "MS" },

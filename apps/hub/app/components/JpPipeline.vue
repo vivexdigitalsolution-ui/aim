@@ -24,6 +24,11 @@
       <NuxtLink v-if="shown === 'port' && isStaff && file.result === 'won'" :to="'/japan/port/' + file.id" class="gobtn" :class="{ ghost: line.done.port }">
         <span>{{ line.done.port ? t('Go to At port page', '港ページへ') : t('Go to At port page to complete this step', '港ページへ移動してこの工程を完了') }}</span><svg class="gochev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9.500 5 7 7-7 7" /></svg>
       </NuxtLink>
+      <div v-if="shown === 'won' && isStaff && file.result === 'won'" class="invbox">
+        <div v-for="x in purchases" :key="x.id" class="invline"><span>{{ t('Purchase invoice', '仕入請求書') }} <b>{{ x.payee }} · {{ x.invoice_no || x.no }}</b></span><span class="chip" :class="x.cleared >= x.total ? 'ok' : x.floating > 0 ? 'warn' : 'bad'">{{ x.cleared >= x.total ? t('paid', '支払済み') : x.floating > 0 ? t('floating', '振込中') : t('to pay', '未払い') }}</span><b>{{ yen(x.car_total) }}</b>
+          <NuxtLink :to="'/payables/' + x.id" class="gobtn"><span>{{ t('Go to Purchase invoice', '仕入請求書へ') }}</span><svg class="gochev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9.500 5 7 7-7 7" /></svg></NuxtLink></div>
+        <NuxtLink :to="'/payables/new?car=' + file.id" class="gobtn"><span>{{ purchases.length ? t('Key in another purchase invoice', '仕入請求書をもう1件入力') : t('Go to Purchase to key in the supplier invoice', '仕入ページへ移動して請求書を入力') }}</span><svg class="gochev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9.500 5 7 7-7 7" /></svg></NuxtLink>
+      </div>
       <div v-if="shown === 'invoice' && isStaff && file.result === 'won'" class="invbox">
         <template v-if="inv">
           <div class="invline"><span>{{ t('Invoice', '請求書') }} <b>{{ inv.invoice_no || inv.no }}</b></span><span class="chip" :class="inv.issued ? 'ok' : 'warn'">{{ inv.issued ? t('issued', '発行済み') : t('draft', '下書き') }}</span><b>{{ yen(inv.total) }}</b></div>
@@ -123,10 +128,12 @@ watch(() => line.value.now, (n) => { shown.value = n || line.value.steps[line.va
 const mark = computed(() => STEP_MARK[shown.value])
 const tasks = computed(() => STEP_TASKS[shown.value])
 // a done step counts all its tasks as done
+const purchases = ref<any[]>([])
+async function loadPurchases() { if (!isStaff.value || props.file.result !== 'won') return; const r = await db.rpc('pay_car_invoices', { p_file: props.file.id }); purchases.value = r.error ? [] : (r.data as any[]) || [] }
 const portSt = ref<any>(null)
 async function loadPort() { if (shown.value !== 'port' || !isStaff.value) return; const r = await db.rpc('port_status', { p_file: props.file.id }); portSt.value = r.error ? null : r.data }
-watch(() => [shown.value, props.file.id, props.stages.length], loadPort)
-onMounted(loadPort)
+watch(() => [shown.value, props.file.id, props.stages.length], () => { loadPort(); loadPurchases() })
+onMounted(() => { loadPort(); loadPurchases() })
 const locked = computed(() => PAGE_STEPS.includes(shown.value))       // completed on its own page: the checks here are only shown
 const isOn = (k: string) => line.value.done[shown.value] || (shown.value === 'port' && portSt.value ? !!portSt.value[k] : props.ticks.has(shown.value + '.' + k))
 const portMissing = computed(() => {

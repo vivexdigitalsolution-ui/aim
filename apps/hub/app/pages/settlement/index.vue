@@ -9,6 +9,7 @@
       <div class="tiles" :class="{ t4: sum.unas > 0 }">
         <div class="card tile"><div class="muted small">Still to receive</div><b>{{ yen(sum.out) }}</b></div>
         <div class="card tile"><div class="muted small">Floating: sent, not cleared</div><b>{{ yen(sum.float) }}</b></div>
+        <div class="card tile"><div class="muted small">Not yet sent by dealers</div><b>{{ yen(sum.out - sum.float) }}</b></div>
         <div v-if="sum.unas > 0" class="card tile"><div class="muted small">Not yet assigned</div><b class="warnc">{{ yen(sum.unas) }}</b></div>
         <div class="card tile"><div class="muted small">Overdue</div><b :class="{ bad: sum.late }">{{ sum.late }}</b></div>
       </div>
@@ -22,20 +23,34 @@
         </NuxtLink>
       </div>
       <p v-if="!orders.length" class="card muted">Nothing to settle. Every issued invoice is paid.</p>
-      <div v-else class="card stbl">
-        <div class="sth"><span>Dealer and invoice</span><span>Car</span><span class="r">Still to receive</span><span>Next due</span><span>Status</span></div>
-        <NuxtLink v-for="o in orders" :key="o.id" :to="'/settlement/' + o.id" class="str">
-          <span class="sdealer"><b>{{ o.party_name }}</b><span class="muted small">{{ o.no }}<template v-if="o.invoice_no"> · invoice {{ o.invoice_no }}</template></span></span>
-          <span class="scar" data-l="Car">{{ o.car || '—' }}</span>
-          <span class="samt r" data-l="Still to receive"><b :class="{ bad: o.late_days > 0 }">{{ yen(o.outstanding) }}</b><span class="muted small">of {{ yen(o.total) }}</span></span>
-          <span class="sdue" data-l="Next due">{{ o.next_due ? omDay(o.next_due) : '—' }}</span>
-          <span class="schips">
-            <span v-if="o.late_days > 0" class="chip bad">{{ o.late_days }} days late</span>
-            <span v-if="o.floating > 0" class="chip warn">Floating {{ yen(o.floating) }}</span>
-            <span v-if="!(o.late_days > 0) && !(o.floating > 0)" class="muted small">On time</span>
-          </span>
-        </NuxtLink>
-      </div>
+      <template v-else>
+        <div class="sgtabs" role="tablist" aria-label="Show">
+          <button v-for="t in VIEWS" :key="t.key" type="button" role="tab" :class="{ on: view === t.key }" :aria-selected="view === t.key" @click="view = t.key">{{ t.label }} · {{ t.n }}</button>
+        </div>
+        <p v-if="!groups.length" class="card muted">Nothing in this view.</p>
+        <div v-for="g in groups" :key="g.key" class="card sgd">
+          <button type="button" class="sgh" :aria-expanded="open[g.key] !== false" @click="open[g.key] = open[g.key] === false">
+            <span class="sgn"><b>{{ g.name }}</b><span class="muted small">{{ g.orders.length }} invoice{{ g.orders.length === 1 ? '' : 's' }}<template v-if="g.late"> · oldest {{ g.late }} days late</template><template v-else-if="g.next"> · next due {{ omDay(g.next) }}</template></span></span>
+            <span class="sgm"><span class="muted small">Invoiced</span><b>{{ yen(g.total) }}</b></span>
+            <span class="sgm"><span class="muted small">Cleared</span><b class="sgok">{{ yen(g.cleared) }}</b></span>
+            <span class="sgm"><span class="muted small">Floating</span><b :class="{ sgwarn: g.float > 0 }">{{ yen(g.float) }}</b></span>
+            <span class="sgm"><span class="muted small">Still owes</span><b :class="{ sgbad: g.late > 0 }">{{ yen(g.owes) }}</b></span>
+          </button>
+          <div class="sgbar" aria-hidden="true"><span class="sgb1" :style="{ width: pct(g.cleared, g.total) + '%' }" /><span class="sgb2" :style="{ width: pct(g.float, g.total) + '%' }" /></div>
+          <template v-if="open[g.key] !== false">
+            <NuxtLink v-for="o in g.orders" :key="o.id" :to="'/settlement/' + o.id" class="str">
+              <span class="sdealer"><b>{{ o.no }}<template v-if="o.invoice_no"> · invoice {{ o.invoice_no }}</template></b><span class="muted small">{{ o.car || '—' }}</span></span>
+              <span class="sdue" data-l="Next due">{{ o.next_due ? omDay(o.next_due) : '—' }}</span>
+              <span class="samt r" data-l="Still to receive"><b :class="{ bad: o.late_days > 0 }">{{ yen(o.outstanding) }}</b><span class="muted small">of {{ yen(o.total) }}</span></span>
+              <span class="schips">
+                <span v-if="o.late_days > 0" class="chip bad">{{ o.late_days }} days late</span>
+                <span v-if="o.floating > 0" class="chip warn">Floating {{ yen(o.floating) }}</span>
+                <span v-if="!(o.late_days > 0) && !(o.floating > 0)" class="muted small">On time</span>
+              </span>
+            </NuxtLink>
+          </template>
+        </div>
+      </template>
     </template>
   </div>
 </template>
@@ -48,6 +63,23 @@ const { can } = useAccess()
 const yen = (n: unknown) => '¥' + Math.round(Number(n) || 0).toLocaleString('en-US')
 const unassigned = ref<any[]>([]), orders = ref<any[]>([]), loading = ref(true), err = ref('')
 const sum = computed(() => ({ out: orders.value.reduce((a, o) => a + Number(o.outstanding), 0), float: orders.value.reduce((a, o) => a + Number(o.floating), 0), late: orders.value.filter((o) => o.late_days > 0).length, unas: unassigned.value.reduce((a, t) => a + Number(t.remaining), 0) }))
+const VIEWS = computed(() => [{ key: 'all', label: 'All dealers', n: build('all').length }, { key: 'late', label: 'Overdue', n: build('late').length }, { key: 'float', label: 'Floating', n: build('float').length }])
+const view = ref('all'), open = ref<Record<string, boolean>>({})
+const pct = (a: number, t: number) => (t > 0 ? Math.min(100, Math.round((a / t) * 100)) : 0)
+function build(v: string) {
+  const m = new Map<string, any>()
+  for (const o of orders.value) {
+    if (v === 'late' && !(o.late_days > 0)) continue
+    if (v === 'float' && !(o.floating > 0)) continue
+    const k = o.ap_id || o.party_name
+    if (!m.has(k)) m.set(k, { key: k, name: o.party_name, orders: [], total: 0, cleared: 0, float: 0, owes: 0, late: 0, next: '' })
+    const g = m.get(k)
+    g.orders.push(o); g.total += Number(o.total); g.cleared += Number(o.total) - Number(o.outstanding); g.float += Number(o.floating); g.owes += Number(o.outstanding); g.late = Math.max(g.late, Number(o.late_days) || 0)
+    if (o.next_due && (!g.next || o.next_due < g.next)) g.next = o.next_due
+  }
+  return [...m.values()].sort((a, b) => b.late - a.late || b.owes - a.owes)
+}
+const groups = computed(() => build(view.value))
 onMounted(async () => {
   const { data, error } = await db.rpc('settlement_list')
   loading.value = false
@@ -90,4 +122,18 @@ onMounted(async () => {
   .schips { grid-column: 1 / -1; }
 }
 @media (max-width: 1000px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } .tiles:not(.t4) .tile:first-child { grid-column: 1 / -1; } }
+
+.sgtabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 4px 0 12px }
+.sgtabs button { border: 1px solid var(--line, #333); background: transparent; color: inherit; border-radius: 999px; padding: 6px 14px; font: inherit; font-size: 13px; cursor: pointer }
+.sgtabs button.on { background: var(--accent, #ff6a33); border-color: var(--accent, #ff6a33); color: #fff; font-weight: 600 }
+.sgd { margin: 10px 0; padding: 0; overflow: hidden }
+.sgh { display: grid; grid-template-columns: minmax(180px, 1.6fr) repeat(4, minmax(110px, 1fr)); gap: 8px 16px; align-items: center; width: 100%; padding: 14px 16px; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer }
+.sgn { display: flex; flex-direction: column; min-width: 0 } .sgn b { font-size: 16px }
+.sgm { display: flex; flex-direction: column; text-align: right } .sgm b { font-size: 15px }
+.sgok { color: var(--ok, #4fc27a) } .sgwarn { color: var(--warn, #f0b23c) } .sgbad { color: var(--bad, #ff5a4f) }
+.sgbar { height: 6px; background: rgba(255, 255, 255, 0.08); margin: 0 16px 12px; border-radius: 4px; overflow: hidden; display: flex }
+.sgb1 { background: var(--ok, #4fc27a) } .sgb2 { background: var(--warn, #f0b23c) }
+@media (max-width: 800px) { .sgh { grid-template-columns: 1fr 1fr } .sgn { grid-column: 1 / -1 } .sgm { text-align: left } }
+.sgd .str { grid-template-columns: minmax(180px, 1.6fr) 120px 150px minmax(150px, 1fr) }
+@media (max-width: 1000px) { .sgd .str { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
 </style>
