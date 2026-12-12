@@ -85,6 +85,9 @@
             <label v-if="'color_code' in f" class="f">{{ t('Colour code', 'カラーコード') }}<input v-model="e.color_code" /></label>
             <label class="f">{{ t('Mileage (km)', '走行距離 (km)') }}<NumInput v-model="e.mileage_km" /></label>
             <label v-if="'seats' in f" class="f">{{ t('Seats', '乗車定員') }}<NumInput v-model="e.seats" /></label>
+            <label v-if="'plate_shaken' in f" class="f">{{ t('Alive shaken / number plate', '有効な車検・ナンバー') }}
+              <select v-model="e.plate_shaken"><option :value="null">{{ t('Not known yet', '未確認') }}</option><option value="have">{{ t('Have', 'あり') }}</option><option value="none">{{ t('Don’t have', 'なし') }}</option></select>
+              <span class="muted small">{{ t('Decides whether the port step needs the deregistration.', 'ポート工程で抹消登録が必要かどうかが決まります。') }}</span></label>
           </div>
           <h3 class="sub">{{ t('Auction', 'オークション') }}</h3>
           <div class="grid2">
@@ -174,7 +177,7 @@ useSlidePill(tabsEl, pillEl, 'button.on', false, () => tab.value + (f.value?.id 
 const where = computed(() => standing(f.value, line.value.now))
 const price = computed(() => dealerCarPrice(f.value))
 
-const EDIT = ['brand', 'model', 'mfg_year', 'chassis_no', 'engine_no', 'bill_company', 'auction_house', 'lot_no', 'auction_date', 'auction_due', 'purchase_type', 'grade', 'color', 'mileage_km', 'salesperson_id', 'note', 'first_reg_month', 'model_code', 'engine_cc', 'fuel', 'color_code', 'seats']
+const EDIT = ['brand', 'model', 'mfg_year', 'chassis_no', 'engine_no', 'bill_company', 'auction_house', 'lot_no', 'auction_date', 'auction_due', 'purchase_type', 'grade', 'color', 'mileage_km', 'salesperson_id', 'note', 'first_reg_month', 'model_code', 'engine_cc', 'fuel', 'color_code', 'seats', 'plate_shaken']
 const buyType = (k: string) => (k === 'buy' ? t('One price buy', 'ワンプライス購入') : t('Bid won', '入札落札'))
 // the purchase date is kept as a moment; the form shows and takes Malaysia time (UTC+8)
 const toLocal = (iso: string | null) => (iso ? new Date(new Date(iso).getTime() + 8 * 3600_000).toISOString().slice(0, 16) : '')

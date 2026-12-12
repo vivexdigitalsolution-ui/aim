@@ -19,8 +19,10 @@
         <span class="muted small">{{ blurb(shown) }}</span>
       </div>
       <div class="check">
-        <label v-for="x in tasks" :key="x.key" :class="{ on: isOn(x.key) }"><input type="checkbox" :checked="isOn(x.key)" :disabled="busy || ended" @change="emit('tick', shown + '.' + x.key, ($event.target as HTMLInputElement).checked)" /> {{ t(x.en, x.ja) }}</label>
+        <label v-for="x in tasks" :key="x.key" :class="{ on: isOn(x.key) }"><input type="checkbox" :checked="isOn(x.key)" :disabled="busy || ended || auto" @change="emit('tick', shown + '.' + x.key, ($event.target as HTMLInputElement).checked)" /> {{ t(x.en, x.ja) }}</label>
       </div>
+      <p v-if="auto && !line.done[shown]" class="small muted" style="margin: 0">{{ t('These are ticked by themselves as each part is saved below.', '下の各項目を保存すると自動でチェックされます。') }}</p>
+      <JpPortStage v-if="shown === 'port' && isStaff && file.result === 'won'" :file="file" :stamp="portStamp" @status="portSt = $event" @changed="portChanged" />
       <div v-if="shown === 'invoice' && isStaff && file.result === 'won'" class="invbox">
         <template v-if="inv">
           <div class="invline"><span>{{ t('Invoice', '請求書') }} <b>{{ inv.invoice_no || inv.no }}</b></span><span class="chip" :class="inv.issued ? 'ok' : 'warn'">{{ inv.issued ? t('issued', '発行済み') : t('draft', '下書き') }}</span><b>{{ yen(inv.total) }}</b></div>
@@ -46,10 +48,11 @@
       <div v-if="!ended" class="row wrap act">
         <template v-if="mark.kind === 'auto'"><span class="small muted">{{ autoHint(shown) }}</span></template>
         <template v-else>
-          <button v-if="!line.done[shown]" type="button" class="btn pri" :disabled="busy" @click="emit('mark', shown, true)">{{ t('Mark “' + pipe(shown) + '” done', '「' + pipe(shown) + '」を完了にする') }}</button>
+          <button v-if="!line.done[shown]" type="button" class="btn pri" :disabled="busy || (shown === 'port' && !!portSt && !portSt.ok)" @click="emit('mark', shown, true)">{{ t('Mark “' + pipe(shown) + '” done', '「' + pipe(shown) + '」を完了にする') }}</button>
           <button v-else type="button" class="btn ghost sm" :disabled="busy" @click="emit('mark', shown, false)">{{ t('Undo this step', 'この完了を取り消す') }}</button>
           <span v-if="mark.kind === 'stage'" class="small muted">{{ t('The dealer is told when this step is marked.', 'このステップを完了にするとディーラーに通知されます。') }}</span>
         </template>
+        <span v-if="shown === 'port' && !line.done.port && portSt && !portSt.ok" class="small bad">{{ t('Not ready: ', '未完了: ') }}{{ portMissing }}</span>
         <button v-if="shown !== line.now && line.now" type="button" class="btn ghost sm" @click="shown = line.now">{{ t('Back to the current step', '現在のステップへ') }}</button>
       </div>
     </div>
@@ -148,7 +151,18 @@ watch(() => line.value.now, (n) => { shown.value = n || line.value.steps[line.va
 const mark = computed(() => STEP_MARK[shown.value])
 const tasks = computed(() => STEP_TASKS[shown.value])
 // a done step counts all its tasks as done
-const isOn = (k: string) => line.value.done[shown.value] || props.ticks.has(shown.value + '.' + k)
+const portSt = ref<any>(null), portStamp = ref(0)
+const auto = computed(() => shown.value === 'port')       // the port checks follow what is saved on the port page
+const isOn = (k: string) => line.value.done[shown.value] || (shown.value === 'port' && portSt.value ? !!portSt.value[k] : props.ticks.has(shown.value + '.' + k))
+const portMissing = computed(() => {
+  const s = portSt.value; if (!s) return ''
+  const m: string[] = []
+  if (!s.photos) m.push(t('port photos', '港の写真')); if (!s.engine) m.push(t('engine number and photo', 'エンジン番号と写真')); if (!s.spares) m.push(t('spare parts', '付属品'))
+  if (!s.plate_known) m.push(t('number plate / shaken (have or not)', 'ナンバー・車検の有無')); else if (!s.dereg) m.push(t('deregistration', '抹消登録'))
+  if (!s.vessel) m.push(t('vessel booked', 'ブッキング')); if (!s.docs) m.push(t('car documents', '車両書類'))
+  return m.join(', ')
+})
+const portChanged = () => emit('changed')
 
 function dateOf(k: PipelineStep) {
   const m = STEP_MARK[k]
@@ -158,8 +172,8 @@ function dateOf(k: PipelineStep) {
 const BLURB: Record<PipelineStep, [string, string]> = {
   order: ['The order was taken', '受注済み'], bidding: ['Bidding or buying at the auction', 'オークションで入札・購入'], won: ['Won: inspection and transfer to the port', '落札:検査と港への搬送'],
   sold: ['PAW-J stock sold to a buyer', 'PAW-J在庫を買い手に販売'], invoice: ['Make and issue the invoice here. Nothing is sent automatically: send it to the dealer yourself.', 'ここで請求書を作成・発行します。自動送信はされません。ディーラーへは別途お送りください。'], deposit: ['The dealer’s deposit is in our bank', '手付金の入金'],
-  port: ['The car is at the port: photos, engine number, parts and plates', '港:写真・エンジン番号・部品・プレート'], shipment: ['The vessel is booked and ETD / ETA entered', '船のブッキングとETD・ETA入力'],
-  documents: ['The export documents are prepared', '輸出書類の準備'], shipped: ['The ship has sailed and we hold the B/L', '出港・B/L受領'], balance: ['The balance is fully in our bank (due 7 days before ETA)', '残金の全額入金(ETAの7日前が期限)'],
+  port: ['The car is at the port: photos, engine number, spare parts, deregistration, vessel booking and car documents', '港:写真・エンジン番号・付属品・抹消登録・船のブッキング・車両書類'],
+  shipped: ['The ship has sailed', '出港済み'], bl: ['The bill of lading is received from the shipping company', '船会社からB/Lを受領'], soft: ['The soft copy of the documents is sent to the dealer', '書類のコピーをディーラーへ送付'], balance: ['The balance is fully in our bank (due 7 days before ETA)', '残金の全額入金(ETAの7日前が期限)'],
   originals: ['The original documents are couriered to the dealer', '原本をディーラーへ発送'], arrived: ['The car has arrived at the destination port', '仕向港に到着'], closed: ['The case is finished', '案件完了'],
 }
 const blurb = (k: PipelineStep) => t(BLURB[k][0], BLURB[k][1])
@@ -245,6 +259,7 @@ async function submit() {
 .warnline { border: 1px solid #6b2a31; background: #2a1316; color: #ffb4bb; border-radius: 10px; padding: 8px 12px; font-size: 13px; }
 .warnline.soft { border-color: #5a4520; background: #271f10; color: #ffd88a; }
 .hist { margin-top: 10px; } .hi { padding: 3px 0; }
+.bad { color: var(--bad); }
 .prob-wrap { margin-top: 12px; }
 .prob { border: 1px solid #6b2a31; background: #1f1214; border-radius: 12px; padding: 14px; margin-top: 10px; display: grid; gap: 10px; }
 .prob h3 { margin: 0; font-size: 14px; color: #ff8a95; }

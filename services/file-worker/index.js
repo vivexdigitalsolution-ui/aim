@@ -1,8 +1,8 @@
-// The private file store for the staff hub: the invoice and the transfer receipt of each cost, kept in Cloudflare R2.
-// Nothing is public. Every request carries the staff member's own Supabase sign-in; the database decides (cost_file_auth) whether that person may use that path.
-//   PUT    /f/costs/<cost id>/<file name>   upload (25 MB at most; PDF or an image)
-//   GET    /f/costs/<cost id>/<file name>   read
-//   DELETE /f/costs/<cost id>/<file name>   remove
+// The private file store: invoices and transfer receipts of costs, and the files of each car (photos, engine number, documents), kept in Cloudflare R2.
+// Nothing is public. Every request carries the person's own Supabase sign-in; the database decides whether that person may use that path.
+//   /f/costs/<cost id>/<file name>                  staff only            (cost_file_auth)
+//   /f/cars/<JP-0001>/<folder>/<file name>          staff read and write; the dealer of the car reads what staff let them see   (car_file_auth)
+//   PUT upload (25 MB at most; PDF or an image)   GET read   DELETE remove
 const MAX = 25 * 1024 * 1024
 const TYPES = new Set(['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/heic', 'image/heif'])
 
@@ -20,12 +20,16 @@ export default {
     if (!url.pathname.startsWith('/f/')) return reply('Not found', 404)
     let key
     try { key = decodeURIComponent(url.pathname.slice(3)) } catch { return reply('Bad path', 400) }
-    if (!/^costs\/[0-9a-f-]{36}\/[A-Za-z0-9._-]{1,120}$/.test(key)) return reply('Bad path', 400)
+    const isCost = /^costs\/[0-9a-f-]{36}\/[A-Za-z0-9._-]{1,120}$/.test(key)
+    const isCar = /^cars\/[A-Za-z0-9-]{3,20}\/[a-z0-9-]{1,40}\/[A-Za-z0-9._-]{1,120}$/.test(key)
+    if (!isCost && !isCar) return reply('Bad path', 400)
 
     const auth = request.headers.get('authorization') || ''
     if (!/^Bearer [\w.-]+$/.test(auth)) return reply('Sign in first', 401)
-    const ask = await fetch(`${env.SUPABASE_URL}/rest/v1/rpc/cost_file_auth`, {
-      method: 'POST', headers: { apikey: env.SUPABASE_KEY, authorization: auth, 'content-type': 'application/json' }, body: JSON.stringify({ p_path: key }),
+    const write = request.method === 'PUT' || request.method === 'DELETE'
+    const ask = await fetch(`${env.SUPABASE_URL}/rest/v1/rpc/${isCost ? 'cost_file_auth' : 'car_file_auth'}`, {
+      method: 'POST', headers: { apikey: env.SUPABASE_KEY, authorization: auth, 'content-type': 'application/json' },
+      body: JSON.stringify(isCost ? { p_path: key } : { p_path: key, p_write: write }),
     })
     if (!ask.ok || (await ask.json()) !== true) return reply('Not allowed', 403)
 

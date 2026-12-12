@@ -1,24 +1,25 @@
 // Japan car files: where a car stands, what the dealer pays, what it cost us. Pure rules, no database.
 import { pickRate, type Rate } from './costing.ts'
 
-export const ORDER_STAGES = ['deposit_paid', 'payment_due', 'paid', 'deregistered', 'at_port', 'shipped', 'documents_sent', 'arrived', 'cleared', 'delivered'] as const
+export const ORDER_STAGES = ['deposit_paid', 'payment_due', 'paid', 'deregistered', 'at_port', 'shipped', 'bl_received', 'soft_sent', 'documents_sent', 'arrived', 'cleared', 'delivered'] as const
 export type OrderStage = (typeof ORDER_STAGES)[number]
 export const ORDER_STAGE_LABELS: Record<OrderStage, string> = {
   deposit_paid: 'Deposit received', payment_due: 'Payment due', paid: 'Payment received', deregistered: 'Deregistered in Japan', at_port: 'At the port in Japan',
-  shipped: 'Shipped', documents_sent: 'Documents sent', arrived: 'Arrived in Malaysia', cleared: 'Cleared customs', delivered: 'Delivered',
+  shipped: 'Shipped', bl_received: 'Bill of lading received', soft_sent: 'Soft copy documents sent', documents_sent: 'Documents sent', arrived: 'Arrived in Malaysia', cleared: 'Cleared customs', delivered: 'Delivered',
 }
 
 /** The life of a dealer's car, left to right. PAW-J stock sold later gets one more point, "sold", before the invoice. */
-export const PIPELINE = ['order', 'bidding', 'won', 'invoice', 'deposit', 'port', 'shipment', 'documents', 'shipped', 'balance', 'originals', 'arrived', 'closed'] as const
+export const PIPELINE = ['order', 'bidding', 'won', 'invoice', 'deposit', 'port', 'shipped', 'bl', 'soft', 'balance', 'originals', 'arrived', 'closed'] as const
 export type PipelineStep = (typeof PIPELINE)[number] | 'sold'
 export const pipelineSteps = (f: { source?: string | null; was_stock?: boolean | null }): PipelineStep[] =>
-  f.source === 'stock' || f.was_stock ? ['order', 'bidding', 'won', 'sold', 'invoice', 'deposit', 'port', 'shipment', 'documents', 'shipped', 'balance', 'originals', 'arrived', 'closed'] : [...PIPELINE]
+  f.source === 'stock' || f.was_stock ? ['order', 'bidding', 'won', 'sold', 'invoice', 'deposit', 'port', 'shipped', 'bl', 'soft', 'balance', 'originals', 'arrived', 'closed'] : [...PIPELINE]
 
 /** How a step is marked. 'stage' steps are the records the dealer also sees (and is alerted about); 'inside' steps are ours only; the rest follow from the file itself. */
 export const STEP_MARK: Record<PipelineStep, { kind: 'stage' | 'inside' | 'auto'; stage?: OrderStage }> = {
   order: { kind: 'auto' }, bidding: { kind: 'auto' }, won: { kind: 'auto' }, sold: { kind: 'auto' }, closed: { kind: 'auto' },
-  invoice: { kind: 'inside' }, shipment: { kind: 'inside' }, documents: { kind: 'inside' },
+  invoice: { kind: 'inside' },
   deposit: { kind: 'stage', stage: 'deposit_paid' }, port: { kind: 'stage', stage: 'at_port' }, shipped: { kind: 'stage', stage: 'shipped' },
+  bl: { kind: 'stage', stage: 'bl_received' }, soft: { kind: 'stage', stage: 'soft_sent' },
   balance: { kind: 'stage', stage: 'paid' }, originals: { kind: 'stage', stage: 'documents_sent' }, arrived: { kind: 'stage', stage: 'arrived' },
 }
 
@@ -30,17 +31,21 @@ export const STEP_TASKS: Record<PipelineStep, { key: string; en: string; ja: str
   sold: [{ key: 'buyer', en: 'Buyer chosen from the dealer list', ja: '買い手をディーラー一覧から選択' }, { key: 'price', en: 'Price and deposit agreed', ja: '価格と手付金を合意' }],
   invoice: [{ key: 'company', en: 'Invoice made out to the right company', ja: '請求先の会社を確認' }, { key: 'issued', en: 'Invoice issued, and sent to the dealer by us', ja: '請求書を発行し、当社からディーラーへ送付' }],
   deposit: [{ key: 'seen', en: 'Deposit seen in our bank', ja: '手付金の入金を確認' }, { key: 'receipt', en: 'Receipt recorded', ja: '入金を記録' }],
-  port: [{ key: 'photos', en: 'Port photos taken', ja: '港で写真撮影' }, { key: 'engine', en: 'Engine number noted', ja: 'エンジン番号を確認' },
-    { key: 'parts', en: 'Gear knob and carpet removed (couriered separately)', ja: 'シフトノブ・マットを外す(別便で送付)' }, { key: 'plates', en: 'Number plates removed (for deregistration)', ja: 'ナンバープレートを外す(抹消登録用)' },
-    { key: 'office', en: 'Parts and plates sent to the PAW-J office', ja: '部品・プレートをPAW-J事務所へ送付' }],
-  shipment: [{ key: 'vessel', en: 'Shipping company and vessel chosen', ja: '船会社と船を選定' }, { key: 'dates', en: 'ETD and ETA entered', ja: 'ETD・ETAを入力' }, { key: 'booking', en: 'Booking confirmation uploaded', ja: 'ブッキング確認書をアップロード' }],
-  documents: [{ key: 'dereg', en: 'Deregistration certificate', ja: '抹消登録証明書' }, { key: 'export', en: 'Export certificate', ja: '輸出証明書' }, { key: 'invoice_pl', en: 'Invoice and packing list', ja: 'インボイス・パッキングリスト' }],
-  shipped: [{ key: 'bl', en: 'Bill of lading received from the shipping company', ja: '船会社からB/Lを受領' }, { key: 'soft', en: 'Soft copy sent to the dealer', ja: 'B/Lのコピーをディーラーへ送付' }],
+  port: [{ key: 'photos', en: 'Port photos taken', ja: '港で写真撮影' }, { key: 'engine', en: 'Engine number noted, with its photo', ja: 'エンジン番号と写真を記録' },
+    { key: 'spares', en: 'Spare key, gear knob, carpet and manual book received', ja: 'スペアキー・シフトノブ・マット・取扱説明書を受領' }, { key: 'dereg', en: 'Number plate and shaken deregistration', ja: 'ナンバープレートと車検の抹消登録' },
+    { key: 'vessel', en: 'Vessel booked', ja: '船のブッキング' }, { key: 'docs', en: 'Car documents uploaded', ja: '車両書類をアップロード' }],
+  shipped: [{ key: 'sailed', en: 'The ship has sailed', ja: '出港を確認' }],
+  bl: [{ key: 'bl', en: 'Bill of lading received from the shipping company', ja: '船会社からB/Lを受領' }],
+  soft: [{ key: 'soft', en: 'Soft copy of the documents sent to the dealer', ja: '書類のコピーをディーラーへ送付' }],
   balance: [{ key: 'asked', en: 'Balance requested from the dealer (due 7 days before ETA)', ja: '残金を請求(ETAの7日前が期限)' }, { key: 'cleared', en: 'Full balance cleared in our bank', ja: '残金の全額入金を確認' }],
   originals: [{ key: 'courier', en: 'Courier booked for the original documents', ja: '原本の発送を手配' }, { key: 'tracking', en: 'Tracking number sent to the dealer', ja: '追跡番号をディーラーへ連絡' }],
   arrived: [{ key: 'told', en: 'Dealer told the car has arrived', ja: '到着をディーラーへ連絡' }, { key: 'collected', en: 'Car collected', ja: '車両の引き取り' }],
   closed: [{ key: 'paid_all', en: 'All costs paid, invoices and receipts attached', ja: '全費用を支払い、請求書・領収書を添付' }, { key: 'refunds', en: 'Refunds received or written off', ja: '還付金を受領または償却' }],
 }
+
+/** Japanese makers: their cars need the VVR (variant / grade verification report) among the export documents. */
+const JP_MAKERS = ['toyota', 'lexus', 'honda', 'acura', 'nissan', 'infiniti', 'mazda', 'subaru', 'suzuki', 'daihatsu', 'mitsubishi', 'isuzu', 'hino', 'mitsuoka', 'datsun', 'scion']
+export const isJapanMaker = (brand: string | null | undefined) => { const b = String(brand || '').trim().toLowerCase(); return !!b && JP_MAKERS.some((m) => b === m || b.startsWith(m + ' ')) }
 
 export interface CarFileState {
   result: 'bidding' | 'won' | 'lost' | 'cancelled'
@@ -57,7 +62,7 @@ export const isStockFree = (f: { source?: string | null; offer_jpy?: number | st
 
 /**
  * Which points of the pipeline are done, and the first one that is not: where the car stands.
- * stages: the dealer-visible steps recorded in this round. inside: our own steps (invoice, shipment booked, documents ready).
+ * stages: the dealer-visible steps recorded in this round. inside: our own steps (the invoice).
  * A round that starts later (the car came back) counts everything before its starting point as done.
  */
 export function pipelineOf(f: CarFileState, stages: Iterable<string>, inside: Iterable<string> = []) {
@@ -71,9 +76,10 @@ export function pipelineOf(f: CarFileState, stages: Iterable<string>, inside: It
     invoice: mine.has('invoice'),
     deposit: has.has('deposit_paid') || (f.deposit_jpy != null && Number(f.deposit_jpy) === 0 && f.result === 'won'),
     port: has.has('at_port'),
-    shipment: mine.has('shipment'),
-    documents: mine.has('documents'),
     shipped: has.has('shipped'),
+    // cars shipped before these two steps existed count them as done once the originals are sent or the car has arrived
+    bl: has.has('bl_received') || has.has('documents_sent') || has.has('arrived'),
+    soft: has.has('soft_sent') || has.has('documents_sent') || has.has('arrived'),
     balance: has.has('paid'),
     originals: has.has('documents_sent'),
     arrived: has.has('arrived'),

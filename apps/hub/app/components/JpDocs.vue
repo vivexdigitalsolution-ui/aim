@@ -41,27 +41,24 @@ const props = defineProps<{ file: any; stamp: number }>()
 const db = useDb()
 const { t } = useJp()
 const KINDS = ['export_cert', 'bl', 'inspection', 'auction_sheet', 'other'] as const
-const NAMES: Record<string, [string, string]> = { export_cert: ['Export certificate', '輸出抹消仮登録証明書'], bl: ['Bill of lading', '船荷証券 (B/L)'], inspection: ['Inspection certificate', '検査証明書'], auction_sheet: ['Auction sheet', '出品票'], other: ['Other document', 'その他の書類'] }
+const NAMES: Record<string, [string, string]> = { export_cert_en: ['Export Certificate (English)', '輸出証明書(英語)'], export_cert_ja: ['Export Certificate (Japanese)', '輸出証明書(日本語)'], reg_record_en: ['Certificate of Registration Preserved Record (English)', '登録事項等証明書(英語)'], reg_record_ja: ['Certificate of Registration Preserved Record (Japanese)', '登録事項等証明書(日本語)'], vvr: ['Variant/Grade Verification Report (VVR)', 'VVR(型式・グレード確認書)'], engine_photo: ['Engine number photo', 'エンジン番号の写真'], export_cert: ['Export certificate', '輸出抹消仮登録証明書'], bl: ['Bill of lading', '船荷証券 (B/L)'], inspection: ['Inspection certificate', '検査証明書'], auction_sheet: ['Auction sheet', '出品票'], other: ['Other document', 'その他の書類'] }
 const kind = (k: string) => (NAMES[k] ? t(NAMES[k]![0], NAMES[k]![1]) : k)
 const docs = ref<any[] | null>(null), softOk = ref(false), busy = ref(false), err = ref(''), photoErr = ref(''), progress = ref(''), newKind = ref<string>('export_cert'), newSee = ref(true)
 const urls = reactive<Record<string, string>>({})
-const papers = computed(() => (docs.value || []).filter((d) => d.kind !== 'photo'))
+const papers = computed(() => (docs.value || []).filter((d) => d.kind !== 'photo' && d.kind !== 'engine_photo'))
 const photos = computed(() => (docs.value || []).filter((d) => d.kind === 'photo'))
 async function load() {
   const [r, m] = await Promise.all([db.from('car_docs').select('*').eq('file_id', props.file.id).order('created_at'), db.rpc('jp_file_money', { p_file: props.file.id })])
   if (r.error || m.error) { err.value = /car_docs|jp_file_money/.test((r.error || m.error)!.message) ? t('Run database file 96 first.', 'データベース更新96を先に実行してください。') : (r.error || m.error)!.message; return }
   docs.value = r.data || []; softOk.value = !!(m.data as any)?.soft_ok
   const need = photos.value.map((d) => d.path).filter((p) => !urls[p])
-  if (need.length) for (const x of (await db.storage.from('car-files').createSignedUrls(need, 3600)).data || []) if (x.signedUrl && x.path) urls[x.path] = x.signedUrl
+  if (need.length) Object.assign(urls, await carPicUrls(db, need))
 }
-/** Put one file in the private store, then write it down. A file that cannot be written down is taken out again. */
+/** Put one file in the car's folder in R2, then write it down. A file that cannot be written down is taken out again. */
 async function put(body: Blob, fileName: string, k: string, name: string, visible: boolean) {
-  if (body.size > 10 * 1024 * 1024) throw new Error(t('The file is larger than 10 MB', 'ファイルが10MBを超えています'))
-  const path = `${props.file.id}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}-${fileName.replace(/[^A-Za-z0-9._-]+/g, '_').slice(-60)}`
-  const up = await db.storage.from('car-files').upload(path, body, { contentType: body.type })
-  if (up.error) throw up.error
-  const { error } = await db.rpc('car_doc_add', { p_file: props.file.id, p_kind: k, p_name: name, p_path: path, p_visible: visible })
-  if (error) { await db.storage.from('car-files').remove([path]); throw error }
+  const path = await carFilePut(db, props.file.no, k, body, fileName)
+  const { error } = await db.rpc('car_doc_add_r2', { p_file: props.file.id, p_kind: k, p_name: name, p_path: path, p_visible: visible })
+  if (error) { await carFileDrop(db, path); throw error }
 }
 async function addDoc(ev: Event) {
   const input = ev.target as HTMLInputElement, f = input.files?.[0]
@@ -100,7 +97,7 @@ async function remove(d: any) {
   busy.value = true; err.value = ''
   const { data, error } = await db.rpc('car_doc_remove', { p_doc: d.id })
   if (error) err.value = error.message
-  else await db.storage.from('car-files').remove([data as string])
+  else await carFileDrop(db, data as string)
   await load()
   busy.value = false
 }

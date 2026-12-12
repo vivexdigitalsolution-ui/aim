@@ -53,7 +53,7 @@ const papers = computed(() => (props.car.docs || []).filter((d: any) => d.kind !
 const photos = computed(() => (props.car.docs || []).filter((d: any) => d.kind === 'photo' && d.path))
 async function pictures() {
   const need = photos.value.map((d: any) => d.path).filter((p: string) => !urls[p])
-  if (need.length) for (const x of (await db.storage.from('car-files').createSignedUrls(need, 3600)).data || []) if (x.signedUrl && x.path) urls[x.path] = x.signedUrl
+  if (need.length) Object.assign(urls, await carPicUrls(db, need))
 }
 async function open(d: any) { err.value = ''; try { await openCarFile(db, d.path) } catch (e: any) { err.value = e.message } }
 watch(photos, pictures)

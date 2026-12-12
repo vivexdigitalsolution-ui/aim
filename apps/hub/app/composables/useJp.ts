@@ -8,12 +8,12 @@ export function useJp() {
 
   const PIPE: Record<PipelineStep, [string, string]> = {
     order: ['Order', '受注'], bidding: ['Bidding / buying', '入札・購入'], won: ['Won', '落札'], sold: ['Sold to buyer', '販売済み'], invoice: ['Invoice', '請求書'], deposit: ['Deposit', '手付金'],
-    port: ['At port', '港搬入'], shipment: ['Shipment booked', '船積み手配'], documents: ['Documents ready', '書類準備'], shipped: ['Shipped', '出港'], balance: ['Balance', '残金'],
+    port: ['At port', '港搬入'], shipped: ['Shipped', '出港'], bl: ['Bill of lading', 'B/L'], soft: ['Soft copy sent', 'コピー送付'], balance: ['Balance', '残金'],
     originals: ['Originals sent', '原本発送'], arrived: ['Arrived', '到着'], closed: ['Closed', '完了'],
   }
   const STAGE_JA: Record<OrderStage, string> = {
     deposit_paid: '手付金入金', payment_due: '支払期日', paid: '残金入金', deregistered: '抹消登録完了', at_port: '日本の港に搬入',
-    shipped: '船積み完了', documents_sent: '書類送付済み', arrived: 'マレーシア到着', cleared: '通関完了', delivered: '納車完了',
+    shipped: '船積み完了', bl_received: 'B/L受領', soft_sent: '書類コピー送付済み', documents_sent: '書類送付済み', arrived: 'マレーシア到着', cleared: '通関完了', delivered: '納車完了',
   }
   const SOURCE: Record<string, [string, string]> = { system: ['Our system', '自社システム'], whatsapp: ['WhatsApp', 'WhatsApp'], phone: ['Phone call', '電話'], stock: ['PAW-J stock', 'PAW-J在庫'] }
   const ITEM_JA: Record<string, string> = {
@@ -39,7 +39,7 @@ export function useJp() {
     if (f.result === 'won' && isStockFree(f)) return { label: t('In stock, no buyer yet', '在庫・買い手未定'), cls: 'ac' }
     const waiting: Partial<Record<PipelineStep, [string, string]>> = {
       bidding: ['Bidding', '入札中'], won: ['Won, to prepare', '落札・手配中'], sold: ['Waiting for a buyer', '買い手待ち'], invoice: ['To invoice', '請求書待ち'], deposit: ['Waiting for deposit', '手付金待ち'],
-      port: ['To take to port', '港搬入待ち'], shipment: ['To book the shipment', '船積み手配待ち'], documents: ['Preparing documents', '書類準備中'], shipped: ['Waiting to ship', '船積み待ち'],
+      port: ['To take to port', '港搬入待ち'], shipped: ['Waiting to ship', '船積み待ち'], bl: ['Waiting for the B/L', 'B/L待ち'], soft: ['Send the soft copy', 'コピー送付待ち'],
       balance: ['Waiting for balance', '残金待ち'], originals: ['Send the originals', '原本発送待ち'], arrived: ['On the way', '輸送中'], closed: ['Ready to close', '完了処理待ち'],
     }
     const w = now ? waiting[now] : null

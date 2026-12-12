@@ -10,5 +10,6 @@
   "preview_urls": false,
   "routes": [{ "pattern": "files.paw-j.com", "custom_domain": true }],
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "paw-j-cost-files" }],
-  "vars": { "ALLOWED_ORIGINS": "https://hub.paw-j.com" }
+  // the hub (staff) and the dealer screens (a dealer opens the photos and papers of their own car)
+  "vars": { "ALLOWED_ORIGINS": "https://hub.paw-j.com,https://aim.paw-j.com" }
 }
