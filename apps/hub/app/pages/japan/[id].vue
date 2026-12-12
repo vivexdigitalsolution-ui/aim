@@ -102,9 +102,9 @@
             <template v-if="!f.bid_id">
               <label class="f">{{ t('Order came from', '受注経路') }}<select v-model="e.source"><option v-for="k in ['whatsapp', 'phone', 'stock']" :key="k" :value="k">{{ source(k) }}</option></select></label>
               <template v-if="'dealer_id' in f">
-                <label v-if="e.source !== 'stock'" class="f" style="grid-column: 1 / -1">{{ t('Dealer', 'ディーラー') }}<select v-model="e.dealer_id"><option :value="null">{{ t('Choose the dealer', 'ディーラーを選択') }}</option><option v-for="d in dealers" :key="d.id" :value="d.id">{{ d.name }}</option></select>
+                <label v-if="e.source !== 'stock'" class="f" style="grid-column: 1 / -1">{{ t('Dealer', 'ディーラー') }}<select v-model="e.dealer_id"><option :value="null">{{ t('Choose the dealer', 'ディーラーを選択') }}</option><option v-for="d in dealerOptions" :key="d.id" :value="d.id">{{ d.name }}<template v-if="!d.ap_id"> ({{ t('no account', 'アカウントなし') }})</template></option></select>
                   <span v-if="!e.dealer_id && e.party_name" class="small" style="color: var(--warn)">{{ t('Typed before: ', '以前の入力: ') }}{{ e.party_name }}. {{ t('Pick the dealer from the list.', '一覧からディーラーを選んでください。') }}</span>
-                  <span class="muted small">{{ t('Not in the list? ', '一覧にない場合: ') }}<NuxtLink v-if="isStaff" to="/aps?tab=dealers" class="ac">{{ t('Add the dealer first', '先にディーラーを登録') }}</NuxtLink><template v-else>{{ t('ask the sales staff to add the dealer', '営業担当にディーラー登録を依頼してください') }}</template></span></label>
+                  <span class="muted small">{{ t('Only AP holders with an active account are listed. Not in the list? ', 'アクティブなAPホルダーのみ表示されます。一覧にない場合: ') }}<NuxtLink v-if="isStaff" to="/aps?tab=dealers" class="ac">{{ t('Add the dealer first', '先にディーラーを登録') }}</NuxtLink><template v-else>{{ t('ask the sales staff to add the dealer', '営業担当にディーラー登録を依頼してください') }}</template></span></label>
               </template>
               <template v-else>
                 <label class="f">{{ t('Dealer name', 'ディーラー名') }}<input v-model="e.party_name" /></label>
@@ -158,6 +158,8 @@ const { isStaff, isAdmin, user } = useAuth()
 const billOptions = ref<{ id: string; name: string }[]>([]), billIssued = ref(false), billOrder = ref<string | null>(null)
 const billLocked = computed(() => billIssued.value && !isAdmin.value)
 const f = ref<any>(null), steps = ref<any[]>([]), staff = ref<any[]>([]), dealers = ref<any[]>([])
+// only dealers with an AP holder account can be picked; the dealer already on this file stays in the list so it does not go blank
+const dealerOptions = computed(() => dealers.value.filter((d) => d.ap_id || d.id === f.value?.dealer_id))
 const stamp = ref(0)      // goes up when something changes that the money and shipment cards read
 const loading = ref(true), busy = ref(false), err = ref(''), msg = ref('')
 const e = reactive<any>({}), wonPrice = ref<number | null>(null), newStage = ref(''), newNote = ref('')

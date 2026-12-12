@@ -32,19 +32,10 @@
           </NuxtLink>
         </template>
         <template v-else>
-          <p class="small muted" style="margin: 0 0 10px">{{ t('The car, buyer, price, CIF and inland are filled in from this car file. Choose the payment term here; the invoice date and the due dates are checked on the next screen.', '車両・請求先・価格・CIF・陸送費は車両ファイルから自動入力されます。ここで支払条件を選び、請求日と期日は次の画面で確認します。') }}</p>
-          <div class="invgrid">
-            <label class="f">{{ t('Payment term', '支払条件') }}
-              <select v-model="invKey"><option v-if="!invKey" value="" disabled>{{ t('Choose a term', '条件を選択') }}</option><option v-for="o in invOptions" :key="o.key" :value="o.key">{{ o.label }}</option></select>
-            </label>
-            <label class="f">{{ invPct >= 100 ? t('Payment due, days after the invoice', '支払期限(請求日から日数)') : t('Deposit due, days after the invoice', '手付金期限(請求日から日数)') }}<NumInput v-model="invDep" /></label>
-            <label v-if="invPct < 100" class="f">{{ t('Balance due, days before the ETA', '残金期限(ETAの何日前)') }}<NumInput v-model="invBal" /></label>
-            <label v-if="'bill_company' in file" class="f" style="grid-column: 1 / -1">{{ t('Bill to', '請求先') }}
-              <select v-model="invBill"><option :value="null">{{ invCompanies.length ? t('The dealer’s default company', 'ディーラーの既定の会社') : t('The dealer has no company set up', 'ディーラーに会社が登録されていません') }}</option><option v-for="c in invCompanies" :key="c.id" :value="c.id">{{ c.name }}</option></select>
-              <span class="muted small">{{ t('The company the invoice is made out to. It can still be changed on the invoice.', '請求書の宛名になる会社。請求書でも変更できます。') }}</span></label>
-            <label v-if="'deposit_jpy' in file" class="f">{{ t('Deposit asked (¥)', '手付金額 (¥)') }}<NumInput v-model="invDeposit" /><span class="muted small">{{ t('Leave empty when the dealer pays the full amount.', '全額払いの場合は空欄のままにしてください。') }}</span></label>
-          </div>
-          <div class="row wrap act"><button type="button" class="btn" :disabled="invBusy || busy" @click="makeInvoice">{{ t('Create the invoice', '請求書を作成') }}</button></div>
+          <p class="small muted" style="margin: 0 0 8px">{{ t('The car, buyer, price, CIF and inland are filled in from this car file. The payment term, the company it is made out to and the dates are set on the Invoice page.', '車両・請求先・価格・CIF・陸送費は車両ファイルから自動入力されます。支払条件・請求先の会社・日付は請求書ページで設定します。') }}</p>
+          <button type="button" class="gobtn" :disabled="invBusy || busy" @click="makeInvoice">
+            <span>{{ t('Go to Invoice page to complete this step', '請求書ページへ移動してこの工程を完了') }}</span><svg class="gochev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9.500 5 7 7-7 7" /></svg>
+          </button>
         </template>
         <div v-if="invErr" class="err" role="alert" style="margin-top: 8px">{{ invErr }}</div>
       </div>
@@ -98,7 +89,6 @@
 </template>
 
 <script setup lang="ts">
-import { OM_DEFAULT_DAYS, omTermOptions } from '../../../../packages/base/app/utils/orderMoney'
 import { pipelineOf, PAGE_STEPS, STEP_MARK, STEP_TASKS, type PipelineStep } from '@aim/core'
 
 const props = defineProps<{ file: any; stages: any[]; inside: any[]; ticks: Set<string>; money: any; ship: any; problems: any[]; busy?: boolean }>()
@@ -108,41 +98,20 @@ const { isStaff, isAdmin } = useAuth()
 const { t, pipe, yen, today: todayFn } = useJp()
 const today = todayFn()
 
-// the invoice of this car: made from the car file (everything filled in), then issued on its own screen with the term chosen here
+// the invoice of this car: made from the car file here (everything filled in), then completed on its own page
 const inv = ref<any>(null), invBusy = ref(false), invErr = ref('')
-const invTerms = ref<any[]>([]), invKey = ref(''), invDep = ref<number | null>(OM_DEFAULT_DAYS.dep), invBal = ref<number | null>(OM_DEFAULT_DAYS.bal)
-const invOptions = computed(() => omTermOptions(invTerms.value, OM_DEFAULT_DAYS.dep, OM_DEFAULT_DAYS.bal))
-const invChosen = computed(() => invOptions.value.find((o) => o.key === invKey.value) || null)
-const invPct = computed(() => invChosen.value?.pct ?? 0)
-watch(invKey, () => { if (invChosen.value) { invDep.value = invChosen.value.dep; invBal.value = invChosen.value.bal } })
-const invBill = ref<string | null>(null), invDeposit = ref<number | null>(null), invCompanies = ref<{ id: string; name: string }[]>([])
-async function loadInv() {
-  const r = await db.rpc('car_file_invoice', { p_file: props.file.id }); inv.value = r.error ? null : r.data || null
-  if (inv.value || !isStaff.value) return
-  if (props.file.ap_id) {      // the dealer's saved terms (before database file 122 there are none: the standard ones show)
-    const q = await db.from('dealer_pay_terms').select('*').eq('ap_id', props.file.ap_id).order('is_main', { ascending: false }).order('deposit_pct')
-    invTerms.value = q.error ? [] : q.data || []
-  }
-  if (!invKey.value) invKey.value = invTerms.value.find((x) => x.is_main)?.id || ''
-  invBill.value = props.file.bill_company || null; invDeposit.value = props.file.deposit_jpy == null ? null : Number(props.file.deposit_jpy)
-  if (props.file.dealer_id) { const c = await db.from('dealer_companies').select('id,name').eq('dealer_id', props.file.dealer_id).eq('active', true).order('name'); invCompanies.value = (c.data as any[]) || [] }
-}
+async function loadInv() { const r = await db.rpc('car_file_invoice', { p_file: props.file.id }); inv.value = r.error ? null : r.data || null }
 async function makeInvoice() {
   invErr.value = ''
-  const hand = !props.file.bid_id && !props.file.ap_id
-  if (!invChosen.value && (hand || invTerms.value.length)) { invErr.value = t('Choose the payment term', '支払条件を選択してください'); return }
-  const dep = Number(invDep.value), bal = Number(invBal.value)
-  if (invChosen.value && (!(dep >= 0 && dep <= 90) || (invPct.value < 100 && !(bal >= 0 && bal <= 90)))) { invErr.value = t('Days are between 0 and 90', '日数は0〜90で入力してください'); return }
   invBusy.value = true
-  const own: Record<string, unknown> = {}      // the bill-to company and the deposit are chosen here, on the car file the invoice is made from
-  if ('bill_company' in props.file) own.bill_company = invBill.value || null
-  if ('deposit_jpy' in props.file) own.deposit_jpy = invDeposit.value == null ? null : Number(invDeposit.value)
-  if (Object.keys(own).length) { const u = await db.from('car_files').update(own).eq('id', props.file.id); if (u.error) { invBusy.value = false; invErr.value = u.error.message; return } }
-  const { data, error } = await db.rpc('money_order_from_file', { p_file: props.file.id, p_deposit_pct: hand ? invPct.value : null })
+  // a dealer with no account needs the deposit % to start: from the deposit asked on the car file when it is there, else the usual 30
+  const hand = !props.file.bid_id && !props.file.ap_id
+  const price = Number(props.file.offer_jpy) || 0, dep = Number(props.file.deposit_jpy) || 0
+  const pct = hand ? (dep > 0 && price > 0 ? Math.min(100, Math.round((dep / price) * 100)) : 30) : null
+  const { data, error } = await db.rpc('money_order_from_file', { p_file: props.file.id, p_deposit_pct: pct })
   invBusy.value = false
   if (error) { invErr.value = error.message; return }
-  // the choices travel in the address; the invoice screen fills its term and days from them
-  await navigateTo({ path: '/money/' + data, query: invChosen.value ? { term: invChosen.value.key, dep: String(dep), bal: String(invPct.value >= 100 ? 0 : bal) } : {} })
+  await navigateTo('/money/' + data)
 }
 watch(() => [props.file.id, props.money], loadInv)
 onMounted(loadInv)
@@ -267,7 +236,7 @@ async function submit() {
 .hist { margin-top: 10px; } .hi { padding: 3px 0; }
 .bad { color: var(--bad); }
 /* the same look as the Back link: accent text, no box, a chevron */
-.gobtn { display: inline-flex; align-items: center; gap: 2px; align-self: flex-start; width: fit-content; max-width: 100%; font-size: 14px; font-weight: 600; padding: 4px 2px 4px 8px; margin-left: -8px; border-radius: 8px; color: var(--ac); text-decoration: none; transition: background .18s; }
+.gobtn { background: none; border: 0; cursor: pointer; font-family: inherit; display: inline-flex; align-items: center; gap: 2px; align-self: flex-start; width: fit-content; max-width: 100%; font-size: 14px; font-weight: 600; padding: 4px 2px 4px 8px; margin-left: -8px; border-radius: 8px; color: var(--ac); text-decoration: none; transition: background .18s; }
 .gobtn:hover { background: var(--acbg, rgba(255, 255, 255, .06)); }
 .gochev { width: 22px; height: 22px; flex: none; }
 .prob-wrap { margin-top: 12px; }

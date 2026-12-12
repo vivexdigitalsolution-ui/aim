@@ -14,9 +14,10 @@
     </div>
     <div v-if="co?.companies?.length" class="compick">
       <label class="f">Invoice made out to ({{ co.dealer }})
-        <select :value="co.chosen || ''" :disabled="locked || coBusy" @change="pick(($event.target as HTMLSelectElement).value)">
-          <option value="">{{ co.companies.length === 1 ? 'Their only company: ' + co.companies[0].name : 'Pick a company' }}</option>
-          <option v-for="c in co.companies" :key="c.id" :value="c.id">{{ c.name }}{{ c.reg_no ? ' · ' + c.reg_no : '' }}</option>
+        <select :value="coValue" :disabled="locked || coBusy" @change="pick(($event.target as HTMLSelectElement).value)">
+          <option v-if="!co.self && !co.chosen && co.companies.length > 1" value="">Pick one</option>
+          <option v-if="!ownCo" value="__self">{{ co.dealer }} (the dealer itself)</option>
+          <option v-for="c in coList" :key="c.id" :value="c.id">{{ c.name }}{{ c.reg_no ? ' · ' + c.reg_no : '' }}{{ c.id === ownCo?.id ? ' (the dealer itself)' : '' }}</option>
         </select>
       </label>
       <p v-if="co.needs_pick" class="warnline">This dealer has several companies. Pick the one for this invoice before it is issued.</p>
@@ -44,9 +45,16 @@ async function loadCo() {
   co.value = r.error ? null : r.data
 }
 watch(() => [props.order.id, props.order.company_id, props.info.buyer?.company], loadCo, { immediate: true })
+// what the box shows: the dealer itself when that was chosen, else the company picked, else the dealer's only company (the default), else nothing yet
+// the dealer's own company is often also saved as one of its companies (same name): then it is the "dealer itself" choice, shown first, not a second line
+const nameKey = (t: string) => (t || '').toLowerCase().replace(/\s+/g, ' ').trim()
+const ownCo = computed(() => co.value?.companies?.find((c: any) => nameKey(c.name) === nameKey(co.value.dealer)) || null)
+const coList = computed(() => [...(co.value?.companies || [])].sort((a: any, b: any) => (a.id === ownCo.value?.id ? -1 : b.id === ownCo.value?.id ? 1 : 0)))
+const coValue = computed(() => (co.value?.self && !ownCo.value ? '__self' : co.value?.self ? ownCo.value.id : co.value?.chosen || (co.value?.companies?.length === 1 ? co.value.companies[0].id : '')))
 async function pick(id: string) {
+  if (!id) return
   coBusy.value = true; coErr.value = ''
-  const r = await db.rpc('money_inv_company_set', { p_order: props.order.id, p_company: id || null })
+  const r = id === '__self' ? await db.rpc('money_inv_bill_dealer', { p_order: props.order.id }) : await db.rpc('money_inv_company_set', { p_order: props.order.id, p_company: id })
   coBusy.value = false
   if (r.error) { coErr.value = r.error.message; await loadCo(); return }
   emit('changed')

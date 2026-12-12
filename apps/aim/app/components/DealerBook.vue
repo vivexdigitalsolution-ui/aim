@@ -97,7 +97,11 @@ async function load(keep?: string) {
   loading.value = false
   if (r.error) { err.value = /relation .* does not exist|schema cache/.test(r.error.message) ? 'Run database file 99 first.' : r.error.message; return }
   err.value = ''
-  dealers.value = r.data || []
+  // every login got a dealer record: the ones whose login is a staff account are not dealers and are left out
+  const rows: any[] = r.data || [], ids = rows.map((d) => d.profile_id).filter(Boolean)
+  const roles = ids.length ? await db.from('profiles').select('id,role').in('id', ids) : { data: [] as any[], error: null }
+  const staffIds = new Set(((roles.data as any[]) || []).filter((p) => ['admin', 'staff', 'manager', 'accounts', 'marketing', 'japan'].includes(p.role)).map((p) => p.id))
+  dealers.value = rows.filter((d) => !staffIds.has(d.profile_id))
   if (keep) { const d = dealers.value.find((x) => x.id === keep); if (d) sel.value = { ...d } }
 }
 function open(d: any) { sel.value = { ...d }; co.value = null; coErr.value = ''; msg.value = '' }
