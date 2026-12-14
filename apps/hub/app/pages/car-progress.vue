@@ -19,7 +19,7 @@
     <div v-else class="grid">
       <NuxtLink v-for="f in shown" :key="f.id" :to="`/japan/${f.id}`" class="card file">
         <div style="min-width: 0">
-          <b>{{ [f.brand, f.model, f.mfg_year].filter(Boolean).join(' ') }}</b>
+          <b>{{ [f.brand, f.model, f.grade, f.mfg_year].filter(Boolean).join(' ') }}</b>
           <div class="muted small">{{ [f.no, f.source === 'stock' ? null : source(f.source), f.auction_house, f.lot_no ? t('lot ', '出品番号 ') + f.lot_no : null, f.chassis_no].filter(Boolean).join(' · ') }}</div>
           <div v-if="f.result === 'won'" class="small dates">
             <span><i>{{ t('Purchase date', '購入日') }}</i><b>{{ f.won_at ? day(f.won_at) : '—' }}</b></span>
@@ -63,11 +63,11 @@ const day = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'n
 const buyType = (k: string) => (k === 'buy' ? t('One price buy', 'ワンプライス購入') : t('Bid won', '入札落札'))
 const dueLate = (f: any) => !!f.auction_due && isOpen(f) && f.auction_due < new Date().toISOString().slice(0, 10)
 const dated = (v: any) => (v ? String(v) : '')
-const title = (f: any) => [f.brand, f.model, f.mfg_year].filter(Boolean).join(' ')
+const title = (f: any) => [f.brand, f.model, f.grade, f.mfg_year].filter(Boolean).join(' ')
 const cmp = (a: any, b: any) => String(a || '').localeCompare(String(b || ''), undefined, { numeric: true, sensitivity: 'base' })
 const shown = computed(() => {
   const s = q.value.trim().toLowerCase()
-  const list = files.value.filter((f) => inTab(f, tab.value) && (!s || [f.no, f.brand, f.model, f.party_name, partyOf(f), f.chassis_no, f.lot_no].some((v) => String(v || '').toLowerCase().includes(s))))
+  const list = files.value.filter((f) => inTab(f, tab.value) && (!s || [f.no, f.brand, f.model, f.grade, f.party_name, partyOf(f), f.chassis_no, f.lot_no].some((v) => String(v || '').toLowerCase().includes(s))))
   const k = sort.value
   if (k === 'no_asc') return [...list].sort((a, b) => cmp(a.no, b.no))
   if (k === 'no_desc') return [...list].sort((a, b) => cmp(b.no, a.no))
