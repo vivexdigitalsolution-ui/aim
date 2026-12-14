@@ -53,11 +53,12 @@ export function useBiddingDay(opts: { onePrice?: boolean } = {}) {
   // the database answers 1,000 rows at most, however many are asked for: read on until a short answer
   async function every(query: () => any): Promise<any[]> {
     const out: any[] = []
-    for (let from = 0; from < 50000; from += 1000) {
-      const { data, error } = await query().order('id').range(from, from + 999)
-      if (error) throw error
-      out.push(...(data || []))
-      if ((data || []).length < 1000) break
+    const page = async (i: number) => { const { data, error } = await query().order('id').range(i * 1000, i * 1000 + 999); if (error) throw error; return (data || []) as any[] }
+    // the first page alone (most answers fit), then three at a time
+    for (let i = 0, n = 1; i < 50; i += n, n = 3) {
+      const got = await Promise.all(Array.from({ length: n }, (_, k) => page(i + k)))
+      for (const g of got) out.push(...g)
+      if (got.some((g) => g.length < 1000)) break
     }
     return out
   }
@@ -74,7 +75,7 @@ export function useBiddingDay(opts: { onePrice?: boolean } = {}) {
   async function load() {
     const nowIso = new Date().toISOString(), todayJst = jstDate()
     loadedFor = todayJst
-    loadUpcoming(todayJst).catch(() => {})
+    if (opts.onePrice) loadUpcoming(todayJst).catch(() => {})      // the coming days are shown on the staff dashboard only
     // only cars with a REAL closing time count
     const realOn = async (date: string) => (await every(() => db.from('lots').select('venue,bid_deadline').gt('bid_deadline', nowIso).eq('my_eligible', true).eq('auction_date', date))).filter((r) => !placeholder(r.bid_deadline))
     const rows = await realOn(todayJst)
@@ -90,10 +91,17 @@ export function useBiddingDay(opts: { onePrice?: boolean } = {}) {
       return
     }
     // nothing open today: Closed. Look up the next auction day only to tell which one comes.
+    // one auction day at a time, the soonest first (not every coming car just to learn the dates)
     let next: { date: string; cars: number } | null = null
-    const nxt = await every(() => db.from('lots').select('auction_date').gt('bid_deadline', nowIso).eq('my_eligible', true).gt('auction_date', todayJst))
-    const dates = [...new Set(nxt.map((r) => r.auction_date as string))].sort().slice(0, 5)
-    for (const d of dates) { const r = await realOn(d); if (r.length) { next = { date: d, cars: r.length }; break } }
+    for (let after = todayJst, n = 0; n < 5; n++) {
+      const { data, error } = await db.from('lots').select('auction_date').gt('bid_deadline', nowIso).eq('my_eligible', true).gt('auction_date', after).order('auction_date').limit(1)
+      if (error) throw error
+      const d = (data as any[])?.[0]?.auction_date as string | undefined
+      if (!d) break
+      const r = await realOn(d)
+      if (r.length) { next = { date: d, cars: r.length }; break }
+      after = d
+    }
     Object.assign(day, { mode: 'closed', date: todayJst, at: null, cars: 0, venues: [], next })
   }
 

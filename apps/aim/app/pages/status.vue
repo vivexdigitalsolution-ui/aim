@@ -6,8 +6,8 @@
 
     <div class="grid kpis">
       <div class="card kpi"><small>Data</small><b :class="level === 'ok' ? 'up' : level === 'bad' ? 'down' : ''">{{ label || '—' }}</b></div>
-      <div class="card kpi"><small>Open cars</small><b>{{ info.open.toLocaleString('en-US') }}</b></div>
-      <div class="card kpi"><small>Linked to the catalog</small><b>{{ info.open ? Math.round((info.linked / info.open) * 100) : 0 }}%</b><span class="muted small">{{ info.linked }} of {{ info.open }}</span></div>
+      <div class="card kpi"><small>Open cars</small><b>{{ (info.open + info.oneOpen).toLocaleString('en-US') }}</b><span class="muted small">{{ info.open.toLocaleString('en-US') }} bidding · {{ info.oneOpen.toLocaleString('en-US') }} One price</span></div>
+      <div class="card kpi"><small>Linked to the catalog</small><b>{{ info.open ? Math.round((info.linked / info.open) * 100) : 0 }}%</b><span class="muted small">{{ info.linked }} of {{ info.open }} bidding cars</span></div>
       <div class="card kpi"><small>Market prices</small><b>{{ info.marketRows ? info.marketAsOf : 'none yet' }}</b><span class="muted small">{{ info.marketRows ? info.marketRows + ' rows' : 'waiting for CarzNexus links' }}</span></div>
     </div>
 

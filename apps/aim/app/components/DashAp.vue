@@ -109,7 +109,7 @@ const ago = (iso: string) => { const h = (Date.now() - new Date(iso).getTime()) 
 const STATUS: Record<string, { label: string; cls: string }> = { pending: { label: 'Waiting', cls: 'warn' }, placed: { label: 'Placed', cls: '' }, won: { label: 'Won', cls: 'ok' }, lost: { label: 'Lost', cls: 'bad' }, cancelled: { label: 'Cancelled', cls: '' }, rejected: { label: 'Rejected', cls: 'bad' } }
 
 const limit = computed(() => Number((profile.value as any)?.bid_limit_jpy || 0))
-const openCars = ref(0), unread = ref(0), notes = ref<any[]>([]), watchCars = ref<any[]>([]), best = ref<any[]>([])
+const openCars = ref(0), oneOpen = ref(0), unread = ref(0), notes = ref<any[]>([]), watchCars = ref<any[]>([]), best = ref<any[]>([])
 const closingWatch = ref(0)
 const fees = reactive({ port: 2500, inland: 250, ap: 10500, custom: false })
 const feeRows = computed(() => [{ label: 'Port clearance', value: fees.port }, { label: 'Inland transfer', value: fees.inland }, { label: 'AP fee', value: fees.ap }])
@@ -117,7 +117,7 @@ const o = reactive({ open: 0, pending: 0, placed: 0, openJpy: 0, won30: 0, lost3
 const kpis = computed(() => {
   const dec = o.won30 + o.lost30
   return [
-    { label: 'Open cars', value: nf(openCars.value), sub: bd.day.cars ? `${bd.day.cars} on ${bd.dateLabel.value}` : 'for bidding' },
+    { label: 'Open cars', value: nf(openCars.value + oneOpen.value), sub: `${nf(openCars.value)} bidding · ${nf(oneOpen.value)} One price` },
     { label: 'My open orders', value: nf(o.open), sub: o.open ? yen(o.openJpy) + ' in total' : 'none open' },
     { label: 'Cars won, last 30 days', value: nf(o.won30), sub: dec ? 'Win rate ' + Math.round((o.won30 / dec) * 100) + '%' : 'no result yet' },
     { label: 'My watchlist', value: nf(watch.ids.value.length), sub: closingWatch.value ? `${closingWatch.value} close within 24 hours` : 'none closing soon' },
@@ -141,6 +141,9 @@ async function loadCars() {
   const nowIso = new Date().toISOString()
   const r = await db.from('lots').select('id', { count: 'exact', head: true }).gt('bid_deadline', nowIso).eq('my_eligible', true)
   openCars.value = r.count || 0
+  // One price cars are counted as the Cars page lists them
+  const op = await openOffers(db.from('one_price_lots').select('id', { count: 'exact', head: true }))
+  oneOpen.value = op.count || 0
   await watch.load().catch(() => {})
   if (watch.ids.value.length) {
     const { data } = await db.from('lots').select('id,brand,model,grade,mfg_year,venue,photos,start_price_jpy,bid_deadline').in('id', watch.ids.value.slice(0, 200)).gt('bid_deadline', nowIso).order('bid_deadline').limit(200)
@@ -165,8 +168,7 @@ async function loadFees() {
 async function loadMargins() {
   if (!hasFeature('margin_tools')) { marginLoading.value = false; return }
   try {
-    await board.load()
-    best.value = board.lots.value.map((l) => board.evaluate(l, { targetPct: 12, reconMyr: 3000, apFeeMyr: fees.ap })).filter((x) => x.market && x.sellMyr && x.dutyMyr != null && x.headroom != null)
+    best.value = (await board.loadBest()).map((l) => board.evaluate(l, { targetPct: 12, reconMyr: 3000, apFeeMyr: fees.ap })).filter((x) => x.market && x.sellMyr && x.dutyMyr != null && x.headroom != null)
       .sort((a, b) => (b.headroom ?? -Infinity) - (a.headroom ?? -Infinity)).slice(0, 3)
   } catch (e: any) { err.value = e.message } finally { marginLoading.value = false }
 }
@@ -175,7 +177,7 @@ onMounted(async () => {
   const jobs = await Promise.allSettled([bd.load(), loadOrders(), loadCars(), loadNotes(), loadFees()])
   const bad = jobs.find((j) => j.status === 'rejected') as PromiseRejectedResult | undefined
   if (bad) err.value = String(bad.reason?.message || bad.reason)
-  loadMargins()
+  quietly(loadMargins)      // the slowest card fills in by itself, without the loading box
 })
 </script>
 

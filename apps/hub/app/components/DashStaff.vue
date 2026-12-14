@@ -261,8 +261,7 @@ async function loadAps() {
 
 async function loadMargins() {
   try {
-    await board.load()
-    bestCars.value = board.lots.value.map((l) => board.evaluate(l, { targetPct: 12, reconMyr: 3000, apFeeMyr: board.fees.value.apFeeMyr })).filter((x) => x.market && x.sellMyr && x.dutyMyr != null && x.headroom != null)
+    bestCars.value = (await board.loadBest()).map((l) => board.evaluate(l, { targetPct: 12, reconMyr: 3000, apFeeMyr: board.fees.value.apFeeMyr })).filter((x) => x.market && x.sellMyr && x.dutyMyr != null && x.headroom != null)
       .sort((a, b) => (b.headroom ?? -Infinity) - (a.headroom ?? -Infinity)).slice(0, 5)
   } catch (e: any) { err.value = e.message } finally { marginLoading.value = false }
 }
@@ -271,7 +270,7 @@ onMounted(async () => {
   const jobs = await Promise.allSettled([loadCounts(), bd.load(), loadPerformance(), loadAps(), loadStatus(), loadHistory()])
   const bad = jobs.find((j) => j.status === 'rejected') as PromiseRejectedResult | undefined
   if (bad) err.value = String(bad.reason?.message || bad.reason)
-  loadMargins()
+  quietly(loadMargins)      // the slowest card fills in by itself, without the loading box
 })
 </script>
 

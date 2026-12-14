@@ -164,9 +164,12 @@ async function loadStrip() {
   }
   // nothing open today: Closed. The next day's countdown starts after 12:00 am Japan time, when it becomes "today".
   let nextLabel = ''
-  const nxt = await db.from('lots').select('auction_date').gt('bid_deadline', nowIso).eq('my_eligible', true).gt('auction_date', todayJst).order('auction_date').limit(3000)
-  const dates = [...new Set(((nxt.data || []) as any[]).map((r) => r.auction_date as string))].slice(0, 5)
-  for (const d of dates) { if ((await realOn(d)).length) { nextLabel = new Date(d + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short', timeZone: 'UTC' }); break } }
+  for (let after = todayJst, n = 0; n < 5; n++) {
+    const d = ((await db.from('lots').select('auction_date').gt('bid_deadline', nowIso).eq('my_eligible', true).gt('auction_date', after).order('auction_date').limit(1)).data as any[])?.[0]?.auction_date as string | undefined
+    if (!d) break
+    if ((await realOn(d)).length) { nextLabel = new Date(d + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short', timeZone: 'UTC' }); break }
+    after = d
+  }
   Object.assign(strip, { mode: 'closed', at: null, venue: '', openToday: 0, venues: 0, lastMyt: '', nextLabel })
 }
 const countdown = computed(() => {

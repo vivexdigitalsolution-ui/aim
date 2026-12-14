@@ -6,17 +6,17 @@
     </div>
 
     <ScrollRow><ol class="pipe" :aria-label="t('Steps', 'ステップ')">
-      <li v-for="(k, i) in visible" :key="k" :class="{ done: line.done[k], now: line.now === k, view: shown === k, lostx: lost && k === 'won' }" tabindex="0" :aria-current="line.now === k ? 'step' : undefined" @click="shown = k" @keydown.enter="shown = k">
-        <div class="dot">{{ lost && k === 'won' ? '✕' : line.done[k] ? '✓' : i + 1 }}</div>
+      <li v-for="(k, i) in visible" :key="k" :class="{ done: ticked(k), now: isNow(k), view: shown === k, lostx: lost && k === 'won' }" tabindex="0" :aria-current="isNow(k) ? 'step' : undefined" @click="shown = k" @keydown.enter="shown = k">
+        <div class="dot">{{ lost && k === 'won' ? '✕' : ticked(k) ? '✓' : i + 1 }}</div>
         <div class="lb">{{ lost && k === 'won' ? t('Lost', '不成立') : pipe(k) }}</div>
-        <div class="dt">{{ lost && k === 'won' ? t('closed', '終了') : line.done[k] ? dateOf(k) : line.now === k ? t('now', '現在') : '' }}</div>
+        <div class="dt">{{ lost && k === 'won' ? t('closed', '終了') : ticked(k) ? dateOf(k) : isNow(k) ? t('now', '現在') : '' }}</div>
       </li>
     </ol></ScrollRow>
 
-    <div class="nowbox" :class="{ other: shown !== line.now }">
+    <div class="nowbox" :class="{ other: !isNow(shown) }">
       <div class="row wrap" style="gap: 8px; align-items: baseline">
         <b v-if="lost && shown === 'won'" class="ttl">{{ t('Lost at the auction · closed', '落札できず・終了') }}</b>
-        <b v-else class="ttl">{{ shown === line.now ? t('Now: ', '現在: ') : line.done[shown] ? t('Done: ', '完了: ') : t('Later: ', '今後: ') }}{{ pipe(shown) }}</b>
+        <b v-else class="ttl">{{ isNow(shown) ? t('Now: ', '現在: ') : ticked(shown) ? t('Done: ', '完了: ') : t('Later: ', '今後: ') }}{{ pipe(shown) }}</b>
         <span class="muted small">{{ lost && shown === 'won' ? (file.lost_price_jpy != null ? t('The car went up to ', '最終価格 ') + yen(file.lost_price_jpy) + '.' : t('No price was recorded.', '価格の記録なし。')) : blurb(shown) }}</span>
       </div>
       <div v-if="!(lost && shown === 'won')" class="check">
@@ -26,7 +26,7 @@
         <b>{{ t('Inspection', '検査') }}</b>
         <div class="resseg" role="radiogroup" :aria-label="t('Inspection', '検査')">
           <button type="button" role="radio" :aria-checked="inspDone" :class="{ on: inspDone }" :disabled="busy || ended" @click="setInsp(true)">{{ t('Done', '実施') }}</button>
-          <button type="button" role="radio" :aria-checked="!inspDone" :class="{ on: !inspDone }" :disabled="busy || ended" @click="setInsp(false)">{{ t('Skipped', '検査なし') }}</button>
+          <button type="button" role="radio" :aria-checked="inspChosen && !inspDone" :class="{ on: inspChosen && !inspDone }" :disabled="busy || ended" @click="setInsp(false)">{{ t('Skipped', '検査なし') }}</button>
         </div>
         <span class="small muted">{{ inspChosen ? t('Saved. You can change it.', '保存済み。変更できます。') : t('Press Done or Skipped to confirm. The checklist above ticks once you choose.', '「実施」か「検査なし」を押して確定してください。選ぶと上のチェックが付きます。') }}</span>
       </div>
@@ -76,7 +76,7 @@
           <span v-if="mark.kind === 'stage' && !locked" class="small muted">{{ t('The dealer is told when this step is marked.', 'このステップを完了にするとディーラーに通知されます。') }}</span>
         </template>
         <span v-if="shown === 'port' && !line.done.port && portSt && !portSt.ok" class="small bad">{{ t('Not ready: ', '未完了: ') }}{{ portMissing }}</span>
-        <button v-if="isAdmin && shown !== line.now && line.now" type="button" class="btn ghost sm" @click="shown = line.now">{{ t('Back to the current step', '現在のステップへ') }}</button>
+        <button v-if="isAdmin && shown !== home && line.now" type="button" class="btn ghost sm" @click="shown = home">{{ t('Back to the current step', '現在のステップへ') }}</button>
       </div>
     </div>
 
@@ -128,8 +128,9 @@ const { t, pipe, yen, today: todayFn } = useJp()
 const today = todayFn()
 
 // the invoice of this car: made from the car file here (everything filled in), then completed on its own page
+const invKnown = ref(false), purchasesKnown = ref(false)
 const inv = ref<any>(null), invBusy = ref(false), invErr = ref('')
-async function loadInv() { const r = await db.rpc('car_file_invoice', { p_file: props.file.id }); inv.value = r.error ? null : r.data || null }
+async function loadInv() { const r = await db.rpc('car_file_invoice', { p_file: props.file.id }); inv.value = r.error ? null : r.data || null; invKnown.value = !r.error }
 async function makeInvoice() {
   invErr.value = ''
   invBusy.value = true
@@ -152,14 +153,13 @@ const lost = computed(() => props.file.result === 'lost')
 const visible = computed(() => (lost.value ? line.value.steps.slice(0, line.value.steps.indexOf('won') + 1) : line.value.steps))
 const pick = ref<'won' | 'lost' | ''>(''), pickPrice = ref<number | null>(null)
 const shown = ref<PipelineStep>('order')
-watch(() => [line.value.now, lost.value] as const, ([n, l]) => { shown.value = l ? 'won' : n || line.value.steps[line.value.steps.length - 1]! }, { immediate: true })
 const mark = computed(() => STEP_MARK[shown.value])
 const tasks = computed(() => STEP_TASKS[shown.value])
 // a done step counts all its tasks as done
 const purchases = ref<any[]>([])
 async function loadPurchases() {
   if (!isStaff.value || props.file.result !== 'won') return
-  const r = await db.rpc('pay_car_invoices', { p_file: props.file.id }); purchases.value = r.error ? [] : (r.data as any[]) || []
+  const r = await db.rpc('pay_car_invoices', { p_file: props.file.id }); purchases.value = r.error ? [] : (r.data as any[]) || []; purchasesKnown.value = !r.error
 }
 const portSt = ref<any>(null)
 async function loadPort() { if (shown.value !== 'port' || !isStaff.value) return; const r = await db.rpc('port_status', { p_file: props.file.id }); portSt.value = r.error ? null : r.data }
@@ -175,6 +175,19 @@ const autoWon = computed<Record<string, boolean>>(() => ({
   to_port: purchases.value.some((x) => (x.kinds || []).includes('transport')),
   invoiced: !!inv.value?.issued,
 }))
+// step 3 is ticked only when every one of its checks is. The car still moves on (step 4), so both show as "now" until then.
+// Only said once the invoices are known, so the tick does not flicker while the page loads
+const wonOpen = computed(() => {
+  if (!line.value.done.won || ended.value || !purchasesKnown.value || !invKnown.value) return false
+  const a = autoWon.value
+  return !(a.inspection_set && a.paid_auction && a.to_port && (stockFree.value || a.invoiced))
+})
+const ticked = (k: PipelineStep) => line.value.done[k] && !(k === 'won' && wonOpen.value)
+const isNow = (k: PipelineStep) => line.value.now === k || (k === 'won' && wonOpen.value)
+// the box under the line stays on step 3 while it has checks left; it moves to the next step only when they are all ticked.
+// (a plain value, so a refresh of the page's data does not move away from the step being looked at)
+const home = computed<PipelineStep>(() => lost.value || wonOpen.value ? 'won' : line.value.now || line.value.steps[line.value.steps.length - 1]!)
+watch(home, (k) => { shown.value = k }, { immediate: true })
 const chips = computed(() => (shown.value === 'won' ? tasks.value.filter((x) => !manualWon.includes(x.key)) : tasks.value))
 const inspChosen = computed(() => props.ticks.has('won.inspection') || props.ticks.has('won.inspection_skip'))
 const inspDone = computed(() => props.ticks.has('won.inspection'))
@@ -207,7 +220,7 @@ function dateOf(k: PipelineStep) {
   return d ? new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }) : ''
 }
 const BLURB: Record<PipelineStep, [string, string]> = {
-  order: ['The order was taken', '受注済み'], bidding: ['Bidding or buying at the auction', 'オークションで入札・購入'], won: ['Won: purchase invoice, payment, transfer to the port and the dealer invoice. The next step starts once the purchase invoice is keyed in.', '落札:仕入請求書・支払い・港への搬送・ディーラー請求書。仕入請求書の入力後に次のステップへ進みます。'],
+  order: ['The order was taken', '受注済み'], bidding: ['Bidding or buying at the auction', 'オークションで入札・購入'], won: ['Won: purchase invoice, payment, transfer to the port and the dealer invoice. The next step starts once the purchase invoice is keyed in; this step is ticked when every check below is.', '落札:仕入請求書・支払い・港への搬送・ディーラー請求書。仕入請求書の入力後に次のステップへ進み、下の項目がすべて完了するとこのステップが完了になります。'],
   sold: ['PAW-J stock sold to a buyer', 'PAW-J在庫を買い手に販売'], invoice: ['Make and issue the invoice here. Nothing is sent automatically: send it to the dealer yourself.', 'ここで請求書を作成・発行します。自動送信はされません。ディーラーへは別途お送りください。'], deposit: ['The dealer’s deposit is in our bank', '手付金の入金'],
   port: ['The car is at the port: photos, engine number, spare parts, deregistration, vessel booking and car documents', '港:写真・エンジン番号・付属品・抹消登録・船のブッキング・車両書類'],
   shipped: ['The ship has sailed', '出港済み'], bl: ['The bill of lading is received from the shipping company', '船会社からB/Lを受領'], soft: ['The soft copy of the documents is sent to the dealer', '書類のコピーをディーラーへ送付'], balance: ['The balance is fully in our bank (due 7 days before ETA)', '残金の全額入金(ETAの7日前が期限)'],

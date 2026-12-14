@@ -56,6 +56,7 @@
               </td>
               <td :data-l="t('Invoice', '請求書')">
                 <span v-if="invoiceOf(l)"><button v-if="invoiceOf(l).file_path" type="button" class="cstlink" @click="openFile(invoiceOf(l).file_path)">{{ t('View invoice', '請求書を見る') }}</button><small><NuxtLink :to="'/payables/' + invoiceOf(l).invoice" class="muted">{{ invoiceOf(l).no }} · {{ invoiceOf(l).venue }}</NuxtLink></small></span>
+                <span v-else-if="l.pay_line_id" class="muted small">{{ t('From a purchase invoice', '仕入請求書より') }}</span>
                 <span v-else-if="l.pay_payment_id" class="muted small">{{ t('From the payment', '支払より') }}</span>
                 <span v-else class="cstold"><span class="cstpill">{{ l.status === 'estimate' ? t('From the rates', '料金表') : t('From Excel', 'Excel') }}</span><button type="button" class="cstlink cstrm" :disabled="busy" :aria-label="t('Remove', '削除') + ' ' + item(l.item_key, l.label)" @click="remove(l)">{{ t('Remove', '削除') }}</button></span>
                 <button v-for="x in filesOf(l.id)" :key="x.id" type="button" class="cstlink cstfile" @click="openFile(x.path)">{{ x.name }}</button>
@@ -102,7 +103,7 @@ async function openFile(path: string) { err.value = ''; try { await payFileOpen(
 
 // ── grouped by when the cost happens, in the order the work happens ──
 const GROUPS: { key: string; en: string; ja: string; keys: string[] }[] = [
-  { key: 'car', en: 'Car and auction', ja: '車両・オークション', keys: ['auction_fee', 'sst', 'recycling', 'auto_tax'] },
+  { key: 'car', en: 'Car and auction', ja: '車両・オークション', keys: ['auction_fee', 'sst', 'recycling', 'auto_tax', 'relisting'] },
   { key: 'inland', en: 'Inland and port', ja: '陸送・港', keys: ['land_transport', 'port_charges', 'deregistration', 'export_handling', 'customs_inspection', 'inspection_attendance', 'vessel_loading', 'radiation', 'accessories_transfer', 'plate_postage', 'handling'] },
   { key: 'ship', en: 'Shipping', ja: '海上輸送', keys: ['ocean_freight', 'insurance'] },
   { key: 'bank', en: 'Bank and documents', ja: '銀行・書類', keys: ['bank_my', 'bank_jp', 'document'] },
