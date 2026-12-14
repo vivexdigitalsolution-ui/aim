@@ -40,7 +40,7 @@ Register-ScheduledTask -TaskName "AIM daily refresh" -Action $a -Trigger $t -Set
 
 Check it: `Get-ScheduledTask -TaskName "AIM daily refresh"`. Run it now to test: `Start-ScheduledTask -TaskName "AIM daily refresh"`. Remove it: `Unregister-ScheduledTask -TaskName "AIM daily refresh" -Confirm:$false`.
 
-**How long a run takes:** the scrape starts no new model after 7 hours of Bidding, 2 of History and 3 of One price (`SCRAPE_MAX_HOURS_BID / _HISTORY / _ONE_PRICE` in .env, 0 = no limit). Models with a smaller priority number go first every day (the main models are 50, the rest 100); the rest take turns, the longest-waiting first.
+**How long a run takes:** the scrape starts no new model after 7 hours of Bidding, 2 of History and 3 of One price (`SCRAPE_MAX_HOURS_BID / _HISTORY / _ONE_PRICE` in .env, 0 = no limit). A run that starts on Saturday, Sunday or Monday (USS shows the most cars before Tuesday's bidding) gives One price 12 hours and History half an hour (`SCRAPE_MAX_HOURS_ONE_PRICE_BIG / _HISTORY_BIG`, days in `SCRAPE_BIG_DAYS`). Models with a smaller priority number go first every day (the main models are 50, the rest 100); the rest take turns, the longest-waiting first.
 
 **10 hour rule:** a car is taken only when its auction or offer deadline is at least 10 hours away (`MIN_GAP_HOURS`).
 

@@ -33,7 +33,7 @@ const { saveWords } = require('./lib/learn')
 const { loadRef } = require('./lib/ref')
 const { saveDecision, hasOwnChoice, saveFeatures } = require('./lib/lotdecision')
 const { refreshBatchCopies } = require('./lib/batchcopy')
-const { runPool, patiently } = require('./lib/parallel')
+const { runPool, patiently, cannotUse } = require('./lib/parallel')
 
 const arg = (n) => { const i = process.argv.indexOf(n); return i > -1 ? process.argv[i + 1] : null }
 const FEATURES = process.argv.includes('--features')       // re-read only the cars whose features were never read from the sheet picture
@@ -203,8 +203,8 @@ async function pass(label, rows, ref, work, table) {
       return {}
     } catch (e) {
       // nothing else can be read either: start nothing more (the cars stay unread and are read by the next run)
-      if (/token cap|not set up|credit balance is too low/i.test(e.message)) {
-        if (!stop) console.log('STOPPED: Claude cannot be used now. ' + (/credit/i.test(e.message) ? 'The API credit is used up: add credit under Plans & Billing in the Claude Console, then run again.' : e.message))
+      if (cannotUse(e.message)) {
+        if (!stop) console.log('STOPPED: Claude cannot be used now. ' + (/credit/i.test(e.message) ? 'The API credit is used up: add credit under Plans & Billing in the Claude Console, then run again.' : /authentication|x-api-key/i.test(e.message) ? 'The API key is rejected: put a working ANTHROPIC_API_KEY in scraper/.env, then run again.' : e.message))
         stop = true
         process.exitCode = 1
         return {}
@@ -241,6 +241,8 @@ async function main() {
     else await pass('One price car(s)', await onePriceRows(left), ref, enrichOnePrice, 'one_price_lots')
   }
   if (DRY) return
+  // many failures and not one car read: the step failed, whatever the reason (the dashboard must not show it as done)
+  if (stats.failed >= 10 && !stats.done) process.exitCode = 1
   console.log(`\nDone ${stats.done} (read by Claude), copied ${stats.copied} (same car already read), duty worked out for ${stats.priced}, flagged "check the sheet" ${stats.flagged}, failed ${stats.failed}. New words in the feature dictionary: ${stats.words}. ${claude.summary()}`)
 }
 

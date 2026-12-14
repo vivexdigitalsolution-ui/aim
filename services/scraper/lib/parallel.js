@@ -12,6 +12,9 @@ const BUSY = /rate[_ ]limit|overloaded|too many requests/i
 const isBusy = (e) => e?.status === 429 || e?.status === 529 || BUSY.test(String(e?.message || ''))
 
 /** runs work(); when Claude says it is too busy, waits (30 s, then 60 s, then 90 s) and tries again */
+/** Claude cannot be used at all (no credit, key rejected, own cap reached): stop at once, every other car would fail the same way */
+const cannotUse = (message) => /token cap|not set up|credit balance is too low|authentication_error|invalid x-api-key|permission_error/i.test(String(message || ''))
+
 async function patiently(work, { tries = 4, wait = 30000, log = console.log, stopped = () => false } = {}) {
   for (let attempt = 1; ; attempt++) {
     try { return await work() }
@@ -41,4 +44,4 @@ async function runPool(items, one, { parallel, stopped = () => false }) {
   await Promise.all(Array.from({ length: Math.max(1, parallel) }, worker))
 }
 
-module.exports = { runPool, patiently, isBusy }
+module.exports = { cannotUse, runPool, patiently, isBusy }

@@ -33,6 +33,7 @@ const os = require('os')
 const path = require('path')
 const { spawn } = require('child_process')
 const supabase = require('./lib/db')
+const { scrapeLimits } = require('./lib/limits')
 
 const has = (n) => process.argv.includes(n)
 const arg = (n) => { const i = process.argv.indexOf(n); return i > -1 ? process.argv[i + 1] : null }
@@ -69,13 +70,14 @@ const logFile = path.join(logDir, `daily-${mytDate()}.log`)
 const log = (s) => { const line = `[${myt({ hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })}] ${s}`; console.log(line); fs.appendFileSync(logFile, line + '\n') }
 
 // The scrape stops starting new models after these hours per part, so one run ends before the next day's run; what is left over goes first next time.
-// Change them in .env (0 = no limit). SKIP_DONE_SINCE: a model done in this run is not done again after midnight.
-const scrapeLimits = () => ({ SCRAPE_MAX_HOURS_BID: process.env.SCRAPE_MAX_HOURS_BID || '7', SCRAPE_MAX_HOURS_HISTORY: process.env.SCRAPE_MAX_HOURS_HISTORY || '2', SCRAPE_MAX_HOURS_ONE_PRICE: process.env.SCRAPE_MAX_HOURS_ONE_PRICE || '3', SKIP_DONE_SINCE: RUN_STARTED })
+// Longer One price on Saturday to Monday (lib/limits.js). SKIP_DONE_SINCE: a model done in this run is not done again after midnight.
 const RUN_STARTED = new Date().toISOString()
+const LIMITS = scrapeLimits(new Date(RUN_STARTED))
+const limitLine = () => `Scrape limits (${LIMITS.day}${LIMITS.big ? ', big USS day' : ''}): bidding ${LIMITS.vars.SCRAPE_MAX_HOURS_BID}h, history ${LIMITS.vars.SCRAPE_MAX_HOURS_HISTORY}h, one price ${LIMITS.vars.SCRAPE_MAX_HOURS_ONE_PRICE}h (0 = no limit)`
 
 function runScript(step) {
   return new Promise((resolve) => {
-    const child = spawn(process.execPath, step.script, { cwd: __dirname, env: step.name === 'scrape' ? { ...process.env, ...scrapeLimits() } : process.env })
+    const child = spawn(process.execPath, step.script, { cwd: __dirname, env: step.name === 'scrape' ? { ...process.env, ...LIMITS.vars, SKIP_DONE_SINCE: RUN_STARTED } : process.env })
     let tail = ''
     const take = (b) => { const t = b.toString(); fs.appendFileSync(logFile, t); process.stdout.write(t); tail = (tail + t).slice(-4000) }      // also shown live, so you can see where it is
     child.stdout.on('data', take); child.stderr.on('data', take)
@@ -93,11 +95,11 @@ async function main() {
   const uss = plan.filter((s) => s.mode)
   if (uss.length) {
     const modes = uss.map((s) => s.mode)
-    const merged = { name: 'scrape', script: ['scrape.js', modes.join(','), ...(DAY && modes.includes('bid') ? [DAY] : [])], timeout: uss.reduce((t, s) => t + s.timeout, 0) }
+    const merged = { name: 'scrape', script: ['scrape.js', modes.join(','), ...(DAY && modes.includes('bid') ? [DAY] : [])], timeout: Math.max(uss.reduce((t, s) => t + s.timeout, 0), (Object.values(LIMITS.vars).reduce((t, v) => t + Number(v), 0) + 3) * H) }      // never cut off before the limits are reached
     plan = plan.flatMap((s) => (s === uss[0] ? [merged] : s.mode ? [] : [s]))
   }
   for (const n of [...only, ...skip]) if (!STEPS.some((s) => s.name === n)) { console.log('Unknown step: ' + n + '. Steps: ' + STEPS.map((s) => s.name).join(', ')); process.exit(1) }
-  if (has('--dry')) { console.log('Plan:\n' + plan.map((s, i) => `  ${i + 1}. ${s.name}${s.script ? '  (node ' + s.script.join(' ') + ')' : '  (database function)'}`).join('\n')); return }
+  if (has('--dry')) { console.log(limitLine() + '\nPlan:\n' + plan.map((s, i) => `  ${i + 1}. ${s.name}${s.script ? '  (node ' + s.script.join(' ') + ')' : '  (database function)'}`).join('\n')); return }
 
   // never two runs at once
   const busy = await supabase.from('job_runs').select('id,started_at,host').eq('status', 'running').gt('started_at', new Date(Date.now() - 22 * H).toISOString()).limit(1)
@@ -122,6 +124,7 @@ async function main() {
   process.on('SIGINT', onStop); process.on('SIGTERM', onStop)
 
   log(`Daily run started: ${plan.map((s) => s.name).join(' > ')}`)
+  if (plan.some((s) => s.name === 'scrape')) log(limitLine())
   for (const step of plan) {
     const dep = step.needs && results.find((r) => r.name === step.needs)
     if (dep && dep.status !== 'ok') { results.push({ name: step.name, status: 'skipped', seconds: 0, note: `skipped: ${step.needs} did not finish` }); log(`- ${step.name}: skipped (${step.needs} failed)`); await save('running'); continue }

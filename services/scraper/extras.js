@@ -19,7 +19,7 @@ const claude = require('./lib/claude')
 const { loadRef } = require('./lib/ref')
 const { READ_SCHEMA } = require('./lib/enrich')
 const { headerZoom } = require('./lib/sheetzoom')
-const { runPool, patiently } = require('./lib/parallel')
+const { runPool, patiently, cannotUse } = require('./lib/parallel')
 const { refreshBatchCopies } = require('./lib/batchcopy')
 const { mergeModelCode } = require('./lib/modelcode')
 
@@ -137,7 +137,7 @@ async function main() {
       console.log(`[${++done + failed}/${rows.length}] ${car.brand} ${car.model} ${car.lot_no || ''}:${r.colour ? ' seats ' + r.colour : ''}${r.names?.grade ? ' | grade ' + r.names.grade.ja + ' = ' + r.names.grade.en : ''}`)
       return {}
     } catch (e) {
-      if (/token cap|not set up|credit balance is too low/i.test(e.message)) { if (!stop) console.log('STOPPED: Claude cannot be used now. ' + e.message); stop = true; process.exitCode = 1; return {} }
+      if (cannotUse(e.message)) { if (!stop) console.log('STOPPED: Claude cannot be used now. ' + e.message); stop = true; process.exitCode = 1; return {} }
       console.log(`[${done + ++failed}/${rows.length}] ${car.brand} ${car.model} ${car.lot_no || ''}: FAILED ${e.message}`)
       return {}
     }
