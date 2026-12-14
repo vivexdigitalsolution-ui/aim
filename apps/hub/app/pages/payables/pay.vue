@@ -12,7 +12,7 @@
           <label class="f omwide">Payee<select v-model="f.payee_id" @change="payeeChanged"><option value="" disabled>Choose the payee</option><option v-for="p in unpaid" :key="p.id" :value="p.id">{{ p.name }} · {{ p.n }} unpaid invoice{{ p.n === 1 ? '' : 's' }}</option></select>
             <span v-if="!unpaid.length" class="muted small">No payee has an unpaid invoice.</span></label>
           <label class="f">Amount we sent (¥)<span class="pycur"><i>¥</i><NumInput :model-value="numOrNull(f.amount)" @update:model-value="f.amount = str($event)" /></span></label>
-          <label class="f">Bank fee (optional)<span class="pycur"><i>¥</i><NumInput :model-value="numOrNull(f.fee)" @update:model-value="f.fee = str($event)" /></span></label>
+          <label class="f">Bank charge (optional)<span class="pycur"><i>¥</i><NumInput :model-value="numOrNull(f.fee)" @update:model-value="f.fee = str($event)" /></span><span v-if="usualFee" class="muted small">{{ feeNum === usualFee ? 'Filled in for this bank account. Change it if the slip shows another.' : 'This account usually charges ' + yen(usualFee) + '.' }}</span></label>
           <label class="f">Date we transferred<input v-model="f.paid_on" type="date" :max="today" /></label>
           <label class="f">Sent from (our bank account)<select v-model="f.bank_account_id"><option v-for="b in banks" :key="b.id" :value="b.id">{{ b.nickname }} · {{ b.account_no }}{{ b.is_default ? ' (default)' : '' }}</option></select></label>
           <label class="f">Reference on the slip (optional)<input v-model="f.reference" placeholder="e.g. 受付番号" /></label>
@@ -56,7 +56,7 @@
         <div class="omkv"><span>Paid on invoices</span><b>{{ yen(allocTotal) }}</b></div>
         <div class="omkv total"><span>{{ diff < 0 ? 'Over the transfer by' : diff > 0 ? 'Not yet on an invoice' : 'Matches the slip' }}</span><b :class="diff < 0 ? 'bad' : diff > 0 ? 'warnc' : 'good'">{{ yen(Math.abs(diff)) }}</b></div>
         <p v-if="diff !== 0 && allocTotal > 0" class="muted small">The invoices must add up to the amount we sent before it can be saved.</p>
-        <p v-if="feeNum" class="muted small">With the bank fee {{ yen(feeNum) }}, {{ yen(amountNum + feeNum) }} leaves the account.</p>
+        <p v-if="feeNum" class="muted small">With the bank charge {{ yen(feeNum) }}, {{ yen(amountNum + feeNum) }} leaves the account.</p>
         <div class="omrow omactions"><button class="btn omb" :disabled="busy || up">{{ busy ? 'Saving ...' : 'Save the payment' }}</button><NuxtLink to="/payables/payments" class="btn ghost omb">Cancel</NuxtLink></div>
       </div>
     </form>
@@ -92,6 +92,9 @@ const unpaid = computed(() => payeeOpts.value.map((p) => ({ ...p, n: p.invoices.
 const allocTotal = computed(() => Object.values(alloc.value).reduce((a, v) => a + num(v), 0))
 const amountNum = computed(() => num(f.value.amount)), feeNum = computed(() => num(f.value.fee))
 const diff = computed(() => amountNum.value - allocTotal.value)
+// the bank charge saved on the bank account we send from (Company profile), filled in when the account is chosen
+const usualFee = computed(() => Number(banks.value.find((x) => x.id === f.value.bank_account_id)?.fee_jpy) || 0)
+watch(() => f.value.bank_account_id, () => { f.value.fee = usualFee.value ? String(usualFee.value) : '' })
 // oldest due first, up to the amount sent (or everything, when no amount is typed yet: it is then filled in)
 function fillOldest() {
   let room = amountNum.value > 0 ? amountNum.value : Infinity

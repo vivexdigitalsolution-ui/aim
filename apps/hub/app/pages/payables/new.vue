@@ -35,10 +35,11 @@
         </div>
       <div v-for="c in selCars" :key="c.id" class="pycar" :aria-label="'Lines for ' + c.no">
         <h3>{{ c.no }} · {{ c.car }} <span class="muted small">{{ c.chassis }}</span></h3>
+        <p v-if="c.has_price_line && !editId" class="muted small pyhad">The car price is already on another invoice, so it is left empty. Type only the costs on this paper.</p>
         <div class="pyl pylh" aria-hidden="true"><span>Cost</span><span>Before tax</span><span>Tax</span><span class="pyr">With tax</span><span></span></div>
         <div v-for="(l, i) in lines[c.id]" :key="i" class="pyl">
           <div v-if="l.fixed" class="pyit"><b>{{ kindOf(l.kind).label }}</b><span class="muted small" lang="ja">{{ kindOf(l.kind).ja }}</span></div>
-          <div v-else class="pyit pyadd"><select v-model="l.kind" aria-label="Cost" @change="kindChanged(l)"><option v-for="k in KINDS" :key="k.key" :value="k.key">{{ k.label }}</option></select><input v-if="l.kind === 'other'" v-model="l.label" placeholder="Name" aria-label="Name of the cost" /></div>
+          <div v-else class="pyit pyadd"><select v-model="l.kind" aria-label="Cost" @change="kindChanged(l)"><option v-for="k in addKinds(c.id, l)" :key="k.key" :value="k.key">{{ k.label }}</option></select><input v-if="l.kind === 'other'" v-model="l.label" placeholder="Name" aria-label="Name of the cost" /></div>
           <label class="pyamt"><span class="pycap">Before tax</span><span class="pycur"><i>¥</i><NumInput :model-value="numOrNull(l.amount)" :aria-label="kindOf(l.kind).label + ' before tax'" @update:model-value="l.amount = str($event); autoTax(l)" /></span></label>
           <label class="pyamt"><span class="pycap">Tax</span><span v-if="kindOf(l.kind).noTax" class="pynotax muted small">No tax</span><span v-else class="pycur"><i>¥</i><NumInput :model-value="numOrNull(l.tax)" :aria-label="kindOf(l.kind).label + ' tax'" @update:model-value="l.tax = str($event); l.auto = false" /></span></label>
           <span class="pyr pysum"><span class="pycap">With tax</span>{{ num(l.amount) + num(l.tax) ? yen(num(l.amount) + num(l.tax)) : '—' }}</span>
@@ -65,9 +66,23 @@ const db = useDb(), route = useRoute(), router = useRouter()
 const yen = (n: unknown) => '¥' + Math.round(Number(n) || 0).toLocaleString('en-US')
 // the costs every auction invoice has, in the order of the paper; an empty one is not saved. ja = the column name printed on the invoice
 const KINDS = [{ key: 'car_price', label: 'Car price', ja: '車両金額', refundable: false, fixed: true }, { key: 'recycling', label: 'Recycle fee', ja: 'R預託金 (リサイクル預託金)', refundable: true, fixed: true, noTax: true },
-  { key: 'auto_tax', label: 'Road tax', ja: '自税相当額 (自動車税)', refundable: true, fixed: true }, { key: 'auction_fee', label: 'Auction fee', ja: '落札料', refundable: false, fixed: true },
-  { key: 'transport', label: 'Inland transport', ja: '陸送代', refundable: false, fixed: true }, { key: 'relisting', label: 'Relisting fee', ja: '出品料', refundable: false }, { key: 'other', label: 'Other', ja: 'その他', refundable: false }]
+  { key: 'auto_tax', label: 'Automobile tax', ja: '自税相当額 (自動車税)', refundable: true, fixed: true }, { key: 'auction_fee', label: 'Auction fee', ja: '落札料', refundable: false, fixed: true },
+  { key: 'transport', label: 'Inland transport', ja: '陸送代', refundable: false, fixed: true }, { key: 'relisting', label: 'Relisting fee', ja: '出品料', refundable: false }, { key: 'handling', label: 'Handling fee', ja: '取扱手数料', refundable: false }, { key: 'ocean_freight', label: 'Shipping fee', ja: '海上運賃', refundable: false, free: true },
+  { key: 'insurance', label: 'Insurance', ja: '保険料', refundable: false, free: true },
+  { key: 'customs_inspection', label: 'Customs inspection', ja: '通関検査料', refundable: false },
+  { key: 'port_charges', label: 'Port charges', ja: '港湾諸費用', refundable: false },
+  { key: 'document', label: 'Documents', ja: '書類費用', refundable: false },
+  { key: 'export_handling', label: 'Export handling fee', ja: '輸出手数料', refundable: false },
+  { key: 'deregistration', label: 'Deregistration', ja: '抹消登録料', refundable: false },
+  { key: 'inspection_attendance', label: 'Inspection attendance', ja: '検査立会料', refundable: false },
+  { key: 'vessel_loading', label: 'Vessel loading', ja: '船積料', refundable: false },
+  { key: 'radiation', label: 'Radiation inspection', ja: '放射線検査', refundable: false },
+  { key: 'accessories_transfer', label: 'Accessories transfer', ja: '付属品移送費', refundable: false },
+  { key: 'plate_postage', label: 'Plate postage', ja: '打刻確認・プレート郵送', refundable: false },
+  { key: 'other', label: 'Other', ja: 'その他', refundable: false }]
 const kindOf = (key: string) => KINDS.find((k) => k.key === key) || KINDS[KINDS.length - 1]
+// an added cost cannot repeat a row the car already has (that would count it twice); only Other can be used many times
+const addKinds = (id: string, l: any) => KINDS.filter((k) => k.key === l.kind || k.key === 'other' || (!k.fixed && !(lines.value[id] || []).some((x) => x.kind === k.key)))
 const editId = computed(() => String(route.query.id || ''))
 const payees = ref<any[]>([]), cars = ref<any[]>([]), loading = ref(true), err = ref(''), busy = ref(false), q = ref('')
 const today = new Date().toISOString().slice(0, 10)
@@ -85,7 +100,7 @@ const sel = ref(new Set<string>()), lines = ref<Record<string, any[]>>({})
 const payee = computed(() => payees.value.find((p) => p.id === f.value.payee_id) || null)
 const newLine = (kind: string, fixed = false) => ({ kind, label: '', amount: '', tax: '', refundable: kindOf(kind).refundable, fixed, auto: true })
 const fixedLines = () => KINDS.filter((k) => k.fixed).map((k) => newLine(k.key, true))
-const autoTax = (l: any) => { if (l.auto && !kindOf(l.kind).noTax) l.tax = num(l.amount) ? String(Math.floor(num(l.amount) / 10)) : '' }      // Japan consumption tax, 10%
+const autoTax = (l: any) => { if (l.auto && !kindOf(l.kind).noTax && !kindOf(l.kind).free) l.tax = num(l.amount) ? String(Math.floor(num(l.amount) / 10)) : '' }      // Japan consumption tax, 10%
 const carSum = (id: string, k: 'amount' | 'tax') => (lines.value[id] || []).reduce((a, l) => a + num(l[k]), 0)
 const carPrice = (id: string) => (lines.value[id] || []).filter((l) => l.kind === 'car_price').reduce((a, l) => a + num(l.amount), 0)
 const mine = (id: string) => sel.value.has(id)
@@ -101,10 +116,19 @@ const checkNum = computed(() => (String(f.value.check_total).trim() === '' ? nul
 function toggle(c: any) {
   const s = new Set(sel.value)
   if (s.has(c.id)) s.delete(c.id)
-  else { s.add(c.id); if (!lines.value[c.id]) { const ls = fixedLines(); if (c.won_price) { ls[0]!.amount = String(c.won_price); autoTax(ls[0]) } lines.value[c.id] = ls } }
+  else {
+    s.add(c.id)
+    if (!lines.value[c.id]) {
+      const ls = fixedLines()
+      // the car price is already on another invoice: leave it empty, and have a row ready for what usually comes later
+      if (c.has_price_line) ls.push(newLine('relisting'))
+      else if (c.won_price) { ls[0]!.amount = String(c.won_price); autoTax(ls[0]) }
+      lines.value[c.id] = ls
+    }
+  }
   sel.value = s
 }
-function kindChanged(l: any) { l.refundable = kindOf(l.kind).refundable; if (kindOf(l.kind).noTax) l.tax = ''; else autoTax(l) }
+function kindChanged(l: any) { l.refundable = kindOf(l.kind).refundable; if (kindOf(l.kind).noTax || (kindOf(l.kind).free && l.auto)) l.tax = ''; else autoTax(l) }
 // the payee list is its own page; anything typed here would be lost, so ask first
 async function newPayee() {
   const typed = f.value.payee_id || f.value.invoice_no || f.value.check_total || f.value.note || file.value.path || sel.value.size
@@ -200,6 +224,7 @@ async function save() {
 .pymatch { margin: 0 0 8px }
 .pycar { border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-top: 12px }
 .pycar h3 { margin: 0 0 8px; font-size: 14px; overflow-wrap: anywhere }
+.pyhad { margin: 0 0 8px }
 .pyl { display: grid; grid-template-columns: minmax(150px, 1.3fr) repeat(2, minmax(110px, 1fr)) 100px 86px; gap: 6px 12px; align-items: center; padding: 7px 0; border-top: 1px solid var(--line, #333) }
 .pylh { border-top: 0; color: var(--mu); font-size: 12px; padding: 0 0 4px }
 .pyit { display: flex; flex-direction: column; min-width: 0 }

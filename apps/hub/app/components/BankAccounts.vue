@@ -22,6 +22,7 @@
         </div>
         <p class="det">{{ a.bank_name || 'Bank name not set' }}<template v-if="a.branch_code"> · branch {{ a.branch_code }}</template></p>
         <p class="no">{{ a.account_no }}</p>
+        <p v-if="Number(a.fee_jpy) > 0" class="muted small">Bank charge {{ yen(a.fee_jpy) }} per transfer</p>
         <p v-if="a.beneficiary" class="muted small">{{ a.beneficiary }}<template v-if="a.swift"> · SWIFT {{ a.swift }}</template></p>
         <div class="stats">
           <span><b>{{ a.waiting_n }}</b> transfer{{ a.waiting_n === 1 ? '' : 's' }} waiting<template v-if="a.waiting_n"> ({{ yen(a.waiting_total) }})</template></span>
@@ -47,6 +48,7 @@
         <label class="f">Account number<input v-model="form.account_no" inputmode="numeric" /></label>
         <label class="f">Branch code<input v-model="form.branch_code" /></label>
         <label class="f">SWIFT code<input v-model="form.swift" /></label>
+        <label class="f">Bank charge per transfer (¥)<input v-model="form.fee_jpy" inputmode="numeric" placeholder="e.g. 100" /><span class="muted small">Filled in by itself when a payment is recorded from this account.</span></label>
         <label class="f omwide">Beneficiary<input v-model="form.beneficiary" /></label>
         <label class="f omwide">Bank address<textarea v-model="form.bank_address" rows="2" /></label>
         <label class="f omwide">Beneficiary address<textarea v-model="form.beneficiary_address" rows="2" /></label>
@@ -74,7 +76,7 @@ async function load() {
   currencies.value = (c.data as any[])?.length ? (c.data as any[]) : [{ code: 'JPY', name: 'Japanese yen' }]
   loading.value = false
 }
-const blank = () => ({ id: null, nickname: '', bank_name: '', account_no: '', branch_code: '', swift: '', beneficiary: '', bank_address: '', beneficiary_address: '', currency: 'JPY' })
+const blank = () => ({ id: null, nickname: '', bank_name: '', account_no: '', branch_code: '', swift: '', beneficiary: '', bank_address: '', beneficiary_address: '', currency: 'JPY', fee_jpy: '' })
 function startAdd() { msg.value = ''; err.value = ''; form.value = blank() }
 function startEdit(a: any) { msg.value = ''; err.value = ''; form.value = { ...blank(), ...Object.fromEntries(Object.entries(a).map(([k, v]) => [k, v ?? ''])) } }
 async function run(fn: () => PromiseLike<{ error: any }>, done: string) {
@@ -86,7 +88,7 @@ async function run(fn: () => PromiseLike<{ error: any }>, done: string) {
 }
 async function save() {
   const f = form.value
-  const ok = await run(() => db.rpc('bank_account_save', { p: { id: f.id || null, nickname: f.nickname, bank_name: f.bank_name, account_no: f.account_no, branch_code: f.branch_code, swift: f.swift, beneficiary: f.beneficiary, bank_address: f.bank_address, beneficiary_address: f.beneficiary_address, currency: f.currency } }), 'Saved')
+  const ok = await run(() => db.rpc('bank_account_save', { p: { id: f.id || null, nickname: f.nickname, bank_name: f.bank_name, account_no: f.account_no, branch_code: f.branch_code, swift: f.swift, beneficiary: f.beneficiary, bank_address: f.bank_address, beneficiary_address: f.beneficiary_address, currency: f.currency, fee_jpy: String(f.fee_jpy ?? '').replace(/[¥, ]/g, '') } }), 'Saved')
   if (ok) form.value = null
 }
 async function makeDefault(a: any) {

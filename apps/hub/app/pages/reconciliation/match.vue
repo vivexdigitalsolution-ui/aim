@@ -81,7 +81,7 @@
 
         <!-- ── MONEY OUT ── -->
         <template v-else>
-          <p class="muted small">Money that left the account. Match each transfer to the payment recorded on the Payables page: its invoices are then cleared and the bank fee becomes a cost of the cars.</p>
+          <p class="muted small">Money that left the account. Match each transfer to the payment recorded on the Payables page: its invoices are then cleared and the bank charge becomes a cost of the cars.</p>
           <p v-if="outLines === null" class="muted"><span class="spin" aria-hidden="true"></span>Loading ...</p>
           <p v-else-if="!outLines.length" class="card muted">No money out in the last 120 days.</p>
           <div class="stack wide">
@@ -174,7 +174,7 @@ async function matchOut(l: any, x: any) {
   outLines.value = null; await ensure('out')
 }
 async function unmatchOut(id: string) {
-  if (!(await askYes('Undo this match? The payment goes back to waiting for the bank, and the bank fee cost is removed.', { ok: 'Undo match', danger: true }))) return
+  if (!(await askYes('Undo this match? The payment goes back to waiting for the bank, and the bank charge cost is removed.', { ok: 'Undo match', danger: true }))) return
   busy.value = true; err.value = ''
   const { error } = await db.rpc('pay_bank_unmatch', { p_payment: id })
   busy.value = false

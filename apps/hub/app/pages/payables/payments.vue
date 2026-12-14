@@ -25,7 +25,7 @@
               <NuxtLink v-if="x.to" :to="x.to" class="pylink"><b>{{ omDay(x.paid_on) }} · invoice {{ x.invoices }}</b></NuxtLink><b v-else>{{ omDay(x.paid_on) }} · invoice {{ x.invoices }}</b>
               <span class="muted small">{{ x.about }}</span></span>
             <span class="muted small">{{ x.bank }}<template v-if="x.reference"> · ref {{ x.reference }}</template></span>
-            <span class="muted small">{{ x.fee ? 'fee ' + yen(x.fee) : '' }}</span>
+            <span class="muted small">{{ x.fee ? 'bank charge ' + yen(x.fee) : '' }}</span>
             <span><span class="chip" :class="x.status === 'cleared' ? 'ok' : 'warn'">{{ x.status === 'cleared' ? 'Cleared ' + omDay(x.cleared_on) : 'Floating' }}</span></span>
             <b class="pyamt">{{ yen(x.amount) }}</b>
             <span class="pyslip"><button v-if="x.slip_path" type="button" class="ac small" @click="openSlip(x.slip_path)">Slip</button></span>
