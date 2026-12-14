@@ -7,7 +7,10 @@
         <div ref="pillEl" class="pill" />
         <template v-for="g in groups" :key="g.title">
           <button v-if="g.title" type="button" class="gl gbtn" :aria-expanded="isOpen(g)" @click="toggle(g)"><span class="gi" v-html="NAV_ICONS[GICON[g.title] || 'lists']" /><span>{{ g.title }}</span><span class="grow" /><span v-if="!isOpen(g) && gBadge(g)" class="n">{{ gBadge(g) }}</span><svg class="chev" :class="{ flip: isOpen(g) }" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6" /></svg></button>
-          <NuxtLink v-for="it in (isOpen(g) ? g.items : [])" :key="it.to" :to="it.to" class="gl" :class="{ on: isOn(it), nested: !!g.title, top: !g.title }"><span v-if="!g.title" class="gi" v-html="NAV_ICONS[it.icon]" /><span class="grow">{{ it.label }}</span><span v-if="it.badge" class="n">{{ it.badge }}</span></NuxtLink>
+          <template v-for="(it, i) in (isOpen(g) ? g.items : [])" :key="it.to">
+            <div v-if="it.section && it.section !== g.items[i - 1]?.section" class="gsub">{{ it.section }}</div>
+            <NuxtLink :to="it.to" class="gl" :class="{ on: isOn(it), nested: !!g.title, top: !g.title }"><span v-if="!g.title" class="gi" v-html="NAV_ICONS[it.icon]" /><span class="grow">{{ it.label }}</span><span v-if="it.badge" class="n">{{ it.badge }}</span></NuxtLink>
+          </template>
         </template>
       </nav>
       <div class="sidefoot">
@@ -25,7 +28,10 @@
       <div class="sheet" role="dialog" aria-label="All screens" @click.stop>
         <template v-for="g in groups" :key="g.title">
           <div v-if="g.title" class="gt">{{ g.title }}</div>
-          <div class="cells"><NuxtLink v-for="it in g.items" :key="it.to" :to="it.to" class="cell" :class="{ on: isOn(it) }" @click="moreOpen = false"><span class="gi" v-html="NAV_ICONS[it.icon]" /><span>{{ it.label }}</span><span v-if="it.badge" class="n">{{ it.badge }}</span></NuxtLink></div>
+          <template v-for="part in parts(g.items)" :key="part.name">
+            <div v-if="part.name" class="gsub">{{ part.name }}</div>
+            <div class="cells"><NuxtLink v-for="it in part.items" :key="it.to" :to="it.to" class="cell" :class="{ on: isOn(it) }" @click="moreOpen = false"><span class="gi" v-html="NAV_ICONS[it.icon]" /><span>{{ it.label }}</span><span v-if="it.badge" class="n">{{ it.badge }}</span></NuxtLink></div>
+          </template>
         </template>
         <div class="cells"><NuxtLink to="/account" class="cell" @click="moreOpen = false"><span class="gi" v-html="NAV_ICONS.account" /><span>My account</span></NuxtLink><button type="button" class="cell out" @click="moreOpen = false; logout()"><span class="gi" v-html="NAV_ICONS.signout" /><span>Sign out</span></button></div>
       </div>
@@ -46,13 +52,20 @@ const pendingAps = useState<number | null>('pending-aps', () => null)
 const openRequests = useState<number | null>('open-requests', () => null)
 const newLeads = useState<number | null>('new-leads', () => null)
 
-interface Item { to: string; label: string; short?: string; icon: string; badge?: number | null }
+interface Item { to: string; label: string; short?: string; icon: string; badge?: number | null; section?: string }
+const under = (section: string, items: Item[]): Item[] => items.map((i) => ({ ...i, section }))
 interface G { title: string; items: Item[] }
 const allGroups = computed<G[]>(() => [
   { title: '', items: [{ to: '/', label: 'Home', icon: 'home' }, { to: '/alerts', label: 'Alerts', icon: 'bell', badge: alertCount.value || null }] },
   { title: 'Orders', items: [{ to: '/bid-buy', label: 'Bid & Buy', short: 'Bids', icon: 'bids', badge: bidCount.value || null }, { to: '/bidding-desk', label: 'Bidding desk', icon: 'bids' }, { to: '/reserve', label: 'Reserve', icon: 'orders' }, { to: '/requests', label: 'Sourcing requests', icon: 'request', badge: openRequests.value || null }, { to: '/sales-orders', label: 'Sales orders', short: 'Sales', icon: 'orders' }] },
   { title: 'Japan', items: [{ to: '/car-progress', label: 'Car progress', short: 'Progress', icon: 'orders' }, { to: '/japan/port', label: 'Port', icon: 'orders' }, { to: '/stock', label: 'Stock', icon: 'cars' }, { to: '/japan/estimate', label: 'Export estimate', short: 'Estimate', icon: 'calc' }, { to: '/japan/rates', label: 'Export rates', icon: 'prices' }, { to: '/japan/ports', label: 'Ports & shippers', icon: 'lists' }] },
-  { title: 'Finance', items: [{ to: '/finance', label: 'Overview', icon: 'chart' }, { to: '/costing', label: 'Order costing', icon: 'costing' }, { to: '/settlement', label: 'Settlement', icon: 'costing' }, { to: '/payables', label: 'Payables', icon: 'costing' }, { to: '/reconciliation', label: 'Bank reconciliation', short: 'Bank rec', icon: 'costing' }, { to: '/japan/cash', label: 'Cash flow', short: 'Cash', icon: 'costing' }, { to: '/japan/refunds', label: 'Refunds', icon: 'costing' }, { to: '/commission', label: 'Commission payouts', icon: 'costing' }, ...(isAdmin.value ? [{ to: '/japan/boss', label: 'Boss view', icon: 'chart' }, { to: '/japan/commission', label: 'Commission setup', icon: 'costing' }] : []), { to: '/company', label: 'Company profile', icon: 'offer' }] },
+  // Finance is long, so it is sorted under small headings: money in, money out, the bank, the results, the settings
+  { title: 'Finance', items: [{ to: '/finance', label: 'Overview', icon: 'chart' },
+    ...under('Money in', [{ to: '/settlement', label: 'Settlement', icon: 'costing' }, { to: '/japan/refunds', label: 'Refunds', icon: 'costing' }]),
+    ...under('Money out', [{ to: '/payables', label: 'Payables', icon: 'costing' }, { to: '/payables/payments', label: 'Payments', icon: 'costing' }, { to: '/payables/payees', label: 'Payees', icon: 'users' }, { to: '/commission', label: 'Commission payouts', icon: 'costing' }]),
+    ...under('Bank and cash', [{ to: '/reconciliation', label: 'Bank reconciliation', short: 'Bank rec', icon: 'costing' }, { to: '/japan/cash', label: 'Cash flow', short: 'Cash', icon: 'costing' }]),
+    ...under('Costs and results', [{ to: '/costing', label: 'Order costing', icon: 'costing' }, ...(isAdmin.value ? [{ to: '/japan/boss', label: 'Boss view', icon: 'chart' }] : [])]),
+    ...under('Settings', [...(isAdmin.value ? [{ to: '/japan/commission', label: 'Commission setup', icon: 'costing' }] : []), { to: '/company', label: 'Company profile', icon: 'offer' }])] },
   { title: 'Dealers', items: [{ to: '/aps', label: 'AP holders', icon: 'users', badge: pendingAps.value || null }, { to: '/membership', label: 'Membership', icon: 'upgrade' }, { to: '/introducers', label: 'Introducers', icon: 'users' }, ...(isAdmin.value ? [{ to: '/partners', label: 'Partners', icon: 'customers' }] : []), { to: '/leads', label: 'AP leads', icon: 'request', badge: newLeads.value || null }] },
   { title: 'Cars', items: [{ to: '/bid-one-price', label: 'Bid & One price', icon: 'cars' }, { to: '/ready-stock', label: 'Ready stock', icon: 'cars' }, { to: '/calculator', label: 'Calculator', icon: 'calc' }, { to: '/history', label: 'History price', icon: 'history' }, { to: '/margin', label: 'Margin analysis', icon: 'margin' }, { to: '/explorer', label: 'Market explorer', icon: 'explorer' }] },
   { title: 'Marketing', items: [{ to: '/offer', label: 'Recommend list', icon: 'offer' }, { to: '/autolist', label: 'Daily list', icon: 'offer' }, { to: '/customers', label: 'Walk-in customers', icon: 'customers' }, { to: '/buyer-lists', label: 'Buyer lists', icon: 'lists' }] },
@@ -64,6 +77,7 @@ const allGroups = computed<G[]>(() => [
 const { can } = useAccess()
 const groups = computed(() => allGroups.value.map((g) => ({ ...g, items: g.items.filter((i) => { const k = screenOf(i.to); return !k || can(k.key) }) })).filter((g) => g.items.length))
 const all = computed(() => groups.value.flatMap((g) => g.items))
+const parts = (items: Item[]) => items.reduce((a: { name: string; items: Item[] }[], it) => { const name = it.section || ''; const last = a[a.length - 1]; if (last && last.name === name) last.items.push(it); else a.push({ name, items: [it] }); return a }, [])
 const bar = computed(() => (isJapan.value ? ['/car-progress', '/japan/cash', '/japan/refunds', '/japan/estimate'] : ['/', '/bid-buy', '/sales-orders', '/aps']).map((t) => all.value.find((i) => i.to === t)!).filter(Boolean))
 // the longest menu address that fits wins, so Company profile does not also light up a shorter address
 const menuPath = computed(() => (route.path === '/japan/port' || route.path.startsWith('/japan/port/') ? '/japan/port' : screenAddress(route.path)))      // a car page lights up Bid & One price, an invoice Sales orders, a car file Car progress
@@ -121,6 +135,8 @@ async function logout() { await signOut(); await navigateTo('/login') }
 .groups .pill { height: 30px; border-radius: 9px; }
 .gbtn { width: 100%; background: none; border: 0; cursor: pointer; text-align: left; font-family: inherit; color: inherit; }
 .gbtn:hover { background: var(--s2); } .gl.top, .gl.nested { padding-right: 34px; }   /* the badges line up with the ones on the group headings, which have an arrow after them */
+.gsub { font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--mu); opacity: .7; padding: 9px 10px 2px 37px; }
+.sheet .gsub { padding: 8px 4px 4px; }
 .gl.nested { padding-left: 37px; color: var(--mu); } .gl.nested:hover { color: var(--tx); } .gl.nested.on { color: #1a0b05; }
 .chev { width: 14px; height: 14px; transition: transform .25s; } .chev.flip { transform: rotate(90deg); }
 .gt { font-size: 11px; letter-spacing: 1px; text-transform: uppercase; color: var(--mu); padding: 10px 10px 3px; }

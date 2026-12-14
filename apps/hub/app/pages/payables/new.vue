@@ -1,51 +1,46 @@
 <template>
-  <div class="om pyn">
+  <div class="om nw">
     <BackLink to="/payables">Payables</BackLink>
-    <h1>{{ editId ? 'Edit purchase invoice' : 'Key in a purchase invoice' }}</h1>
-    <p class="sub">Type what the supplier's invoice says. One invoice can cover several cars: tick the cars, then type each car's costs as printed. Tax fills in at 10%: change it if the paper says otherwise. Saving puts the invoice in Payables with its due date and makes each car's lines confirmed costs.</p>
+    <h1 style="margin-top: 8px">{{ editId ? 'Edit purchase invoice' : 'New purchase invoice' }}</h1>
+    <p class="sub">Start from the supplier's paper, then choose which cars it covers and type each car's costs as printed. Saving puts the invoice in Payables with its due date and makes each car's costs confirmed.</p>
     <div v-if="err" class="err" role="alert" style="margin-bottom: 10px">{{ err }}</div>
     <div v-if="loading" class="muted"><span class="spin" aria-hidden="true"></span>Loading ...</div>
-    <form v-else novalidate @submit.prevent="save">
+    <form v-else class="nwform" novalidate @submit.prevent="save">
       <div class="card" aria-label="Who and which invoice">
-        <h2>1. Who and which invoice</h2>
-        <div class="pyg">
-          <label class="f">Payee<select v-model="f.payee_id" @change="payeeChanged"><option value="">Choose ...</option><option v-for="p in payees.filter((x) => x.active)" :key="p.id" :value="p.id">{{ p.name }}{{ p.invoiced_by ? ' (' + p.invoiced_by + ')' : '' }}</option></select></label>
+        <h2><span class="step">1</span> The invoice</h2>
+        <div class="omgrid">
+          <div class="f omwide"><span class="pylab">Payee <button type="button" class="ac small pyadd-payee" @click="newPayee">+ Add new payee</button></span><select v-model="f.payee_id" aria-label="Payee" @change="payeeChanged"><option value="">Choose the payee</option><option v-for="p in payees.filter((x) => x.active)" :key="p.id" :value="p.id">{{ p.name }}{{ p.invoiced_by ? ' (' + p.invoiced_by + ')' : '' }}</option></select></div>
           <label class="f">Venue<select v-model="f.venue_id"><option value="">{{ payee && payee.venues.length ? 'Not a venue / all' : 'No venues for this payee' }}</option><option v-for="v in (payee?.venues || []).filter((x: any) => x.active)" :key="v.id" :value="v.id">{{ v.name }}</option></select></label>
           <label class="f">Invoice no.<input v-model="f.invoice_no" placeholder="As printed on the invoice" /></label>
-          <label class="f">Total on the invoice<span class="pycur"><i>¥</i><input v-model="f.check_total" inputmode="numeric" placeholder="Optional, to check" /></span></label>
+          <label class="f">Total on the invoice (optional)<span class="pycur"><i>¥</i><NumInput :model-value="numOrNull(f.check_total)" placeholder="To check" @update:model-value="f.check_total = str($event)" /></span></label>
           <label class="f">Invoice date<input v-model="f.invoice_date" type="date" /></label>
           <label class="f">Due date<input v-model="f.due_date" type="date" /><span v-if="dueHint" class="muted small">{{ dueHint }}</span></label>
-          <div class="f pyfull">Invoice file (PDF or picture)
+          <label class="f">Note (optional)<input v-model="f.note" /></label>
+          <div class="f omwide">Invoice file (PDF or picture)
             <FileDrop accept="application/pdf,image/*" :disabled="up" :model-value="file.path ? ({ name: file.name } as File) : null" aria-label="Invoice file" @change="pickFile" />
             <span v-if="up" class="muted small">Uploading ...</span></div>
-          <label class="f pyfull">Note<input v-model="f.note" /></label>
         </div>
       </div>
       <div class="card" aria-label="Cars">
-        <h2>2. Which cars it covers <span class="muted small">{{ sel.size }} ticked</span></h2>
+        <h2><span class="step">2</span> Which cars does it cover? <span class="muted small">{{ sel.size }} ticked</span></h2>
         <input v-model="q" class="pyq" placeholder="Search by car no., name, chassis, lot" aria-label="Search cars" />
         <div ref="box" class="pycars">
-          <div class="pyrow pyth" aria-hidden="true"><span></span><span>No.</span><span>Car</span><span>Chassis</span><span>Auction · lot</span><span>Sale date</span><span class="pyr">Won price</span></div>
           <label v-for="c in pickList" :key="c.id" class="pyrow" :class="{ on: sel.has(c.id) }">
             <input type="checkbox" :checked="sel.has(c.id)" @change="toggle(c)" />
-            <span class="pyno">{{ c.no }}</span>
-            <span class="pyname"><b>{{ c.car }}</b><span v-if="c.has_price_line && !mine(c.id)" class="pywarn small">Already has a car price invoice</span></span>
-            <span class="pych">{{ c.chassis || '—' }}</span>
-            <span class="pyhs">{{ [c.house, c.lot_no ? 'lot ' + c.lot_no : ''].filter(Boolean).join(' · ') || '—' }}</span>
-            <span class="pydt">{{ c.sale_date ? omDay(c.sale_date) : '—' }}</span>
-            <span class="pyr pypr">{{ c.won_price ? yen(c.won_price) : '—' }}</span>
+            <span class="nwwhat"><b>{{ c.no }} · {{ c.car }}</b><span class="muted small">{{ [c.chassis, [c.house, c.lot_no ? 'lot ' + c.lot_no : ''].filter(Boolean).join(' '), c.sale_date ? omDay(c.sale_date) : ''].filter(Boolean).join(' · ') }}</span>
+              <span v-if="c.has_price_line && !mine(c.id)" class="pywarn small">Already has a car price invoice</span></span>
+            <b class="pypr">{{ c.won_price ? yen(c.won_price) : '—' }}</b>
           </label>
           <p v-if="!pickList.length" class="muted small pynone">No won car matches.</p>
         </div>
-      </div>
-      <div v-for="c in selCars" :key="c.id" class="card" :aria-label="'Lines for ' + c.no">
-        <h2>{{ c.no }} · {{ c.car }} <span class="muted small">{{ c.chassis }}</span></h2>
+      <div v-for="c in selCars" :key="c.id" class="pycar" :aria-label="'Lines for ' + c.no">
+        <h3>{{ c.no }} · {{ c.car }} <span class="muted small">{{ c.chassis }}</span></h3>
         <div class="pyl pylh" aria-hidden="true"><span>Cost</span><span>Before tax</span><span>Tax</span><span class="pyr">With tax</span><span></span></div>
         <div v-for="(l, i) in lines[c.id]" :key="i" class="pyl">
           <div v-if="l.fixed" class="pyit"><b>{{ kindOf(l.kind).label }}</b><span class="muted small" lang="ja">{{ kindOf(l.kind).ja }}</span></div>
           <div v-else class="pyit pyadd"><select v-model="l.kind" aria-label="Cost" @change="kindChanged(l)"><option v-for="k in KINDS" :key="k.key" :value="k.key">{{ k.label }}</option></select><input v-if="l.kind === 'other'" v-model="l.label" placeholder="Name" aria-label="Name of the cost" /></div>
-          <label class="pyamt"><span class="pycap">Before tax</span><span class="pycur"><i>¥</i><input v-model="l.amount" inputmode="numeric" :aria-label="kindOf(l.kind).label + ' before tax'" @input="autoTax(l)" /></span></label>
-          <label class="pyamt"><span class="pycap">Tax</span><span v-if="kindOf(l.kind).noTax" class="pynotax muted small">No tax</span><span v-else class="pycur"><i>¥</i><input v-model="l.tax" inputmode="numeric" :aria-label="kindOf(l.kind).label + ' tax'" @input="l.auto = false" /></span></label>
+          <label class="pyamt"><span class="pycap">Before tax</span><span class="pycur"><i>¥</i><NumInput :model-value="numOrNull(l.amount)" :aria-label="kindOf(l.kind).label + ' before tax'" @update:model-value="l.amount = str($event); autoTax(l)" /></span></label>
+          <label class="pyamt"><span class="pycap">Tax</span><span v-if="kindOf(l.kind).noTax" class="pynotax muted small">No tax</span><span v-else class="pycur"><i>¥</i><NumInput :model-value="numOrNull(l.tax)" :aria-label="kindOf(l.kind).label + ' tax'" @update:model-value="l.tax = str($event); l.auto = false" /></span></label>
           <span class="pyr pysum"><span class="pycap">With tax</span>{{ num(l.amount) + num(l.tax) ? yen(num(l.amount) + num(l.tax)) : '—' }}</span>
           <span class="pyend"><button v-if="!l.fixed" type="button" class="ac small pyx" @click="lines[c.id].splice(i, 1)">Remove</button><span v-else-if="l.refundable" class="pyref small" title="Comes back when the car is exported or re-registered">Refundable</span></span>
         </div>
@@ -53,12 +48,12 @@
           <span class="muted small">Before tax {{ yen(carSum(c.id, 'amount')) }} · tax {{ yen(carSum(c.id, 'tax')) }} · car total <b>{{ yen(carTotal(c.id)) }}</b></span></div>
         <p v-if="c.won_price && carPrice(c.id) && carPrice(c.id) !== Number(c.won_price)" class="pywarn small">The car price here is not the won price on the car file ({{ yen(c.won_price) }}).</p>
       </div>
-      <div class="card pytot" aria-label="Total">
-        <span>Invoice total</span><b>{{ yen(total) }}</b>
-        <span v-if="total" class="muted small">before tax {{ yen(selCars.reduce((a, c) => a + carSum(c.id, 'amount'), 0)) }} · tax {{ yen(selCars.reduce((a, c) => a + carSum(c.id, 'tax'), 0)) }}</span>
-        <span v-if="checkNum != null" :class="checkNum === total ? 'pyok' : 'pybad'">{{ checkNum === total ? 'Matches the invoice ✓' : 'Does not match ' + yen(checkNum) + ' (difference ' + yen(total - checkNum) + ')' }}</span>
       </div>
-      <div class="pyact"><button class="btn omb" :disabled="busy || up">{{ busy ? 'Saving ...' : 'Save purchase invoice' }}</button><NuxtLink to="/payables" class="btn ghost">Cancel</NuxtLink></div>
+      <div class="card nwsum" aria-label="Total">
+        <div class="omkv"><span>Invoice total<span class="muted small pysplit">before tax {{ yen(selCars.reduce((a, c) => a + carSum(c.id, 'amount'), 0)) }} · tax {{ yen(selCars.reduce((a, c) => a + carSum(c.id, 'tax'), 0)) }}</span></span><b>{{ yen(total) }}</b></div>
+        <p v-if="checkNum != null" class="small pymatch" :class="checkNum === total ? 'good' : 'bad'">{{ checkNum === total ? 'Matches the invoice ✓' : 'Does not match ' + yen(checkNum) + ' on the paper (difference ' + yen(total - checkNum) + ')' }}</p>
+        <div class="omrow omactions"><button class="btn omb" :disabled="busy || up">{{ busy ? 'Saving ...' : 'Save the invoice' }}</button><NuxtLink to="/payables" class="btn ghost omb">Cancel</NuxtLink></div>
+      </div>
     </form>
   </div>
 </template>
@@ -97,6 +92,9 @@ const mine = (id: string) => sel.value.has(id)
 const pickList = computed(() => { const t = q.value.trim().toLowerCase(); return cars.value.filter((c) => mine(c.id) || !t || [c.no, c.car, c.chassis, c.lot_no, c.house].join(' ').toLowerCase().includes(t)).sort((a, b) => String(a.no).localeCompare(String(b.no), undefined, { numeric: true })) })
 const selCars = computed(() => cars.value.filter((c) => sel.value.has(c.id)))
 const num = (x: unknown) => Math.round(Number(String(x ?? '').replace(/[, ]/g, '')) || 0)
+// the boxes show thousands commas while typing (NumInput); the page keeps the digits as text
+const numOrNull = (x: unknown) => (String(x ?? '') === '' ? null : num(x))
+const str = (v: number | null) => (v == null ? '' : String(v))
 const carTotal = (id: string) => (lines.value[id] || []).reduce((a, l) => a + num(l.amount) + num(l.tax), 0)
 const total = computed(() => selCars.value.reduce((a, c) => a + carTotal(c.id), 0))
 const checkNum = computed(() => (String(f.value.check_total).trim() === '' ? null : num(f.value.check_total)))
@@ -107,6 +105,12 @@ function toggle(c: any) {
   sel.value = s
 }
 function kindChanged(l: any) { l.refundable = kindOf(l.kind).refundable; if (kindOf(l.kind).noTax) l.tax = ''; else autoTax(l) }
+// the payee list is its own page; anything typed here would be lost, so ask first
+async function newPayee() {
+  const typed = f.value.payee_id || f.value.invoice_no || f.value.check_total || f.value.note || file.value.path || sel.value.size
+  if (typed && !(await askYes('What you typed on this invoice is not saved yet. Leave to add a payee?', { ok: 'Add payee', cancel: 'Stay here' }))) return
+  await router.push('/payables/payees?add=1')
+}
 function payeeChanged() { f.value.venue_id = '' }
 // the auction day comes from the car files (the earliest one when the invoice covers several); the payee's term may count from it
 const saleDate = computed(() => selCars.value.map((c) => String(c.sale_date || '')).filter(Boolean).sort()[0] || f.value.sale_date)
@@ -151,7 +155,7 @@ onMounted(async () => {
   // show the first ticked car, scrolling the list only (not the page)
   await nextTick()
   const row = box.value?.querySelector<HTMLElement>('.pyrow.on')
-  if (box.value && row) box.value.scrollTop += row.getBoundingClientRect().top - box.value.getBoundingClientRect().top - (box.value.querySelector<HTMLElement>('.pyth')?.offsetHeight || 0)
+  if (box.value && row) box.value.scrollTop += row.getBoundingClientRect().top - box.value.getBoundingClientRect().top
 })
 async function save() {
   err.value = ''
@@ -170,31 +174,32 @@ async function save() {
 </script>
 
 <style scoped>
-.pyg { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px 12px; align-items: start }
-.pyg > .f { margin: 0; min-width: 0 }
-.pyg input, .pyg select { width: 100%; min-width: 0 }
-.pyfull { grid-column: 1 / -1 }
+.nw { max-width: 880px }
+.nwform { display: grid; gap: 14px }
+.nwform .card { margin: 0 }
+.step { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--ac); color: #fff; font-size: 12px; margin-right: 8px; vertical-align: 2px }
+.nwwhat { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere }
+.nwsum { position: sticky; bottom: 12px; z-index: 2 }
+.bad { color: var(--bad) } .good { color: var(--ok) } .warnc { color: var(--warn) }
 .pycur { position: relative; display: block }
 .pycur i { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); font-style: normal; color: var(--mu); pointer-events: none }
-.pycur input { width: 100%; padding-left: 28px !important }
+.pycur input { width: 100%; min-width: 0; padding-left: 28px !important }
+.pylab { display: flex; justify-content: space-between; align-items: baseline; gap: 10px }
+.pyadd-payee { background: none; border: 0; cursor: pointer; font: inherit; font-size: 13px; padding: 0 }
 .pyq { width: 100%; margin: 4px 0 10px }
-.pycars { max-height: 420px; overflow: auto; border: 1px solid var(--line, #333); border-radius: 10px; container-type: inline-size }
-.pyrow { display: grid; grid-template-columns: 18px 56px minmax(0, 1.6fr) 148px minmax(0, 1fr) 82px 80px; gap: 0 10px; align-items: center; padding: 10px 12px; border-top: 1px solid var(--line, #333); cursor: pointer; font-size: 13px; overflow-wrap: anywhere }
-.pyrow input { margin: 0 }
-.pyrow.on { background: rgba(255, 106, 51, 0.1); box-shadow: inset 3px 0 0 var(--accent, #ff6a33) }
-.pyrow:not(.pyth):hover { background: rgba(255, 255, 255, 0.04) }
-.pyrow.on:hover { background: rgba(255, 106, 51, 0.14) }
-.pyth { position: sticky; top: 0; z-index: 1; border-top: 0; background: var(--s2, #1f1f23); color: var(--mu); font-size: 12px; cursor: default }
-.pyno, .pych, .pyhs, .pydt { color: var(--mu) }
-.pyname { display: flex; flex-direction: column; min-width: 0 }
-.pyr { text-align: right; white-space: nowrap }
-.pywarn { color: var(--warn, #e8b04b) }
+.pycars { max-height: 380px; overflow: auto; display: grid; gap: 8px; align-content: start }
+.pyrow { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 12px; align-items: center; margin: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer }
+.pyrow input { width: 18px; height: 18px; margin: 0 }
+.pyrow.on { border-color: var(--ac); background: rgba(255, 107, 53, .07) }
+.pypr { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums }
+.pywarn { color: var(--warn) }
 .pynone { padding: 0 12px }
-@container (max-width: 700px) {
-  .pyth { display: none }
-  .pyrow { grid-template-columns: 18px minmax(0, 1fr) auto; grid-template-areas: 'ck name price' 'ck no price' 'ck ch ch' 'ck hs dt'; gap: 2px 10px }
-  .pyrow input { grid-area: ck } .pyname { grid-area: name } .pyno { grid-area: no } .pych { grid-area: ch } .pyhs { grid-area: hs } .pydt { grid-area: dt; text-align: right } .pypr { grid-area: price; font-weight: 600 }
-}
+.nwsum { padding-top: 10px; padding-bottom: 12px }
+.nwsum .omkv { padding: 0 0 6px; align-items: flex-end }
+.pysplit { display: block }
+.pymatch { margin: 0 0 8px }
+.pycar { border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-top: 12px }
+.pycar h3 { margin: 0 0 8px; font-size: 14px; overflow-wrap: anywhere }
 .pyl { display: grid; grid-template-columns: minmax(150px, 1.3fr) repeat(2, minmax(110px, 1fr)) 100px 86px; gap: 6px 12px; align-items: center; padding: 7px 0; border-top: 1px solid var(--line, #333) }
 .pylh { border-top: 0; color: var(--mu); font-size: 12px; padding: 0 0 4px }
 .pyit { display: flex; flex-direction: column; min-width: 0 }
@@ -209,10 +214,5 @@ async function save() {
 .pyref { color: var(--ok, #4fc27a) }
 .pyx { background: none; border: 0; cursor: pointer; font: inherit; padding: 6px 0 }
 .pyfoot { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 6px }
-.pytot { display: flex; gap: 14px; align-items: center; flex-wrap: wrap } .pytot b { font-size: 20px }
-.pyok { color: var(--ok, #4fc27a) } .pybad { color: var(--bad, #ff5a4f) }
-.pyact { display: flex; gap: 10px; margin: 14px 0; flex-wrap: wrap; align-items: center }
-@media (max-width: 900px) { .pyg { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
-@media (max-width: 700px) { .pylh { display: none } .pyl { grid-template-columns: 1fr 1fr; align-items: end } .pyit, .pyadd { grid-column: 1 / -1 } .pycap { display: block } .pysum { text-align: left } }
-@media (max-width: 480px) { .pyg { grid-template-columns: minmax(0, 1fr) } }
+@media (max-width: 700px) { .pylh { display: none } .pyl { grid-template-columns: 1fr 1fr; align-items: end } .pyit, .pyadd { grid-column: 1 / -1 } .pycap { display: block } .pysum { text-align: left } .nwsum { position: static } .pyrow { grid-template-columns: 24px minmax(0, 1fr) } .pypr { grid-column: 2; text-align: left } }
 </style>

@@ -62,6 +62,8 @@ const JP_SUB = ['cash', 'refunds', 'estimate', 'lists', 'ports', 'rates', 'boss'
 export function screenAddress(path: string): string {
   if (path === '/cars' || path.startsWith('/cars/') || path.startsWith('/one-price/')) return '/bid-one-price'
   if (path === '/bidding-desk') return '/car-progress'
+  if (path === '/payables/pay') return '/payables/payments'
+  if (path.startsWith('/payables/payee/')) return '/payables/payees'
   if (path === '/money' || (path.startsWith('/money/') && path !== '/money/company')) return '/sales-orders'
   if (path === '/japan' || (path.startsWith('/japan/') && !JP_SUB.includes(path.split('/')[2] || ''))) return '/car-progress'
   return path

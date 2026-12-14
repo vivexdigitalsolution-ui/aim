@@ -113,6 +113,8 @@ const saveBank = () => run('pay_bank_save', bf.value, () => { bf.value = null })
 function addVenue(p: any) { vf.value = { id: '', payee_id: p.id, name: '', member_no: '', term_kind: '', term_days: '', active: true } }
 function editVenue(p: any, v: any) { vf.value = { ...v, payee_id: p.id, member_no: v.member_no || '', term_kind: v.term_kind || '', term_days: v.term_days ?? '' } }
 const saveVenue = () => run('pay_venue_save', vf.value, () => { vf.value = null })
+// "+ Add new payee" on the invoice form comes here with the new-payee box already open
+onMounted(() => { if (useRoute().query.add) addPayee() })
 onMounted(load)
 </script>
 

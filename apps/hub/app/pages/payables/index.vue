@@ -1,7 +1,7 @@
 <template>
   <div class="om pyl">
-    <div class="pyhead"><h1>Payables</h1><div class="pyhb"><NuxtLink to="/payables/payees" class="btn ghost">Payees</NuxtLink><NuxtLink to="/payables/pay" class="btn ghost">Record payment</NuxtLink><NuxtLink to="/payables/new" class="btn omb">+ Key in purchase invoice</NuxtLink></div></div>
-    <p class="sub">Invoices suppliers send us: auction houses, shipping, insurance, transport. Key in each invoice with the cars it covers; the due date comes from the payee's term. Payments and bank matching come next.</p>
+    <div class="pyhead"><h1>Payables</h1><NuxtLink to="/payables/new" class="btn omb">+ Key in purchase invoice</NuxtLink></div>
+    <p class="sub">Invoices suppliers send us: auction houses, shipping, insurance, transport. Key in each invoice with the cars it covers; the due date comes from the payee's term. Record what we pay under Payments; Accounts match it on Bank reconciliation.</p>
     <div v-if="route.query.paid" class="okmsg" role="status" style="margin-bottom: 10px">Payment recorded. It is floating until Accounts match it to the bank statement.</div>
     <div v-if="route.query.saved" class="okmsg" role="status" style="margin-bottom: 10px">Purchase invoice saved. Its lines are now confirmed costs on the cars.</div>
     <div v-if="err" class="err" role="alert" style="margin-bottom: 10px">{{ err }}</div>
@@ -110,7 +110,6 @@ onMounted(async () => {
 
 <style scoped>
 .pyhead { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap }
-.pyhb { display: flex; gap: 10px; flex-wrap: wrap }
 .pyt4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin: 12px 0 }
 .pytile { padding: 14px } .pytile b { display: block; font-size: 22px; margin-top: 6px }
 .pybad { color: var(--bad, #ff5a4f) } .pywarn { color: var(--warn, #f0b23c) }
@@ -123,6 +122,7 @@ onMounted(async () => {
 .pyr, .pyaw { display: grid; grid-template-columns: minmax(150px, 1.2fr) minmax(0, 2fr) 110px 130px 110px; gap: 6px 14px; align-items: center; padding: 10px 16px; border-top: 1px solid var(--line, #2e2e2e); color: inherit; text-decoration: none }
 .pyaw { border: 1px solid var(--line, #2e2e2e); border-radius: 12px; margin: 8px 0 }
 .pyr:hover, .pyaw:hover { background: rgba(255, 255, 255, 0.04) }
+.pyc5 { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; min-width: 0 }
 .pyc1, .pyc4 { display: flex; flex-direction: column; min-width: 0 } .pyc4 { text-align: right } .pyc2 { overflow-wrap: anywhere; min-width: 0 }
 @media (max-width: 900px) {
   .pyt4 { grid-template-columns: 1fr 1fr }
