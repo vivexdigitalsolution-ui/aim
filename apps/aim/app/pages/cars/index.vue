@@ -295,7 +295,7 @@ async function saveBack(c: any) {
   if (!b || !d) return
   const lot = { ...b.lot, mfg_year: b.year, mfg_month: b.month, pickedMonth: !(b.lot.mfg_month || b.lot.first_reg_month) ? b.month : 0 }
   b.err = ''
-  if (!(await dkSave.confirm(d, lot, b.duty))) return
+  try { if (!(await dkSave.confirm(d, lot, b.duty))) return } catch (e: any) { b.err = e.message; return }
   b.busy = true
   try {
     await dkSave.save(d, lot)

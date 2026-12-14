@@ -31,7 +31,7 @@ const { enrichLot } = require('./lib/enrich')
 const { headerZoom } = require('./lib/sheetzoom')
 const { saveWords } = require('./lib/learn')
 const { loadRef } = require('./lib/ref')
-const { saveDecision, saveFeatures } = require('./lib/lotdecision')
+const { saveDecision, hasOwnChoice, saveFeatures } = require('./lib/lotdecision')
 const { refreshBatchCopies } = require('./lib/batchcopy')
 const { runPool, patiently } = require('./lib/parallel')
 
@@ -95,12 +95,13 @@ async function enrichBid(lot, ref) {
   const r = await enrichLot({ lot, ref, ask: claude.ask, imageBlock: claude.imageBlock, zoom: headerZoom })
   const up = await supabase.from('lots').update({ ...r.patch, enriched_at: new Date().toISOString(), enrich_note: r.notes.join('; ') || null }).eq('id', lot.id)
   if (up.error) throw new Error(up.error.message)
-  if (r.cost) {
+  const own = await hasOwnChoice(supabase, ref, lot.id)      // staff chose this car's docket before it was read: it stays
+  if (own) { /* the docket and the duty are left alone */ } else if (r.cost) {
     const c = await supabase.from('lot_costs').upsert({ lot_id: lot.id, ...r.cost, updated_at: new Date().toISOString() }, { onConflict: 'lot_id' })
     if (c.error) throw new Error(c.error.message)
     stats.priced++
   } else if (r.decided) await supabase.from('lot_costs').delete().eq('lot_id', lot.id)   // no used docket: no duty either
-  if (r.decided) { const e1 = await saveDecision(supabase, lot.id, r.decided); if (e1) console.log('   decision not saved: ' + e1) }
+  if (r.decided && !own) { const e1 = await saveDecision(supabase, lot.id, r.decided); if (e1) console.log('   decision not saved: ' + e1) }
   const e2 = await saveFeatures(supabase, lot.id, r.features || []); if (e2) console.log('   features not saved: ' + e2)
   await refreshBatchCopies(lot.id)
   stats.words += await saveWords(supabase, ref, r.learned)
@@ -137,9 +138,10 @@ async function onePriceRows(limit) {
 function asLot(o, ref) {
   const strict = o.source === 'asnet'
   return {
+    group_key: ref.duty.onePriceGroupKey(o),
     id: o.id, source: o.source || 'uss', brand: o.brand, model: strict ? ref.duty.trimmedName(o.model, o.grade) : o.model, exact_only: strict, maker_code: o.maker_code, car_code: o.car_code, model_code: o.model_code, grade: o.auction_grade, interior_grade: null,
     mfg_year: o.mfg_year, mfg_month: o.mfg_month, mileage_km: o.mileage_km, engine_cc: o.engine_cc, transmission: o.transmission, drive: o.drive, fuel: o.fuel,
-    equipment: o.equipment, notes: o.grade ? `Variant (Japanese listing): ${o.grade}` : null, inspector_report: null, sheet_url: o.sheet_url, photos: o.photos, seats: o.seats, sales_points: null,
+    equipment: o.equipment, notes: o.grade ? `Variant (Japanese listing): ${o.grade_ja || o.grade}` : null, inspector_report: null, sheet_url: o.sheet_url, photos: o.photos, seats: o.seats, sales_points: null,
   }
 }
 
@@ -166,11 +168,14 @@ async function enrichOnePrice(o, ref) {
   if (!FORCE && await copyFromBid(o)) { stats.copied++; return { copied: true } }
   const r = await enrichLot({ lot: asLot(o, ref), ref, ask: claude.ask, imageBlock: claude.imageBlock, zoom: headerZoom })
   const dec = r.decided?.decision
+  const docketFields = {
+    docket_id: r.cost?.docket_id || dec?.docket?.id || null, docket_status: dec?.status || null, docket_reason: dec?.reason ? String(dec.reason).slice(0, 400) : null,
+    age_months: r.cost?.age_months ?? null, duty_myr: r.cost?.duty_myr ?? null, duty_after_matang_myr: r.cost?.duty_after_matang_myr ?? null, matang_from: r.cost?.matang_from ?? null,
+  }
   const up = await supabase.from('one_price_lots').update({
     ...r.patch, enriched_at: new Date().toISOString(), enrich_note: r.notes.join('; ') || null,
     features: r.features?.length ? r.features : null,
-    docket_id: r.cost?.docket_id || dec?.docket?.id || null, docket_status: dec?.status || null, docket_reason: dec?.reason ? String(dec.reason).slice(0, 400) : null,
-    age_months: r.cost?.age_months ?? null, duty_myr: r.cost?.duty_myr ?? null, duty_after_matang_myr: r.cost?.duty_after_matang_myr ?? null, matang_from: r.cost?.matang_from ?? null,
+    ...(ref.duty.isOwnChoice(o.docket_reason) ? {} : docketFields),      // a docket staff chose for this car stays
   }).eq('id', o.id)
   if (up.error) throw new Error(up.error.message)
   if (r.cost) stats.priced++

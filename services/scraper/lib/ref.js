@@ -50,8 +50,16 @@ async function loadRef() {
   const confirmations = new Map()
   const cf = await supabase.from('docket_confirmations').select('key,docket_id')
   if (!cf.error) for (const r of cf.data) { const d = docketById.get(r.docket_id); if (d) confirmations.set(r.key, d) }
+  // the docket staff chose for a group of the same car (migration 150; empty until it is run)
+  const groups = new Map()
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await supabase.from('docket_groups').select('key,docket_id').order('key').range(from, from + 999)
+    if (error) break
+    for (const r of data) { const d = docketById.get(r.docket_id); if (d) groups.set(r.key, d) }
+    if (data.length < 1000) break
+  }
   return {
-    duty, families, hasSteering, hasSheetInfo, dictionary, confirmations, hasDecisions: !cf.error, rates: rates.map((r) => ({ ...r, multiplier: Number(r.multiplier) })), currencies, fx,
+    duty, families, groups, hasSteering, hasSheetInfo, dictionary, confirmations, hasDecisions: !cf.error, rates: rates.map((r) => ({ ...r, multiplier: Number(r.multiplier) })), currencies, fx,
     dockets: mappedDockets,
   }
 }

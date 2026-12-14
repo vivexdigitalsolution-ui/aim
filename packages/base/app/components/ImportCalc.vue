@@ -12,6 +12,8 @@
             <div v-if="line?.jpy != null" class="muted small">Customs value ¥{{ line.jpy.toLocaleString('en-US') }} for this age of car</div></div>
           <button class="btn ghost sm" type="button" @click="picking = true">Change</button>
         </div>
+        <div v-if="saved" class="okmsg" style="margin-top: 8px">{{ saved }}</div>
+        <div v-if="saveErr" class="err" style="margin-top: 8px">{{ saveErr }}</div>
         <template v-else>
           <input v-model="search" placeholder="Search the docket (name or code)" style="width: 100%; margin-top: 6px" />
           <div class="list">
@@ -29,7 +31,7 @@
         </div>
 
         <label v-if="!knownMonth" class="f">Month first registered (not filled in yet: check the sheet)
-          <select v-model.number="monthPick"><option :value="0">Choose the month</option><option v-for="m in 12" :key="m" :value="m">{{ m }}</option></select>
+          <select v-model.number="monthPick" @change="offerSave"><option :value="0">Choose the month</option><option v-for="m in 12" :key="m" :value="m">{{ m }}</option></select>
         </label>
         <div v-for="w in duty?.warnings || []" :key="w" class="warnbox" style="margin-top: 8px">{{ w }}</div>
       </div>
@@ -103,7 +105,28 @@ const candidates = computed<Docket[]>(() => {
   }
   return r.dockets.filter((d) => (!d.currency_code || d.currency_code === 'JPY') && (words.length ? words.every((w) => (docketBrand(d.brand) + ' ' + d.brand + ' ' + d.model).toUpperCase().includes(w)) : docketBrand(d.brand) === brand)).slice(0, 30)
 })
-function choose(d: Docket) { docket.value = d; picking.value = false; search.value = '' }
+function choose(d: Docket) { docket.value = d; picking.value = false; search.value = ''; offerSave() }
+// staff choosing on a One price car: save it for every car like this, for this car, or just look (dealers only ever look)
+const groups = useGroupDocket()
+const saved = ref(''), saveErr = ref('')
+async function offerSave() {
+  const d = docket.value
+  if (!d || !props.onePrice || !isStaff.value || !props.car?.id) return
+  saved.value = ''; saveErr.value = ''
+  try {
+    const car = { ...props.car, mfg_month: regMonth.value, kind: 'op' as const }
+    const group = await groups.groupOf(props.car, 'op')
+    const cost = await groups.costOf(d, car)
+    const dutyText = cost?.duty_myr != null ? `Customs duty will be RM ${Math.round(cost.duty_myr).toLocaleString('en-US')}.` : 'The duty cannot be worked out yet (the register month or the exchange rate is missing).'
+    const name = `${props.car.brand} ${props.car.model} ${props.car.grade || ''}`.trim()
+    const scope = group ? await groups.choose(d, name, group.cars.length || 1, dutyText, "Don't save")
+      : (await askYes(`Use the docket "${d.model}" for ${name} and save it? ${dutyText}`, { title: 'Save this docket', ok: 'Save docket', cancel: "Don't save" })) ? 'one' : null
+    if (scope === 'all') {
+      const n = await groups.save(d, group!.key, group!.cars, name, { ...car, key: group!.key })
+      saved.value = `Saved: used for ${n} car${n === 1 ? '' : 's'} like this, and new ones.`
+    } else if (scope === 'one') { await groups.saveOnePrice(d, car); saved.value = 'Saved for this car only.' }
+  } catch (e: any) { saveErr.value = /docket_(group|one_price)_save|schema cache/.test(e.message) ? 'Saving is not ready yet: run database update 150.' : e.message }
+}
 const line = computed(() => (docket.value && regYear.value && regMonth.value ? docketLine(docket.value, regYear.value, regMonth.value) : null))
 const duty = computed(() => {
   const r = ref_.value, d = docket.value

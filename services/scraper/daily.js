@@ -17,6 +17,7 @@
  *                                                     the three (names scrape = bidding, history, oneprice).
  *   enrich     node enrich.js --limit 300 Claude reads the sheets of new cars; docket decision and features (only if scrape worked)
  *   features   node extract-features.js --free   free feature matcher for cars still without features
+ *   groups     node docket-groups.js --write   English names for Japanese grades; group dockets on new cars (no Claude)
  *   link       node link-lots.js --write  link every open car to the CarzNexus catalog
  *   snapshot   node market-snapshot.js --write   Malaysian market prices from CarzNexus listings
  *   alerts     node alerts.js --only match,prefs,top5,send   dealers: new cars that fit their buy list; staff: a DRAFT personal list per dealer (nothing is sent until staff press Send); email / WhatsApp copies (the 15-minute job alerts.js --only close,watch,send is separate)
@@ -49,6 +50,7 @@ const STEPS = [
   { name: 'history', mode: 'history', timeout: 3 * H },
   // every car waiting to be read; ENRICH_LIMIT in .env caps the number (and so the Claude cost) of one run
   { name: 'enrich', script: ['enrich.js', '--limit', process.env.ENRICH_LIMIT || '100000'], timeout: 8 * H, needs: 'scrape' },
+  { name: 'groups', script: ['docket-groups.js', '--write'], timeout: H },      // English grade names, and the dockets staff chose for a group (free)
   { name: 'features', script: ['extract-features.js', '--free'], timeout: H },
   { name: 'link', script: ['link-lots.js', '--write'], timeout: H },
   { name: 'snapshot', script: ['market-snapshot.js', '--write'], timeout: H },

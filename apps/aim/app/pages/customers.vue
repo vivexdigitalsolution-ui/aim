@@ -220,10 +220,11 @@ async function chooseDocket(r: any, d: any, quiet = false) {
       r.note = 'Used for this link. A One price car keeps the docket that came with it, so this is not saved.'; r.noteOk = true
       return
     }
+    if (!quiet && !await dk.confirm(d, lot, t.cost.duty_myr)) return      // the person changed their mind: nothing is saved
     const cost = await dk.save(d, { ...lot, pickedMonth: r.noMonth ? r.month : 0 }, 'chosen by staff on the Walk-in page')
     r.docket = d; r.duty = cost ? cost.duty_myr : t.cost.duty_myr; r.pickOpen = false; r.search = ''
     reprice(r); if (r.p.importMyr != null) r.on = true
-    r.note = 'Docket saved. Duty RM ' + myr(r.duty) + '. The same car will use it next time.'; r.noteOk = true
+    r.note = 'Docket saved. Duty RM ' + myr(r.duty) + '. ' + dk.done.message; r.noteOk = true
     board.loaded.value = false
   } catch (e: any) { if (!quiet) r.note = e.message; else throw e } finally { r.busy = false }
 }

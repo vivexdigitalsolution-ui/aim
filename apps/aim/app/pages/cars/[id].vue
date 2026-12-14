@@ -323,7 +323,7 @@ async function useDocket(d: Docket) {
     baseDuty.value = cost ? cost.duty_myr : null
     docket.value = d; decisionNote.value = 'changed by staff'; pickOpen.value = false
     if (lot.pickedMonth) car.value = { ...car.value, mfg_month: lot.pickedMonth }
-    dMsg.value = cost ? `Docket saved. Duty is now ${rmf(cost.duty_myr)}. Remembered for the same car next time.` : 'Docket saved, but duty could not be worked out (register date or exchange rate missing).'
+    dMsg.value = cost ? `Docket saved. Duty is now ${rmf(cost.duty_myr)}. ${dk.done.message}` : 'Docket saved, but duty could not be worked out (register date or exchange rate missing).'
     board.loaded.value = false
   } catch (e: any) { err.value = e.message } finally { busy.value = false }
 }

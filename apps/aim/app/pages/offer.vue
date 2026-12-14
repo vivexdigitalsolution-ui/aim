@@ -266,7 +266,7 @@ async function saveDocket(r: any) {
     if (!await dk.confirm(r.docket, r.lot, r.duty)) return
     const cost = await dk.save(r.docket, { ...monthLot(r), pickedMonth: r.noMonth ? r.month : 0 }, 'chosen by staff on the Offer report')
     r.duty = cost ? cost.duty_myr : null; r.preview = false; reprice(r)
-    r.note = cost ? `Docket saved. Duty ${myr(cost.duty_myr)}. The same car will use it next time.` : 'Docket saved, but the duty could not be worked out.'; r.noteOk = true
+    r.note = cost ? `Docket saved. Duty ${myr(cost.duty_myr)}. ${dk.done.message}` : 'Docket saved, but the duty could not be worked out.'; r.noteOk = true
     board.loaded.value = false
   } catch (e: any) { err.value = e.message } finally { r.busy = false }
 }

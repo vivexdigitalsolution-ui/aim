@@ -20,7 +20,7 @@ const supabase = require('./lib/db')
 const claude = require('./lib/claude')
 const { loadRef } = require('./lib/ref')
 const { priceLot } = require('./lib/enrich')
-const { decideLot, saveDecision } = require('./lib/lotdecision')
+const { decideLot, saveDecision, hasOwnChoice } = require('./lib/lotdecision')
 const { refreshBatchCopies } = require('./lib/batchcopy')
 
 const arg = (n) => { const i = process.argv.indexOf(n); return i > -1 ? process.argv[i + 1] : null }
@@ -66,7 +66,7 @@ async function main() {
         const st = r.decision.status
         count[st] = (count[st] || 0) + 1
         if (st === 'review' || st === 'none' && r.ai?.docket) shown.push({ lot, r })
-        if (DRY) continue
+        if (DRY || await hasOwnChoice(supabase, ref, lot.id)) continue
         const err = await saveDecision(supabase, lot.id, r)
         if (err) { console.log(`   ${lot.lot_no}: decision not saved: ${err}`); continue }
         if (APPLY) {

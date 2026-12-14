@@ -181,7 +181,7 @@ async function loadHistory() {
 }
 const attention = computed(() => [
   { n: c.pendingBids, title: 'Bids waiting to be placed', sub: 'AP holders are waiting for these', to: '/bid-buy' },
-  { n: c.review, title: 'Dockets to review', sub: 'The rule and Claude picked differently', to: '/review' },
+  { n: c.review, title: 'Dockets to review', sub: 'The rule and Claude picked differently', to: '/review?tab=single' },
   ...(c.flagged != null ? [{ n: c.flagged, title: 'Cars marked "check the sheet"', sub: 'Handwritten or unclear sheet values', to: '/bid-one-price' }] : []),
   ...(c.oneUnread != null ? [{ n: c.oneUnread, title: 'One price cars not read yet', sub: 'The next enrich run reads them', to: '/status' }] : []),
   { n: c.pendingAps, title: 'AP holders waiting for approval', sub: 'New sign-ups', to: '/aps' },

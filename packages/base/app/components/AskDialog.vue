@@ -4,8 +4,9 @@
       <h2 id="asktitle">{{ box.title || 'Please confirm' }}</h2>
       <p id="askmsg">{{ box.message }}</p>
       <label v-if="box.input">{{ box.input.label }}<input ref="field" v-model="text" maxlength="200" autocomplete="off" /></label>
-      <div class="askrow">
+      <div class="askrow" :class="{ stack: box.alt }">
         <button type="button" class="btn ghost" @click="cancel">{{ box.cancel || 'Cancel' }}</button>
+        <button v-if="box.alt" type="button" class="btn ghost" @click="box.done('alt')">{{ box.alt }}</button>
         <button ref="okButton" type="submit" class="btn" :class="{ askdanger: box.danger }" :disabled="!!box.input && !text.trim()">{{ box.ok || 'OK' }}</button>
       </div>
     </form>
@@ -20,7 +21,7 @@ let back: HTMLElement | null = null
 watch(box, async (now, before) => {
   if (now) {
     if (!before) back = document.activeElement as HTMLElement | null
-    text.value = ''
+    text.value = now.value || ''
     await nextTick()
     // a delete or refusal starts on Cancel, so a stray Enter does nothing
     if (now.input) field.value?.focus()
@@ -32,7 +33,7 @@ const cancel = () => box.value?.done(null)
 function accept() {
   const b = box.value
   if (!b || (b.input && !text.value.trim())) return
-  b.done(b.input ? text.value.trim() : 'yes')
+  b.done(b.input ? text.value.trim() : b.alt ? 'ok' : 'yes')
 }
 /** Tab stays inside the box. */
 function keepInside(e: KeyboardEvent) {
@@ -55,5 +56,9 @@ watch(() => route.path, cancel)
 .askbox input { width: 100%; min-height: 44px; font-size: 16px; }
 .askrow { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .askrow .btn { height: auto; min-height: 44px; white-space: normal; display: flex; align-items: center; justify-content: center; text-align: center; padding: 8px 12px; }
+/* three buttons: one under the other, the main action on top */
+.askrow.stack { grid-template-columns: 1fr; }
+.askrow.stack .btn[type=submit] { order: -1; }
+.askrow.stack .btn:first-child { order: 1; }
 .askrow .btn.askdanger { background: var(--bad); border-color: var(--bad); color: #fff; }
 </style>

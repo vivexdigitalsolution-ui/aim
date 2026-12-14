@@ -2,6 +2,7 @@
 
 /**
  * lib/lotdecision.js — the docket decision for ONE lot (v2): the free rule and Claude both pick, then they are compared (core decideDocket).
+ *   group     -> staff chose a docket for the group of this car (docket_groups, key = core carGroup): used, no AI call, status confirmed
  *   confirmed -> a person confirmed this exact car before (docket_confirmations, key = core confirmKey): used, no AI call
  *   trusted   -> rule and AI chose the same docket: used
  *   review    -> they differ / only one picked / the AI did not run: NOT used, a person checks
@@ -16,6 +17,10 @@ async function decideLot({ lot, code, ref, ask }) {
   const C = ref.duty   // the whole @aim/core module
   const car = { brand: lot.brand, model: lot.model, model_code: code, engine_cc: lot.engine_cc, transmission: lot.transmission, seats: lot.seats }
   const key = C.confirmKey(car)
+  // a One price car brings its group key with it (its grade column is not a bidding car's)
+  const groupKey = lot.group_key !== undefined ? lot.group_key : C.lotGroupKey({ ...lot, model_code: code })
+  const chosen = (groupKey && ref.groups?.get(groupKey)) || null
+  if (chosen) return { decision: { status: 'confirmed', docket: chosen, reason: C.GROUP_REASON }, ruleDocket: null, ruleReason: null, ai: null, aiError: null, key }
   const confirmed = ref.confirmations?.get(key) || null
   if (lot.exact_only && !confirmed) {
     const x = C.exactDocket(ref.dockets, car)
@@ -47,6 +52,13 @@ async function saveDecision(supabase, lotId, r) {
   return error ? error.message : null
 }
 
+/** True when staff chose a docket for this very car: no reading or group writes over it. */
+async function hasOwnChoice(supabase, ref, lotId) {
+  const { data, error } = await supabase.from('lot_docket_decisions').select('reason').eq('lot_id', lotId).maybeSingle()
+  if (error) throw new Error(error.message)
+  return ref.duty.isOwnChoice(data?.reason)
+}
+
 /** Replace a lot's features (delete + insert). `features` = core normalizeFeatures() output. */
 async function saveFeatures(supabase, lotId, features) {
   const del = await supabase.from('lot_features').delete().eq('lot_id', lotId)
@@ -56,4 +68,4 @@ async function saveFeatures(supabase, lotId, features) {
   return error ? error.message : null
 }
 
-module.exports = { decideLot, saveDecision, saveFeatures }
+module.exports = { decideLot, saveDecision, saveFeatures, hasOwnChoice }
