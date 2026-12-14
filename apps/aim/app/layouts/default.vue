@@ -36,6 +36,7 @@ import type { NavItem } from '~/components/NavPill.vue'
 const { user, profile, hasTier, hasFeature, planNow, planLabel, isPartnerRole, signOut } = useAuth()
 const route = useRoute()
 const { isPartner, toolOn } = useLook()
+const { openPath, isOpen } = useAimAccess()
 const showShell = computed(() => !!user.value && profile.value?.status === 'active' && route.path !== '/login' && route.path !== '/pending' && route.path !== '/verify')
 const alertCount = useState<number | null>('alert-count', () => null)
 const db = useDb()
@@ -65,24 +66,29 @@ const dealerItems = computed<NavItem[]>(() => profile.value?.role === 'customer'
   { to: '/alerts', label: 'Alerts', short: 'Alerts', icon: 'bell', badge: alertCount.value || null },
 ])
 const allItems = computed<NavItem[]>(() => isPartnerRole.value
-  ? [...dealerItems.value.filter((i) => !NOT_FOR_PARTNER.includes(i.to)), { to: '/my', label: 'My', short: 'My', icon: 'account', match: MY }]
+  ? [...dealerItems.value.filter((i) => !NOT_FOR_PARTNER.includes(i.to)), { to: MY.find(openPath)!, label: 'My', short: 'My', icon: 'account', match: MY }]      // the first of their own screens that is on (Account always is)
   : dealerItems.value)
 // phone bottom bar: 4 main pages + a More button that opens the rest
 const moreOpen = ref(false)
 watch(() => route.path, () => { moreOpen.value = false })
 // a dealer's version may not have every extra screen (hub > Membership > Versions)
-const items = computed(() => allItems.value.filter((i) => TOOLS.every((t) => t.path !== i.to || toolOn(t.key))))
-const mainTo = computed(() => profile.value?.role === 'customer' ? ['/', '/for-you'] : ['/', '/cars', '/watchlist', hasTier('member') ? '/orders' : '/calculator'])
+const items = computed(() => allItems.value.filter((i) => openPath(i.to) && TOOLS.every((t) => t.path !== i.to || toolOn(t.key))))
+const mainTo = computed(() => {
+  if (profile.value?.role === 'customer') return ['/', '/for-you'].filter(openPath)
+  const usual = ['/', '/cars', '/watchlist', hasTier('member') ? '/orders' : '/calculator'].filter(openPath)
+  // a place left empty by a switched-off screen goes to the next screen that is on
+  return [...usual, ...items.value.map((i) => i.to).filter((t) => !usual.includes(t))].slice(0, 4)
+})
 const barItems = computed(() => mainTo.value.map((t) => items.value.find((i) => i.to === t)).filter(Boolean) as NavItem[])
 const moreItems = computed(() => (profile.value?.role === 'customer' ? [] : items.value.filter((i) => !mainTo.value.includes(i.to))))
 // the number on Alerts, refreshed every minute
 async function loadCounts() {
-  if (profile.value?.role === 'customer') return
+  if (profile.value?.role === 'customer' || !isOpen('alerts')) return
   const a = await db.from('notifications').select('id', { count: 'exact', head: true }).is('read_at', null)
   if (a.count != null) alertCount.value = a.count
 }
 let timer: ReturnType<typeof setInterval> | null = null
-onMounted(() => { quietly(loadCounts); if (profile.value?.role === 'ap_holder') loadMyCars(); timer = setInterval(() => quietly(loadCounts), 60_000) })
+onMounted(() => { quietly(loadCounts); if (profile.value?.role === 'ap_holder' && isOpen('orders')) loadMyCars(); timer = setInterval(() => quietly(loadCounts), 60_000) })
 onBeforeUnmount(() => { if (timer) clearInterval(timer) })
 async function logout() { await signOut(); await navigateTo('/login') }
 </script>

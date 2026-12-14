@@ -1,7 +1,7 @@
 <template>
   <div class="om">
     <h1>{{ d?.kind === 'distributor' ? d?.name || 'Distributor' : 'Hello' + (d?.name ? ', ' + d.name : '') }}</h1>
-    <p class="sub">Bring dealers to AIM and Lite. Earn {{ commRM(d?.fee) }} for each car a dealer you brought buys, delivered and paid within {{ d?.months ?? 2 }} months of their sign-up.</p>
+    <p class="sub">Bring dealers to AIM and Lite. <template v-if="isOpen('earnings')">Earn {{ commRM(d?.fee) }} for each car a dealer you brought buys, delivered and paid within {{ d?.months ?? 2 }} months of their sign-up.</template></p>
     <div v-if="err" class="err" style="margin-bottom: 12px">{{ err }}</div>
     <div v-if="msg" class="okmsg" role="status" style="margin-bottom: 12px">{{ msg }}</div>
     <div v-if="loading && !d" class="muted"><span class="spin" aria-hidden="true"></span>Loading ...</div>
@@ -10,7 +10,7 @@
         <div class="omtile"><b>{{ d.dealers.length }}</b><span>dealers signed up</span></div>
         <div class="omtile"><b>{{ buying }}</b><span>bought a car</span></div>
         <div class="omtile"><b>{{ counting }}</b><span>still counting</span></div>
-        <div class="omtile" data-tone="warn"><b>{{ commRM(sum(['earned', 'approved'])) }}</b><span>to be paid</span></div>
+        <div v-if="isOpen('earnings')" class="omtile" data-tone="warn"><b>{{ commRM(sum(['earned', 'approved'])) }}</b><span>to be paid</span></div>
       </div>
 
       <div class="card" aria-label="Your links">
@@ -43,6 +43,7 @@
 
 <script setup lang="ts">
 const { d, err, loading, load, sum, links } = usePartner()
+const { isOpen } = useAimAccess()
 const msg = ref('')
 const mine = computed(() => (d.value?.dealers || []).filter((r: any) => r.mine))
 const buying = computed(() => (d.value?.dealers || []).filter((r: any) => r.cars > 0).length)

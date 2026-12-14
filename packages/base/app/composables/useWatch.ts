@@ -6,7 +6,11 @@ export function useWatch() {
   const ids = useState<string[]>('watch-ids', () => [])
   const opIds = useState<string[]>('watch-op-ids', () => [])
   const loaded = useState('watch-loaded', () => false)
+  const { isOpen } = useAimAccess()
+  /** false = the watchlist is switched off for this person: no stars anywhere. */
+  const on = computed(() => isOpen('watchlist'))
   async function load(force = false) {
+    if (!on.value) { ids.value = []; opIds.value = []; loaded.value = false; return }
     if (!user.value || (loaded.value && !force)) return
     const { data, error } = await db.from('watchlist').select('lot_id').eq('ap_id', user.value.id).limit(1000)
     if (error) throw error
@@ -29,5 +33,5 @@ export function useWatch() {
       list.value = [...list.value, id]
     }
   }
-  return { ids, opIds, load, has, toggle }
+  return { ids, opIds, load, has, toggle, on }
 }

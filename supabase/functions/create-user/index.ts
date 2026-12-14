@@ -27,6 +27,8 @@ Deno.serve(async (req) => {
       if (me?.data?.role === 'distributor' && me.data.status === 'active') distCaller = me.data.id
       else return reply(403, { error: 'Staff only' })
     }
+    // My team switched off for distributors (database update 157)
+    if (distCaller && (await caller.rpc('aim_closed', { p_key: 'team' })).data === true) return reply(403, { error: 'My team is switched off for your account.' })
 
     const b = await req.json()
     const email = String(b.email || '').trim().toLowerCase()

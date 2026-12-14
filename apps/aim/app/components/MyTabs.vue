@@ -8,9 +8,10 @@
 <script setup lang="ts">
 const route = useRoute()
 const { profile } = useAuth()
+const { openPath } = useAimAccess()
 const tabs = computed(() => {
   const dist = profile.value?.role === 'distributor'
-  return [{ to: '/my', label: 'Invite links' }, ...(dist ? [{ to: '/network', label: 'My network' }] : []), { to: '/earnings', label: 'Earnings' }, ...(dist ? [{ to: '/team', label: 'My team' }] : []), { to: '/account', label: 'Account' }]
+  return [{ to: '/my', label: 'Invite links' }, ...(dist ? [{ to: '/network', label: 'My network' }] : []), { to: '/earnings', label: 'Earnings' }, ...(dist ? [{ to: '/team', label: 'My team' }] : []), { to: '/account', label: 'Account' }].filter((t) => openPath(t.to))
 })
 </script>
 

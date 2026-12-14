@@ -20,7 +20,7 @@
           </div>
           <NuxtLink to="/cars" class="btn" style="display: inline-flex; align-items: center">Browse the cars</NuxtLink>
         </div>
-        <div class="line">You have <b>{{ o.open }} open order{{ o.open === 1 ? '' : 's' }}</b><template v-if="o.open">: {{ o.pending }} waiting for our team to place, {{ o.placed }} placed at the auction</template>.</div>
+        <div v-if="isOpen('orders')" class="line">You have <b>{{ o.open }} open order{{ o.open === 1 ? '' : 's' }}</b><template v-if="o.open">: {{ o.pending }} waiting for our team to place, {{ o.placed }} placed at the auction</template>.</div>
       </div>
 
       <div class="card">
@@ -31,7 +31,7 @@
     </section>
 
     <section class="two">
-      <div class="card big">
+      <div v-if="isOpen('watchlist')" class="card big">
         <div class="row between"><h2>Closing soon from your watchlist</h2><NuxtLink to="/watchlist" class="small">Watchlist</NuxtLink></div>
         <div v-if="!watchCars.length" class="muted small" style="margin-top: 8px">{{ watch.ids.value.length ? 'None of your watched cars is still open.' : 'Star a car on the Cars page to follow it here.' }}</div>
         <div v-else class="cards">
@@ -43,7 +43,7 @@
         </div>
       </div>
 
-      <div class="card">
+      <div v-if="isOpen('orders')" class="card">
         <div class="row between"><h2>My bid orders</h2><NuxtLink to="/orders" class="small">All orders</NuxtLink></div>
         <div v-if="!o.recent.length" class="muted small" style="margin-top: 8px">No order yet. Open a car and send your highest bid.</div>
         <div v-for="b in o.recent" :key="b.id" class="ord">
@@ -54,7 +54,7 @@
     </section>
 
     <section class="two">
-      <div class="card big">
+      <div v-if="isOpen('margin')" class="card big">
         <div class="row between"><h2>Best room to bid today</h2><span class="chip">Member plan</span></div>
         <template v-if="hasFeature('margin_tools')">
           <div v-if="marginLoading" class="muted small" style="margin-top: 8px">Working out the margins ...</div>
@@ -70,7 +70,7 @@
       </div>
 
       <div class="stack">
-        <div class="card">
+        <div v-if="isOpen('orders')" class="card">
           <h2>My bid limit</h2>
           <template v-if="limit">
             <div class="row small muted" style="margin-top: 8px"><span>Open orders {{ yen(o.openJpy) }}</span><span>of {{ yen(limit) }}</span></div>
@@ -78,7 +78,7 @@
           </template>
           <div v-else class="muted small" style="margin-top: 8px">No limit is set yet. Open orders: {{ yen(o.openJpy) }}.</div>
         </div>
-        <div class="card">
+        <div v-if="isOpen('alerts')" class="card">
           <div class="row between"><h2>Alerts</h2><NuxtLink to="/alerts" class="small">All alerts</NuxtLink></div>
           <div v-if="!notes.length" class="muted small" style="margin-top: 8px">Nothing new.</div>
           <NuxtLink v-for="a in notes" :key="a.id" :to="a.link || '/alerts'" class="al"><b :class="{ dim: a.read_at }">{{ a.title }}</b><small class="muted">{{ ago(a.created_at) }}</small></NuxtLink>
@@ -97,6 +97,7 @@ const { user, profile, planNow, planLabel, hasFeature } = useAuth()
 const bd = useBiddingDay()
 const board = useMarginBoard()
 const watch = useWatch()
+const { isOpen } = useAimAccess()
 const err = ref(''), marginLoading = ref(true)
 const todayLabel = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Kuala_Lumpur' })
 const hour = Number(new Date().toLocaleTimeString('en-GB', { hour: '2-digit', hour12: false, timeZone: 'Asia/Kuala_Lumpur' }).slice(0, 2))
@@ -117,12 +118,12 @@ const o = reactive({ open: 0, pending: 0, placed: 0, openJpy: 0, won30: 0, lost3
 const kpis = computed(() => {
   const dec = o.won30 + o.lost30
   return [
-    { label: 'Open cars', value: nf(openCars.value + oneOpen.value), sub: `${nf(openCars.value)} bidding · ${nf(oneOpen.value)} One price` },
-    { label: 'My open orders', value: nf(o.open), sub: o.open ? yen(o.openJpy) + ' in total' : 'none open' },
-    { label: 'Cars won, last 30 days', value: nf(o.won30), sub: dec ? 'Win rate ' + Math.round((o.won30 / dec) * 100) + '%' : 'no result yet' },
-    { label: 'My watchlist', value: nf(watch.ids.value.length), sub: closingWatch.value ? `${closingWatch.value} close within 24 hours` : 'none closing soon' },
-    { label: 'Unread alerts', value: nf(unread.value), sub: unread.value ? 'see Alerts' : 'all read' },
-  ]
+    { screen: 'cars', label: 'Open cars', value: nf(openCars.value + oneOpen.value), sub: `${nf(openCars.value)} bidding · ${nf(oneOpen.value)} One price` },
+    { screen: 'orders', label: 'My open orders', value: nf(o.open), sub: o.open ? yen(o.openJpy) + ' in total' : 'none open' },
+    { screen: 'orders', label: 'Cars won, last 30 days', value: nf(o.won30), sub: dec ? 'Win rate ' + Math.round((o.won30 / dec) * 100) + '%' : 'no result yet' },
+    { screen: 'watchlist', label: 'My watchlist', value: nf(watch.ids.value.length), sub: closingWatch.value ? `${closingWatch.value} close within 24 hours` : 'none closing soon' },
+    { screen: 'alerts', label: 'Unread alerts', value: nf(unread.value), sub: unread.value ? 'see Alerts' : 'all read' },
+  ].filter((k) => isOpen(k.screen))
 })
 
 async function loadOrders() {
@@ -166,7 +167,7 @@ async function loadFees() {
   Object.assign(fees, { port: Number(data.effective.port_myr), inland: Number(data.effective.inland_myr), ap: Number(data.effective.ap_fee_myr), custom: Object.values(data.mine || {}).some((v) => v != null) })
 }
 async function loadMargins() {
-  if (!hasFeature('margin_tools')) { marginLoading.value = false; return }
+  if (!hasFeature('margin_tools') || !isOpen('margin')) { marginLoading.value = false; return }
   try {
     best.value = (await board.loadBest()).map((l) => board.evaluate(l, { targetPct: 12, reconMyr: 3000, apFeeMyr: fees.ap })).filter((x) => x.market && x.sellMyr && x.dutyMyr != null && x.headroom != null)
       .sort((a, b) => (b.headroom ?? -Infinity) - (a.headroom ?? -Infinity)).slice(0, 3)

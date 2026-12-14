@@ -11,12 +11,15 @@ export default defineNuxtRouteMiddleware(async (to) => {
   if (to.path === '/terms' || to.path === '/privacy' || to.path === '/about') return
 
   if (!user.value) return to.path === '/login' || to.path === '/register' ? undefined : navigateTo({ path: '/login', query: to.fullPath === '/' ? {} : { next: to.fullPath } })
+  // screens the admin switched off for this role (hub > Access control > AIM, database update 157)
+  const access = useAimAccess()
   // a walk-in customer: only their own cars, only for the time staff set
   if (profile.value?.role === 'customer') {
     // the first visit after the invitation starts the clock; the password page of the invitation link is /reset, which opens above
     if (!profile.value.expires_at) { try { await startCustomerAccess() } catch { /* shown as ended below if it did not start */ } }
     if (customerExpired() || profile.value.status !== 'active') { await signOut(); return navigateTo({ path: '/login', query: { ended: '1' } }) }
-    return to.path === '/' || to.path.startsWith('/for-you') || to.path === '/account' || to.path === '/referrals' ? undefined : navigateTo('/')
+    await access.load()
+    return to.path === '/' || to.path === '/account' || ((to.path.startsWith('/for-you') || to.path === '/referrals') && access.openPath(to.path)) ? undefined : navigateTo('/')
   }
   // staff and admin work in the hub only
   if (isStaff.value || isJapan.value) { await signOut(); return navigateTo({ path: '/login', query: { staff: '1' } }, { replace: true }) }
@@ -28,6 +31,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
   if (isPartnerRole.value && under(['/upgrade', '/my-plan', '/payments', '/checkout', '/referrals'])) return navigateTo('/')
   if (under(['/network', '/team']) && profile.value?.role !== 'distributor') return navigateTo('/')
   if (under(['/my', '/earnings']) && !isPartnerRole.value) return navigateTo('/')
+  await access.load()
   // a suspended Partner dealer still has their payments and invoices
   if (heldDealer(profile.value) && to.path === '/payments') return
   // signed in, but waiting for approval or suspended
@@ -45,6 +49,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
 
   // old addresses of staff screens (they are in the hub)
   if (['/review', '/bid-buy', '/aps', '/status', '/market', '/buyer-lists', '/kpi', '/segments', '/customers', '/autolist', '/costing', '/offer', '/targets', '/membership', '/money', '/commission', '/my-commission', '/introducers', '/cif'].some((p) => to.path === p || to.path.startsWith(p + '/'))) return navigateTo('/')
+  if (!access.openPath(to.path)) return navigateTo('/')
   // screens the dealer's version does not have (hub > Membership > Versions)
   if (profile.value.role === 'ap_holder') {
     const { loadTools, toolOn } = useLook()

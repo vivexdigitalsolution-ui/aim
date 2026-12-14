@@ -1,7 +1,9 @@
 // A dealer's own bid orders. The database leaves out what this dealer may not see (the winning price, unless it is part of their agreement).
 export function useMyBids() {
   const db = useDb()
+  const { isOpen } = useAimAccess()
   async function myBids(): Promise<any[]> {
+    if (!isOpen('orders')) return []
     const { data, error } = await db.rpc('my_bids')
     if (error) throw error
     return (data as any[]) || []

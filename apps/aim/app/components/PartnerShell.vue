@@ -38,6 +38,7 @@
 // The Partner version's frame (top bar, slim rail, phone bar with More). Only dealers have it: staff and viewers see the AIM frame.
 const { signOut } = useAuth()
 const { toolOn } = useLook()
+const { openPath } = useAimAccess()
 const route = useRoute()
 async function logout() { await signOut(); await navigateTo('/login') }
 
@@ -56,7 +57,7 @@ const items = computed<Item[]>(() => [
   { to: '/my-plan', label: 'My membership', icon: 'user' },
   { to: '/referrals', label: 'My referrals', icon: 'users' },
   { to: '/about', label: 'About PAW-J', icon: 'info' },
-])
+].filter((i) => openPath(i.to)))
 const hasMore = computed(() => items.value.some((i) => !i.primary))
 const moreOpen = ref(false)
 watch(() => route.fullPath, () => { moreOpen.value = false })

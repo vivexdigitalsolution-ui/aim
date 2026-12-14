@@ -34,7 +34,7 @@
 
         <div class="two">
           <!-- my tasks -->
-          <div class="card">
+          <div v-if="isOpen('orders')" class="card">
             <div class="sect">My tasks</div>
             <div class="tiles">
               <NuxtLink v-for="t in tasks" :key="t.key" :to="t.to" class="tile">
@@ -55,13 +55,13 @@
         </div>
 
         <!-- closing soon -->
-        <div class="card">
+        <div v-if="isOpen('cars')" class="card">
           <div class="row"><div class="sect">Closing soon</div><NuxtLink to="/cars?sort=closing" class="small">View all</NuxtLink></div>
           <div v-if="loading" class="muted"><span class="spin" aria-hidden="true"></span>Loading ...</div>
           <div class="strip">
             <NuxtLink v-for="c in soon" :key="c.id" :to="`/cars/${c.id}`" class="mini">
               <div class="ph"><img v-if="c.photos?.[0] && !broken.has(c.id)" :src="c.photos[0]" loading="lazy" alt="" @error="broken.add(c.id)" /><span v-else>no photo</span>
-                <button class="star" :class="{ on: watch.has(c.id) }" @click.prevent.stop="star(c.id)"><RailIcon name="heart" :filled="watch.has(c.id)" /></button></div>
+                <button v-if="watch.on.value" class="star" :class="{ on: watch.has(c.id) }" @click.prevent.stop="star(c.id)"><RailIcon name="heart" :filled="watch.has(c.id)" /></button></div>
               <div class="mb">
                 <b class="nm">{{ c.brand }} {{ c.model }}</b>
                 <div class="muted small ln">{{ [c.mfg_year, c.mileage_km != null ? c.mileage_km.toLocaleString('en-US') + ' km' : null].filter(Boolean).join(' · ') }}</div>
@@ -73,7 +73,7 @@
         </div>
 
         <!-- favourites -->
-        <div class="card">
+        <div v-if="isOpen('watchlist')" class="card">
           <div class="row"><div class="sect">Recently favourited cars</div><NuxtLink to="/watchlist" class="small">View all</NuxtLink></div>
           <div v-if="!favs.length" class="empty">Your favourite cars will be added here. Go to the marketplace and press the heart on a car.<br /><NuxtLink to="/cars" class="btn yellow" style="margin-top: 10px">Browse cars</NuxtLink></div>
           <div class="strip">
@@ -96,13 +96,13 @@
           <div><small>Dealer · {{ planName }} plan</small><b>{{ profile?.company_name || profile?.contact_name || profile?.email }}</b></div>
           <span class="chev">›</span>
         </NuxtLink>
-        <div class="card limits">
+        <div v-if="isOpen('orders')" class="card limits">
           <div class="row"><span class="muted small">Bid limit per car</span><b>{{ profile?.bid_limit_jpy ? yen(profile.bid_limit_jpy) + ' · ' + rm(profile.bid_limit_jpy) : 'Not set yet' }}</b></div>
           <div class="row"><span class="muted small">Open orders</span><b>{{ yen(openJpy) }}<template v-if="profile?.open_limit_jpy"> / {{ yen(profile.open_limit_jpy) }}</template></b></div>
           <p v-if="!profile?.bid_limit_jpy" class="small muted" style="margin: 6px 0 0">Our team sets your bid limit. Contact us to start bidding.</p>
         </div>
 
-        <div class="card notes">
+        <div v-if="isOpen('alerts')" class="card notes">
           <div class="row"><div class="sect" style="margin: 0">Recent notifications</div><a v-if="unread" href="#" class="small" @click.prevent="readAll">Mark all as read</a></div>
           <div class="tabs2"><button :class="{ on: tab === 'all' }" @click="tab = 'all'">All</button><button :class="{ on: tab === 'unread' }" @click="tab = 'unread'">Unread ({{ unread }})</button></div>
           <div v-if="!shownNotes.length" class="muted small" style="padding: 14px 2px">Nothing here yet.</div>
@@ -127,6 +127,7 @@ const now = useNow()
 const { user, profile, planNow, planLabel } = useAuth()
 const { loadRate, loadCur, left, money, yen, rm } = useLite()
 const watch = useWatch()
+const { isOpen, openPath } = useAimAccess()
 const broken = reactive(new Set<string>())      // photos that no longer load: show the grey box instead of a broken-image icon
 
 // banner
@@ -135,7 +136,7 @@ const slides = [
   { kicker: 'JAPAN AUCTION', title: 'Cars priced in RM, with the import cost shown', text: 'Every car shows its customs docket, duty and import price, so you know what it lands at.', cta: 'Browse cars', to: '/cars', big: 'RM', bg: 'linear-gradient(120deg, #1a56a0, #2a7bd6)' },
   { kicker: 'NOT SURE WHAT TO BID?', title: 'A suggested bid on every car', text: 'Worked out from what the same model and grade sold for recently.', cta: 'Open the calculator', to: '/calculator', big: '¥', bg: 'linear-gradient(120deg, #17406f, #2268b8)' },
   { kicker: 'NEVER MISS A CLOSING', title: 'Save the cars you like', text: 'Your favourites are kept for you, and we alert you before they close.', cta: 'My favourites', to: '/watchlist', big: 'heart', bg: 'linear-gradient(120deg, #2a5ea8, #3d8fe6)' },
-]
+].filter((x) => openPath(x.to))      // no banner for a screen that is switched off (About is always on)
 const si = ref(0)
 let timer: any, clock: any
 const sec = ref(Date.now())      // this page's own clock: the countdown moves every second (the shared clock only moves every 30 seconds)

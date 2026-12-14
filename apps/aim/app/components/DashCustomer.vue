@@ -19,13 +19,13 @@
       </div>
     </section>
 
-    <section class="kpis">
+    <section v-if="isOpen('for_you')" class="kpis">
       <div class="card kpi"><small>Cars for you</small><b>{{ cars.length }}</b><span class="muted small">{{ cars.length ? 'open for bidding now' : 'none open right now' }}</span></div>
       <div class="card kpi"><small>Cars you like</small><b>{{ liked.size }}</b><span class="muted small">{{ liked.size ? 'our team can see them' : 'tap the heart on a car' }}</span></div>
       <div class="card kpi"><small>Newest model year</small><b>{{ newest || '—' }}</b><span class="muted small">in your list</span></div>
     </section>
 
-    <section class="card">
+    <section v-if="isOpen('for_you')" class="card">
       <div class="row between"><h2>Cars for you</h2><NuxtLink v-if="cars.length > 6" to="/for-you" class="small">See all {{ cars.length }}</NuxtLink></div>
       <div v-if="loading" class="muted small" style="margin-top: 8px"><span class="spin" aria-hidden="true"></span>Loading ...</div>
       <div v-else-if="!cars.length" class="muted" style="margin-top: 8px">We have no matching car open right now. Please ask our team: we can look for more.</div>
@@ -49,6 +49,7 @@ import { timeLeft } from '@aim/core'
 const db = useDb()
 const now = useNow()
 const { profile } = useAuth()
+const { isOpen } = useAimAccess()
 const cars = ref<any[]>([]), liked = ref(new Set<string>()), loading = ref(true), err = ref('')
 const name = computed(() => profile.value?.contact_name || profile.value?.company_name || '')
 const left = computed(() => (profile.value?.expires_at ? timeLeft(profile.value.expires_at, now.value).label : '—'))
@@ -59,6 +60,7 @@ const intro = computed(() => {
   return what ? `Our team picked these cars for what you are looking for: ${what}.` : 'Cars our team picked for you.'
 })
 onMounted(async () => {
+  if (!isOpen('for_you')) { loading.value = false; return }
   try {
     const [c, p] = await Promise.all([db.rpc('customer_cars'), db.from('customer_picks').select('lot_id')])
     if (c.error) throw c.error

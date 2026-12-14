@@ -45,7 +45,7 @@
             <tr class="sum"><td>Profit</td><td :class="m.profitMyr >= 0 ? 'up' : 'down'">RM {{ myr(m.profitMyr) }}</td></tr>
             <tr class="sum"><td>Margin on cost</td><td :class="m.marginPct >= targetPct ? 'up' : 'down'">{{ m.marginPct }}%</td></tr>
           </table>
-          <div v-if="!isStaff" id="bid" class="bidbox">
+          <div v-if="!isStaff && isOpen('orders')" id="bid" class="bidbox">
             <h2>Place a bid order</h2>
             <div v-if="open" class="okmsg" style="margin: 8px 0">
               Your order: <b>¥{{ Number(open.max_bid_jpy).toLocaleString('en-US') }}</b> —
@@ -125,6 +125,7 @@ import { offerPricing, marginAtBid, sellFromRow } from '@aim/core'
 
 const route = useRoute()
 const db = useDb()
+const { isOpen } = useAimAccess()
 const now = useNow()
 const { isStaff } = useAuth()
 const { load, lots, rate, fees, evaluate, marketRows, marketAsOf } = useMarginBoard()

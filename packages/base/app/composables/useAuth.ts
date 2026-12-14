@@ -24,6 +24,7 @@ export function useAuth() {
   const ready = useState('auth-ready', () => false)
   const device = useDeviceLock()
   const fees = useFeeTable()
+  const access = useState<any>('aim-access', () => null)
   const savedPlans = useState<Plan[] | null>('auth-plans', () => null)
   const plans = computed(() => savedPlans.value || BUILT_IN)
 
@@ -148,6 +149,7 @@ export function useAuth() {
     await db.auth.signOut({ scope: 'local' })
     device.reset()
     fees.clear()
+    access.value = null      // the next person gets their own switches
     user.value = null
     profile.value = null
   }

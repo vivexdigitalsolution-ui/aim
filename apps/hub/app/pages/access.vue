@@ -5,6 +5,12 @@
 
     <div v-if="!isAdmin" class="card" role="alert">Only an admin can change access.</div>
     <template v-else>
+      <div class="actabs" role="tablist" aria-label="Which app">
+        <button type="button" role="tab" :aria-selected="tab === 'hub'" :class="{ on: tab === 'hub' }" @click="tab = 'hub'">Hub staff</button>
+        <button type="button" role="tab" :aria-selected="tab === 'aim'" :class="{ on: tab === 'aim' }" @click="tab = 'aim'">AIM</button>
+      </div>
+      <AimAccess v-if="tab === 'aim'" />
+      <template v-else>
       <div v-if="err" class="err" role="alert" style="margin-bottom: 12px">{{ err }}</div>
       <div v-if="ok" class="okmsg" role="status" style="margin-bottom: 12px">{{ ok }}</div>
       <div v-if="loading" class="muted"><span class="spin" aria-hidden="true"></span>Loading ...</div>
@@ -50,6 +56,7 @@
           <div v-for="x in log" :key="x.id" class="small hi"><span class="muted">{{ new Date(x.at).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) }}</span> · {{ x.by_name || 'someone' }} · <template v-if="x.screen">{{ labelOf(x.screen) }} for {{ roleLabel(x.role) }}: <b :class="x.allowed ? 'okc' : 'bad'">{{ x.allowed ? 'on' : 'off' }}</b></template><template v-else>{{ roleLabel(x.role) }}: {{ x.note }}</template></div>
         </div>
       </template>
+      </template>
     </template>
   </div>
 </template>
@@ -58,6 +65,8 @@
 const db = useDb()
 const { isAdmin } = useAuth()
 const { load: reloadMine } = useAccess()
+const route = useRoute()
+const tab = ref<'hub' | 'aim'>(route.query.tab === 'aim' ? 'aim' : 'hub')
 const loading = ref(true), busy = ref(false), err = ref(''), ok = ref(''), missing = ref(false)
 const rows = ref<{ role: string; screen: string; allowed: boolean }[]>([]), log = ref<any[]>([])
 const draft = ref<Record<string, boolean>>({})
@@ -101,6 +110,9 @@ watch(isAdmin, (a) => { if (a) load() })
 
 <style scoped>
 .card { margin-bottom: 14px; }
+.actabs { display: flex; gap: 6px; margin-bottom: 14px; }
+.actabs button { border: 1px solid var(--line); background: var(--s1); color: var(--mu); border-radius: 20px; padding: 8px 18px; cursor: pointer; font: inherit; }
+.actabs button.on { background: var(--ac); border-color: var(--ac); color: #1a0b05; font-weight: 600; }
 .roles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
 .role { display: grid; gap: 6px; align-content: start; background: var(--s2); border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
 .tw { overflow-x: auto; }

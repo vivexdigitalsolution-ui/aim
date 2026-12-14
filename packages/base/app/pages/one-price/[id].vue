@@ -51,7 +51,7 @@
           <div v-if="!(car.price_jpy > 0) && car.price_reveal" class="muted small" style="margin-top: 4px">The price opens {{ fmtMytDateTime(car.price_reveal) }} MYT.</div>
           <div class="row wrap" style="gap: 6px; margin-top: 10px; justify-content: flex-start"><span v-if="car.deadline" class="chip ac">offer ends {{ fmtMytDateTime(car.deadline) }} MYT</span><span v-if="rateNow > 0" class="chip ac" title="Exchange rate used on this page (change it in the breakdown)">¥1 = RM {{ rateNow }}</span></div>
           </template>
-          <div v-if="!(isLite && isStaff)" :class="isLite ? 'row wrap' : 'actrow'" :style="isLite ? 'gap: 8px; margin-top: 10px; justify-content: flex-start' : ''"><button v-if="!isHub" class="btn ghost sm" :class="{ starred: watching, wstar: !isLite, fav: isLite }" @click="star"><StarIcon v-if="!isLite" :filled="watching" /><svg v-else viewBox="0 0 24 24" :fill="watching ? 'currentColor' : 'none'" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20.5S4.5 16 3 11a4.7 4.7 0 0 1 9-2.3A4.7 4.7 0 0 1 21 11c-1.5 5-9 9.5-9 9.5z" /></svg>{{ watching ? (isLite ? 'In your favourites' : 'On your watchlist') : (isLite ? 'Add to favourites' : 'Watch this car') }}</button><button v-if="isStaff && !isLite" class="btn ghost sm" :class="{ starred: recs?.has(car.id) }" @click="recommend">{{ recs?.has(car.id) ? '✔ Recommended' : '＋ Recommend this car' }}</button></div>
+          <div v-if="!(isLite && isStaff)" :class="isLite ? 'row wrap' : 'actrow'" :style="isLite ? 'gap: 8px; margin-top: 10px; justify-content: flex-start' : ''"><button v-if="!isHub && watch.on.value" class="btn ghost sm" :class="{ starred: watching, wstar: !isLite, fav: isLite }" @click="star"><StarIcon v-if="!isLite" :filled="watching" /><svg v-else viewBox="0 0 24 24" :fill="watching ? 'currentColor' : 'none'" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20.5S4.5 16 3 11a4.7 4.7 0 0 1 9-2.3A4.7 4.7 0 0 1 21 11c-1.5 5-9 9.5-9 9.5z" /></svg>{{ watching ? (isLite ? 'In your favourites' : 'On your watchlist') : (isLite ? 'Add to favourites' : 'Watch this car') }}</button><button v-if="isStaff && !isLite" class="btn ghost sm" :class="{ starred: recs?.has(car.id) }" @click="recommend">{{ recs?.has(car.id) ? '✔ Recommended' : '＋ Recommend this car' }}</button></div>
           <CarSpecs :specs="specs" :equipment="car.equipment" :features="hasFeature('feature_search') ? feats : []" />
           <SheetNames :info="car.sheet_info" />
         </div>
@@ -103,7 +103,7 @@ const car = ref<any>(null), loading = ref(true), err = ref(''), pi = ref(0)
 // ── buying: a dealer asks, or hub staff start a buy for a dealer (it lands in Bid & Buy > Buys) ──
 const { profile, isPartnerRole } = useAuth()
 const BUY_LABEL: Record<string, string> = { to_buy: 'Waiting for our team to buy it', submitted: 'Submitted to the auction', confirmed: 'Confirmed', rejected: 'Not available (sold already)', cancelled: 'Cancelled' }
-const canAsk = computed(() => profile.value?.role === 'ap_holder' || isPartnerRole.value)
+const canAsk = computed(() => (profile.value?.role === 'ap_holder' || isPartnerRole.value) && useAimAccess().isOpen('orders'))
 const canStart = computed(() => isHub && isStaff.value)
 const myBuy = ref<any>(null), buyDealer = ref<string | null>(null), buyDealers = ref<any[]>([]), buyNote = ref(''), buyBusy = ref(false), buyErr = ref('')
 async function loadBuy(id: string) {
