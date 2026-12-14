@@ -1,6 +1,4 @@
-// A car's private files. Older ones are in Supabase Storage (path = <file id>/...); new ones are in Cloudflare R2 behind the file worker
-// (path = cars/<JP-0001>/<folder>/<file>). The functions here hide the difference.
-const isR2 = (path: string) => path.startsWith('cars/')
+// A car's private files, in Cloudflare R2 behind the file worker (path = cars/<JP-0001>/<folder>/<file>).
 const filesBase = () => ((useRuntimeConfig().public as any).filesUrl as string) || 'https://files.paw-j.com'
 const tokenOf = async (db: any) => (await db.auth.getSession()).data.session?.access_token as string | undefined
 /** The folder a kind of file is kept in, inside the car's own folder. */
@@ -20,24 +18,16 @@ async function r2Blob(db: any, path: string): Promise<Blob> {
 export async function openCarFile(db: any, path: string) {
   const w = window.open('', '_blank')
   try {
-    let url: string
-    if (isR2(path)) { url = URL.createObjectURL(await r2Blob(db, path)); setTimeout(() => URL.revokeObjectURL(url), 120_000) }
-    else {
-      const { data, error } = await db.storage.from('car-files').createSignedUrl(path, 120)
-      if (error || !data?.signedUrl) throw error || new Error('The file cannot be opened')
-      url = data.signedUrl
-    }
+    const url = URL.createObjectURL(await r2Blob(db, path)); setTimeout(() => URL.revokeObjectURL(url), 120_000)
     if (w) w.location.href = url
     else window.location.href = url
   } catch (e) { w?.close(); throw e }
 }
 
-/** Addresses to show pictures with: a link for old files, a local copy for R2 files. Keyed by path. */
+/** Local copies to show pictures with. Keyed by path. */
 export async function carPicUrls(db: any, paths: string[]): Promise<Record<string, string>> {
   const out: Record<string, string> = {}
-  const old = paths.filter((p) => !isR2(p)), fresh = paths.filter(isR2)
-  if (old.length) for (const x of (await db.storage.from('car-files').createSignedUrls(old, 3600)).data || []) if (x.signedUrl && x.path) out[x.path] = x.signedUrl
-  await Promise.all(fresh.map(async (p) => { try { out[p] = URL.createObjectURL(await r2Blob(db, p)) } catch { /* the picture stays empty */ } }))
+  await Promise.all(paths.map(async (p) => { try { out[p] = URL.createObjectURL(await r2Blob(db, p)) } catch { /* the picture stays empty */ } }))
   return out
 }
 
@@ -51,10 +41,7 @@ export async function carFilePut(db: any, carNo: string, kind: string, body: Blo
   return path
 }
 
-/** Take a file away from wherever it is kept. A stray file is harmless, so a failure here is not an error. */
+/** Take a file away. A stray file is harmless, so a failure here is not an error. */
 export async function carFileDrop(db: any, path: string) {
-  try {
-    if (isR2(path)) await fetch(`${filesBase()}/f/${path}`, { method: 'DELETE', headers: { authorization: `Bearer ${await tokenOf(db)}` } })
-    else await db.storage.from('car-files').remove([path])
-  } catch { /* the record is gone */ }
+  try { await fetch(`${filesBase()}/f/${path}`, { method: 'DELETE', headers: { authorization: `Bearer ${await tokenOf(db)}` } }) } catch { /* the record is gone */ }
 }

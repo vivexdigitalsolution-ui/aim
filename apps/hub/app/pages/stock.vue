@@ -86,6 +86,7 @@
 </template>
 
 <script setup lang="ts">
+import { fileDrop, filePut, publicFileUrl } from '../../../../packages/base/app/utils/fileStore'
 import { fmtMytDateTime } from '@aim/core'
 
 const db = useDb()
@@ -121,20 +122,19 @@ const savePrice = (c: any) => run(c, () => db.rpc('stock_set_price', { p_file: c
 const detFor = ref(''), saved = ref(''), over = ref('')
 const dd = reactive<{ photos: string[]; sheet: string; first_reg_month: number | null; engine_cc: number | null; transmission: string; color: string; grade: string; mileage_km: number | null; vehicle_type: string | null; note: string }>(
   { photos: [], sheet: '', first_reg_month: null, engine_cc: null, transmission: '', color: '', grade: '', mileage_km: null, vehicle_type: null, note: '' })
-const BUCKET = 'stock-cars'
+const FOLDER = 'stock-cars'
 function toggleDet(c: any) {
   if (detFor.value === c.id) { detFor.value = ''; return }
   detFor.value = c.id; saved.value = ''
   Object.assign(dd, { photos: [...(c.photos || [])], sheet: c.sheet || '', first_reg_month: c.first_reg_month ?? null, engine_cc: c.engine_cc ?? null, transmission: c.transmission || '', color: c.color || '', grade: c.grade || '', mileage_km: c.mileage_km ?? null, vehicle_type: c.vehicle_type || null, note: c.note || '' })
 }
-const pathOf = (url: string) => decodeURIComponent(url.split(`/object/public/${BUCKET}/`)[1] || '')
+const pathOf = (url: string) => { const i = url.indexOf(`/f/${FOLDER}/`); return i < 0 ? '' : decodeURIComponent(url.slice(i + 3)) }
 async function upload(c: any, file: File) {
   if (file.size > 10 * 1024 * 1024) throw new Error(`${file.name} is larger than 10 MB`)
   const ext = (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 5)
-  const path = `${c.id}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${ext}`
-  const up = await db.storage.from(BUCKET).upload(path, file, { contentType: file.type })
-  if (up.error) throw up.error
-  return db.storage.from(BUCKET).getPublicUrl(path).data.publicUrl as string
+  const path = `${FOLDER}/${c.id}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${ext}`
+  await filePut(db, path, file)
+  return publicFileUrl(path)
 }
 const keep = (c: any, patch: Record<string, unknown>) => run(c, () => db.rpc('stock_set_details', { p_file: c.id, p: patch }))
 async function addPhotos(c: any, files: File[]) {
@@ -161,7 +161,7 @@ async function removePhoto(c: any, i: number) {
   const url = dd.photos[i]!
   dd.photos = dd.photos.filter((_, k) => k !== i)
   await keep(c, { photos: dd.photos })
-  const p = pathOf(url); if (p) db.storage.from(BUCKET).remove([p])
+  const p = pathOf(url); if (p) fileDrop(db, p)
 }
 async function addSheet(c: any, f: File | undefined) {
   if (!f) return
@@ -172,7 +172,7 @@ async function addSheet(c: any, f: File | undefined) {
     dd.sheet = await upload(c, f)
     const { error } = await db.rpc('stock_set_details', { p_file: c.id, p: { sheet: dd.sheet } })
     if (error) throw error
-    if (old) db.storage.from(BUCKET).remove([old])
+    if (old) fileDrop(db, old)
     await load()
   } catch (e: any) { err.value = e.message } finally { busy.value = '' }
 }
@@ -180,7 +180,7 @@ const pickSheet = (c: any, ev: Event) => { const i = ev.target as HTMLInputEleme
 const dropSheet = (c: any, ev: DragEvent) => { over.value = ''; return addSheet(c, ev.dataTransfer?.files?.[0]) }
 async function removeSheet(c: any) {
   const p = pathOf(dd.sheet); dd.sheet = ''
-  await keep(c, { sheet: '' }); if (p) db.storage.from(BUCKET).remove([p])
+  await keep(c, { sheet: '' }); if (p) fileDrop(db, p)
 }
 async function saveDetails(c: any) {
   await keep(c, { first_reg_month: dd.first_reg_month ?? '', engine_cc: dd.engine_cc ?? '', transmission: dd.transmission, color: dd.color, grade: dd.grade, mileage_km: dd.mileage_km ?? '', vehicle_type: dd.vehicle_type ?? '', note: dd.note })

@@ -156,6 +156,8 @@ onMounted(async () => {
 async function save() {
   err.value = ''
   if (!selCars.value.length) { err.value = 'Tick at least one car'; return }
+  // a mistyped year (20206) is still a date to the browser and the database
+  if ([f.value.invoice_date, f.value.due_date].some((d) => d && !/^20\d\d-/.test(d))) { err.value = 'Check the year of the invoice date and the due date'; return }
   busy.value = true
   const payload = { ...f.value, sale_date: saleDate.value, id: editId.value || null, check_total: checkNum.value == null ? null : checkNum.value,
     lines: selCars.value.flatMap((c) => (lines.value[c.id] || []).filter((l) => num(l.amount) + num(l.tax) > 0).map((l) => ({ file_id: c.id, kind: l.kind, label: l.kind === 'other' ? l.label : kindOf(l.kind).label, amount: num(l.amount), tax: num(l.tax), refundable: l.refundable }))) }

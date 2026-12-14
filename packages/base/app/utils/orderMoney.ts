@@ -1,3 +1,4 @@
+import { fileBlob, filePut } from './fileStore'
 // Order money (phase 4): shared words and formats. The figures themselves are worked out by the database (migration 80).
 export const omFmt = (currency: string, n: unknown) => (currency === 'JPY' ? '¥' : 'RM') + Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })
 /** An amount in a foreign currency, with RM for Ringgit instead of MYR. */
@@ -94,14 +95,16 @@ export async function omUpload(db: any, folder: string, orderId: string, file: F
   if (!OK_TYPES.includes(file.type)) throw new Error('Choose a PDF or a photo (JPG, PNG)')
   if (file.size > 10 * 1024 * 1024) throw new Error('The file is larger than 10 MB')
   const path = `${folder}/${orderId}/${Date.now()}-${file.name.replace(/[^A-Za-z0-9._-]+/g, '_').slice(-80)}`
-  const { error } = await db.storage.from('order-files').upload(path, file, { contentType: file.type })
-  if (error) throw error
+  await filePut(db, 'order-files/' + path, file)
   return path
 }
 export async function omOpenFile(db: any, path: string) {
   const w = window.open('', '_blank')
-  const { data, error } = await db.storage.from('order-files').createSignedUrl(path, 120)
-  if (error || !data?.signedUrl) { w?.close(); throw error || new Error('The file cannot be opened') }
-  if (w) w.location.href = data.signedUrl
-  else window.location.href = data.signedUrl
+  try {
+    const blob = await fileBlob(db, 'order-files/' + path)
+    if (!blob) throw new Error('The file cannot be found')
+    const url = URL.createObjectURL(blob); setTimeout(() => URL.revokeObjectURL(url), 120_000)
+    if (w) w.location.href = url
+    else window.location.href = url
+  } catch (e) { w?.close(); throw e }
 }

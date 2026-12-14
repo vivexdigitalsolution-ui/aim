@@ -59,6 +59,7 @@
 </template>
 
 <script setup lang="ts">
+import { filePut } from '../utils/fileStore'
 const db = useDb()
 const { profile } = useAuth()
 const d = ref<any>(null), loading = ref(true), err = ref(''), msg = ref(''), busy = ref(false), fErr = ref('')
@@ -85,8 +86,7 @@ async function apply() {
   busy.value = true
   try {
     const path = `${profile.value!.id}/${Date.now()}-${file.value.name.replace(/[^A-Za-z0-9._-]+/g, '_').slice(-60)}`
-    const up = await db.storage.from('introducer-ids').upload(path, file.value, { contentType: file.value.type })
-    if (up.error) throw up.error
+    await filePut(db, 'introducer-ids/' + path, file.value)
     const { error } = await db.rpc('intro_apply', { p: { ...f, ic_path: path } })
     if (error) throw error
     msg.value = 'Application sent'; await load(); window.scrollTo?.(0, 0)

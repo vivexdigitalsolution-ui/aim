@@ -71,6 +71,7 @@
 </template>
 
 <script setup lang="ts">
+import { fileBlob } from '../utils/fileStore'
 const db = useDb()
 const d = ref<any>(null), loading = ref(true), err = ref(''), msg = ref(''), busy = ref(false), adding = ref(false), terms = ref('')
 const w = reactive({ introducer: '', name: '', phone: '', wants: '' })
@@ -87,9 +88,10 @@ const wa = (b: any) => { const n = String(b.phone || '').replace(/\D/g, '').repl
 async function copy(t: string) { try { await navigator.clipboard.writeText(t); msg.value = 'Link copied' } catch { msg.value = t } }
 async function viewIc(p: any) {
   const win = window.open('', '_blank')
-  const { data, error } = await db.storage.from('introducer-ids').createSignedUrl(p.ic_path, 120)
-  if (error || !data?.signedUrl) { win?.close(); err.value = 'The IC photo cannot be opened'; return }
-  if (win) win.location.href = data.signedUrl; else window.location.href = data.signedUrl
+  const blob = await fileBlob(db, 'introducer-ids/' + p.ic_path).catch(() => null)
+  if (!blob) { win?.close(); err.value = 'The IC photo cannot be opened'; return }
+  const url = URL.createObjectURL(blob); setTimeout(() => URL.revokeObjectURL(url), 120_000)
+  if (win) win.location.href = url; else window.location.href = url
 }
 async function load() { const { data, error } = await db.rpc('intro_admin'); if (error) throw error; d.value = data; terms.value = d.value.terms || '' }
 async function run(fn: string, args: Record<string, unknown>, done: string) {

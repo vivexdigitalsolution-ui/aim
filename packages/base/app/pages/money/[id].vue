@@ -203,6 +203,7 @@
 </template>
 
 <script setup lang="ts">
+import { fileDrop } from '../../utils/fileStore'
 import type { OmRemindPart } from '../../utils/orderMoney'
 const hub = !!useRuntimeConfig().public.hub
 const db = useDb()
@@ -322,7 +323,7 @@ async function addDoc(ev: Event) {
 }
 async function removeDoc(f: any) {
   if (!await askYes(`Remove ${f.name}?`, { title: 'Remove document', ok: 'Remove', danger: true })) return
-  if (await run('money_doc_set', { p_doc: f.id, p_visible: false, p_remove: true }, 'Removed')) await db.storage.from('order-files').remove([f.path])
+  if (await run('money_doc_set', { p_doc: f.id, p_visible: false, p_remove: true }, 'Removed')) await fileDrop(db, 'order-files/' + f.path)
 }
 async function open(path: string) { try { await omOpenFile(db, path) } catch (e: any) { err.value = e.message } }
 

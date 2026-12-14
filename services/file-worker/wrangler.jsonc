@@ -10,6 +10,6 @@
   "preview_urls": false,
   "routes": [{ "pattern": "files.paw-j.com", "custom_domain": true }],
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "paw-j-cost-files" }],
-  // the hub (staff) and the dealer screens (a dealer opens the photos and papers of their own car)
-  "vars": { "ALLOWED_ORIGINS": "https://hub.paw-j.com,https://aim.paw-j.com" }
+  // every app that uploads or opens files: hub (staff), AIM and Partner (dealers), Lite, and the apps running on the office PC (npm run dev)
+  "vars": { "ALLOWED_ORIGINS": "https://hub.paw-j.com,https://aim.paw-j.com,https://partner.paw-j.com,https://dealer.publicgo.my,http://localhost:3040,http://localhost:3041,http://localhost:3042" }
 }
