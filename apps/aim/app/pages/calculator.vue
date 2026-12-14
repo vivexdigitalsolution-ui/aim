@@ -1,7 +1,7 @@
 <template>
   <div>
     <h1>Import calculator</h1>
-    <p class="sub">Work out what a Japan car costs landed in Malaysia, or the highest price you can pay for a target margin. Customs docket, duty, agent fee, port, inland and AP fee are added for you.</p>
+    <p class="sub">Work out what a Japan car costs landed in Malaysia, or the highest price you can pay for a target margin. Customs docket, duty, CIF, port, inland and AP fee are added for you.</p>
 
     <div v-if="status && !status.allowed" class="card" style="border-color: var(--ac)">
       <b>{{ status.reason || 'You have used your calculation.' }}</b>
@@ -48,7 +48,7 @@
             <label class="f">AP fee (RM)<NumInput v-model="apFee" /></label>
             <label class="f">Port clearance (RM)<NumInput v-model="port" /></label>
             <label class="f">Inland transfer (RM)<NumInput v-model="inland" /></label>
-            <label class="f">Japan inland transfer (¥)<NumInput v-model="japanInland" placeholder="0" /></label>
+            <label class="f">Inland Charge, far location (¥)<NumInput v-model="japanInland" placeholder="0" /></label>
           </div>
         </details>
 
@@ -62,17 +62,10 @@
         <template v-else>
           <div v-for="w in result.warnings" :key="w" class="warnbox" style="margin-bottom: 8px">{{ w }}</div>
           <div v-if="result.maxBid != null" class="big">Highest price to pay: <b>¥{{ result.maxBid.toLocaleString('en-US') }}</b><small class="muted"> (RM {{ myr(result.maxBid * rate) }}, in ¥5,000 steps)</small></div>
-          <table class="spec">
-            <tr><td>Car price</td><td class="r">¥{{ result.bodyJpy.toLocaleString('en-US') }} · RM {{ myr(result.p.bodyMyr) }}</td></tr>
-            <tr><td>{{ cifName }}<br /><CifField v-model="cifIn" :standard="result.standardCif" :label="cifName" /></td><td class="r">RM {{ myr(result.p.agentMyr) }}</td></tr>
-            <tr><td>Customs value (docket ¥{{ (result.duty.docketAmountForeign || 0).toLocaleString('en-US') }}, {{ result.duty.band }})</td><td class="r">RM {{ myr(result.duty.customsValueMyr) }}</td></tr>
-            <tr><td>Customs duty (× {{ result.duty.multiplier }})</td><td class="r">RM {{ myr(result.duty.dutyMyr) }}</td></tr>
-            <tr><td>Port clearance + inland</td><td class="r">RM {{ myr(port + inland) }}</td></tr>
-            <tr><td>AP fee</td><td class="r">RM {{ myr(apFee) }}</td></tr>
-            <tr class="sum"><td><b>Landed price</b></td><td class="r"><b>RM {{ myr(result.p.importMyr) }}</b></td></tr>
-            <tr v-if="japanInland"><td>Japan inland transfer (¥{{ japanInland.toLocaleString('en-US') }})</td><td class="r">RM {{ myr(reconMyr) }}</td></tr>
-            <tr v-if="result.m"><td><b>Profit</b></td><td class="r" :class="result.m.profitMyr >= 0 ? 'up' : 'down'"><b>RM {{ myr(result.m.profitMyr) }} · {{ result.m.marginPct }}%</b></td></tr>
-          </table>
+          <ImportBreakdown car-fixed far-fixed fees-fixed v-model:cif="cifIn" :car-jpy="result.bodyJpy" :car-myr="result.p.bodyMyr"
+            :cif-standard="result.standardCif" :cif-myr="result.p.agentMyr" :far="result.farJpy" :far-myr="result.farMyr"
+            :duty-myr="result.duty.dutyMyr" :duty-note="'× ' + result.duty.multiplier + ' on a customs value of RM ' + myr(result.duty.customsValueMyr) + ' (docket ¥' + (result.duty.docketAmountForeign || 0).toLocaleString('en-US') + ', ' + result.duty.band + ')'"
+            :port="result.port" :inland="result.inland" :ap-fee="result.apFee" :total="result.total" :extra="result.m ? [{ label: 'Profit (' + result.m.marginPct + '%)', value: result.m.profitMyr, tone: result.m.profitMyr >= 0 ? 'up' : 'down' }] : []" />
           <p class="muted small" style="margin-top: 8px">An estimate. Duty follows the Customs docket for the car's age; the real figure is set by Customs.</p>
         </template>
       </div>
@@ -98,7 +91,6 @@ const fees = useFeeTable()      // my own fee table (My account), else the CIF r
 // what Calculate worked out (the duty and the figures typed), kept so that a CIF typed over the result recounts without using another calculation
 const done = ref<any>(null)
 const cifIn = ref<number | null>(null)
-const cifName = computed(() => (useLook().isPartner.value ? 'CIF' : 'Agent fee & shipping'))
 const result = computed(() => {
   const d = done.value
   if (!d) return null
@@ -109,7 +101,9 @@ const result = computed(() => {
   const m = d.sellMyr > 0 && body ? marginAtBid({ bodyJpy: body, sellMyr: d.sellMyr, ...costs }) : null
   const warnings = [...d.duty.warnings]
   if (d.mode === 'maxbid' && !maxBid) warnings.push('Even a ¥0 price cannot reach that margin: duty and fees alone are too high for this selling price.')
-  return { duty: d.duty, p, m, bodyJpy: body || 0, maxBid, warnings, standardCif: body ? agentFeeJpy(body) : null }
+  const total = p.importMyr == null ? null : p.importMyr + costs.reconMyr
+  return { duty: d.duty, p, m, bodyJpy: body || 0, maxBid, warnings, standardCif: body ? agentFeeJpy(body) : null,
+    farJpy: d.farJpy, farMyr: costs.reconMyr, total, port: costs.portMyr, inland: costs.inlandMyr, apFee: costs.apFeeMyr }
 })
 const myr = (n: number | null | undefined) => (n == null ? '–' : Math.round(n).toLocaleString('en-US'))
 const limitText = computed(() => status.value?.period === 'once' ? 'The Free plan includes one calculation.' : status.value?.period ? `Your plan includes ${status.value.uses} calculation(s) per ${status.value.period}.` : '')
@@ -151,7 +145,7 @@ async function calculate() {
     const standardFare = ref_.value!.currencies.find((c: any) => c.code === (d.currency_code || 'JPY'))?.standard_fare_myr ?? undefined
     const duty = calcDuty({ docket: d, mfgYear: year.value, mfgMonth: month.value, rate: rate.value, rates: ref_.value!.rates, standardFare, vehicleType: vtype.value })
     const costs = { rate: rate.value, dutyMyr: duty.dutyMyr || 0, reconMyr: reconMyr.value, portMyr: port.value, inlandMyr: inland.value, apFeeMyr: apFee.value }
-    done.value = { duty, costs, mode: mode.value, bodyJpy: bodyJpy.value, sellMyr: sellMyr.value, targetPct: targetPct.value || 0 }
+    done.value = { duty, costs, farJpy: japanInland.value || 0, mode: mode.value, bodyJpy: bodyJpy.value, sellMyr: sellMyr.value, targetPct: targetPct.value || 0 }
   } catch (e: any) { err.value = e.message } finally { busy.value = false }
 }
 </script>
@@ -167,10 +161,8 @@ async function calculate() {
 .seg { display: flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; margin: 10px 0 2px; }
 .seg button { flex: 1; background: transparent; border: 0; color: inherit; padding: 9px 10px; cursor: pointer; }
 .seg button.on { background: var(--ac); color: #000; font-weight: 700; }
-.spec { width: 100%; border-collapse: collapse; margin-top: 10px; } .spec td { padding: 7px 0; border-bottom: 1px solid var(--line); } .spec td:first-child { color: var(--mu); }
-.r { text-align: right; white-space: nowrap; padding-left: 10px; } .sum td { border-top: 2px solid var(--line); color: inherit !important; } .up { color: #3ecf8e; } .down { color: #ff6b6b; }
 .big { font-size: 18px; margin-bottom: 6px; }
 .warnbox { background: rgba(255, 170, 0, .12); border: 1px solid rgba(255, 170, 0, .4); border-radius: 8px; padding: 8px 10px; }
 @media (max-width: 860px) { .two { grid-template-columns: 1fr; } }
-@media (max-width: 480px) { .two2 { grid-template-columns: 1fr 1fr; } .seg button { padding: 8px 6px; font-size: 13px; } .spec td { font-size: 13px; } .spec td:first-child { padding-right: 10px; } .card { padding: 14px; } }
+@media (max-width: 480px) { .two2 { grid-template-columns: 1fr 1fr; } .seg button { padding: 8px 6px; font-size: 13px; } .card { padding: 14px; } }
 </style>

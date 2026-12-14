@@ -1,7 +1,7 @@
 <template>
   <div ref="host" class="navwrap">
     <div ref="pill" class="pill" />
-    <NuxtLink v-for="it in items" :key="it.to" :to="it.to" class="nav" :class="{ on: isOn(it.to) }" :data-to="it.to">
+    <NuxtLink v-for="it in items" :key="it.to" :to="it.to" class="nav" :class="{ on: isOn(it.to) || it.match?.some(isOn) }" :data-to="it.to">
       <span class="ico" v-html="ICON[it.icon]" />
       <span>{{ mobile ? it.short || it.label : it.label }}</span>
       <span v-if="it.locked" class="lk" title="Part of a paid plan" aria-label="Paid plan" v-html="ICON.lock" />
@@ -13,7 +13,7 @@
 <script setup lang="ts">
 import { gsap } from 'gsap'
 
-export interface NavItem { to: string; label: string; short?: string; icon: string; badge?: number | string | null; locked?: boolean }
+export interface NavItem { to: string; label: string; short?: string; icon: string; badge?: number | string | null; locked?: boolean; match?: string[] }
 const props = defineProps<{ items: NavItem[]; mobile?: boolean }>()
 const route = useRoute()
 const host = ref<HTMLElement>(), pill = ref<HTMLElement>()

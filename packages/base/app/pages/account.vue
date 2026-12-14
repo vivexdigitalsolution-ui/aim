@@ -17,7 +17,7 @@
       <div style="margin-top: 12px"><button class="btn" :disabled="busy1" @click="saveDetails">Save details</button></div>
     </div>
 
-    <div v-if="isStaff || profile?.role === 'ap_holder'" class="card" style="margin-bottom: 16px">
+    <div v-if="isStaff || isDealerView" class="card" style="margin-bottom: 16px">
       <h2>{{ isStaff ? 'Import costs: default for every AP holder' : 'My import costs' }}</h2>
       <p class="muted small">{{ isStaff ? 'Port clearance, ' + L.inland.toLowerCase() + ' and AP fee added to the import price of every car. AP holders start from these and can set their own.' : 'Added to the import price of every car and in the calculator. Change them here, or directly in the import price breakdown of any car. Leave a box empty to use the team default (shown inside the box).' }}</p>
       <div class="grid3">
@@ -89,7 +89,8 @@
 
 <script setup lang="ts">
 const db = useDb()
-const { profile, isStaff, isJapan, loadProfile, checkDevice, planNow, planLabel } = useAuth()
+const { profile, isStaff, isJapan, isPartnerRole, loadProfile, checkDevice, planNow, planLabel } = useAuth()
+const isDealerView = computed(() => profile.value?.role === 'ap_holder' || isPartnerRole.value)      // import costs: a dealer, or a demo account (kept on its device)
 const useFeeTableState = useFeeTable()
 const confirmedCif = useFeeTableState.confirmed
 onMounted(() => { if (profile.value?.role === 'ap_holder') useFeeTableState.load().catch(() => {}) })      // read again: staff may have confirmed one since sign-in
@@ -114,7 +115,7 @@ async function loadFees() {
     const { data } = await db.from('calc_presets').select('preset_key,amount').in('preset_key', FEE_KEYS)
     const m = Object.fromEntries((data || []).map((r: any) => [r.preset_key, Number(r.amount)]))
     fees.port = m[FEE_KEYS[0]!] ?? FEE_DEF[0]!; fees.inland = m[FEE_KEYS[1]!] ?? FEE_DEF[1]!; fees.apFee = m[FEE_KEYS[2]!] ?? FEE_DEF[2]!
-  } else if (profile.value?.role === 'ap_holder') {
+  } else if (isDealerView.value) {
     const { data } = await db.rpc(isLite ? 'import_fees_lite' : 'import_fees')
     if (data) { Object.assign(shared, data.shared); fees.port = data.mine.port_myr; fees.inland = data.mine.inland_myr; fees.apFee = data.mine.ap_fee_myr }
   }

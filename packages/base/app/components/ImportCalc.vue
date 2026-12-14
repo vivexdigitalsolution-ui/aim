@@ -1,14 +1,12 @@
 <template>
-  <div>
-    <div v-if="err" class="muted small">{{ err }}</div>
-    <div v-else-if="!ref_" class="muted small">Loading the customs list ...</div>
+  <!-- cards: the docket and the breakdown as two cards of their own (the car pages); else one block inside the caller's card -->
+  <div :class="{ 'ic-cards': cards }">
+    <div v-if="err" class="muted small" :class="{ card: cards }">{{ err }}</div>
+    <div v-else-if="!ref_" class="muted small" :class="{ card: cards }">Loading the customs list ...</div>
     <template v-else>
-      <label v-if="isLite" class="f" style="margin-top: 8px">Car price (¥)<NumInput v-model="price" :disabled="lockPrice" /></label>
-      <label v-else class="f" style="margin-top: 8px">Car price<span class="inbox wide"><span class="sy">¥</span><NumInput v-model="price" :disabled="lockPrice" class="fee" aria-label="Car price in yen" /></span></label>
-      <div v-if="priceNote" class="muted small" style="margin-top: 4px">{{ priceNote }}</div>
-
-      <div class="dk">
-        <div class="muted small">Customs docket (Customs price guide)</div>
+      <div :class="{ card: cards, dk: !cards }">
+        <h2 v-if="cards">Customs docket</h2>
+        <div v-else class="muted small">Customs docket (Customs price guide)</div>
         <div v-if="docket && !picking" class="picked">
           <div><b>{{ docket.model }}</b> <span class="muted small">{{ docket.cc ? docket.cc + ' cc' : '' }} · edition {{ docket.year }}</span>
             <div v-if="line?.jpy != null" class="muted small">Customs value ¥{{ line.jpy.toLocaleString('en-US') }} for this age of car</div></div>
@@ -22,51 +20,35 @@
           </div>
           <button v-if="docket" class="btn ghost sm" type="button" @click="picking = false">Keep {{ docket.model }}</button>
         </template>
+
+        <div class="vt">
+          <span class="muted small">Vehicle type (sets the duty rate)</span>
+          <select v-if="isStaff" v-model="vtype" :disabled="vtBusy" @change="saveType"><option value="car">Saloon (sedan, hatchback, coupe)</option><option value="non_car">Non-saloon (MPV, SUV, pick-up, van)</option></select>
+          <b v-else class="small">{{ vtype === 'non_car' ? 'Non-saloon (MPV, SUV, pick-up, van)' : 'Saloon (sedan, hatchback, coupe)' }}</b>
+          <span v-if="vtNote" class="muted small">{{ vtNote }}</span>
+        </div>
+
+        <label v-if="!knownMonth" class="f">Month first registered (not filled in yet: check the sheet)
+          <select v-model.number="monthPick"><option :value="0">Choose the month</option><option v-for="m in 12" :key="m" :value="m">{{ m }}</option></select>
+        </label>
+        <div v-for="w in duty?.warnings || []" :key="w" class="warnbox" style="margin-top: 8px">{{ w }}</div>
       </div>
 
-      <div class="vt">
-        <span class="muted small">Vehicle type (sets the duty rate)</span>
-        <select v-if="isStaff" v-model="vtype" :disabled="vtBusy" @change="saveType"><option value="car">Saloon (sedan, hatchback, coupe)</option><option value="non_car">Non-saloon (MPV, SUV, pick-up, van)</option></select>
-        <b v-else class="small">{{ vtype === 'non_car' ? 'Non-saloon (MPV, SUV, pick-up, van)' : 'Saloon (sedan, hatchback, coupe)' }}</b>
-        <span v-if="vtNote" class="muted small">{{ vtNote }}</span>
+      <div :class="{ card: cards }">
+        <h2 v-if="cards">Import price breakdown</h2>
+        <ImportBreakdown v-model:car-jpy="price" v-model:cif="cifIn" v-model:far="farJpy" v-model:port="port" v-model:inland="inland" v-model:ap-fee="apFee"
+          :car-myr="pricing.bodyMyr" :car-note="priceNote?.replace(/^\(|\)$/g, '')" :car-locked="lockPrice"
+          :cif-standard="standardCif" :cif-car-fee="carFee" :cif-myr="pricing.agentMyr" :cif-included="cifIncluded"
+          :far-myr="farMyr" :duty-myr="duty?.dutyMyr ?? null" :duty-note="duty?.multiplier ? Math.round(duty.multiplier * 10000) / 100 + '%' : ''"
+          :inland-name="L.inland" :total="total" />
+        <div v-if="total == null" class="muted small" style="margin-top: 10px">{{ !docket ? 'Choose a docket to see the duty and the import price.' : !price ? 'Type the car price.' : !regMonth ? 'Choose the month first registered.' : 'The duty could not be worked out for this docket.' }}</div>
+        <div class="ratebar">
+          <span class="inbox wide grow"><span class="sy">Exchange rate ¥1 = RM</span><NumInput v-model="rateIn" decimal class="fee rateinp" aria-label="Exchange rate, RM for ¥1" /></span>
+          <button v-if="!customRate" class="btn ghost sm tog" title="Round the rate up to 3 decimals, e.g. 0.026465 becomes 0.027" @click="roundRate">Round up</button>
+          <button v-else class="btn ghost sm tog" @click="customRate = null">Back to {{ rate }}</button>
+        </div>
+        <p class="muted small" style="margin-top: 8px">An estimate at ¥1 = RM {{ rateUsed }}. CIF, inland charge, port, {{ L.inland.toLowerCase() }} and AP fee are yours to change. Recon and prep are not included. The real duty is set by Customs.</p>
       </div>
-
-      <label v-if="!knownMonth" class="f">Month first registered (not filled in yet: check the sheet)
-        <select v-model.number="monthPick"><option :value="0">Choose the month</option><option v-for="m in 12" :key="m" :value="m">{{ m }}</option></select>
-      </label>
-      <div v-for="w in duty?.warnings || []" :key="w" class="warnbox" style="margin-top: 8px">{{ w }}</div>
-
-      <div v-if="!isLite" class="ratebar">
-        <span class="inbox wide grow"><span class="sy">Exchange rate ¥1 = RM</span><NumInput v-model="rateIn" decimal class="fee rateinp" aria-label="Exchange rate, RM for ¥1" /></span>
-        <button v-if="!customRate" class="btn ghost sm tog" title="Round the rate up to 3 decimals, e.g. 0.026465 becomes 0.027" @click="roundRate">Round up</button>
-        <button v-else class="btn ghost sm tog" @click="customRate = null">Back to {{ rate }}</button>
-      </div>
-      <div v-else class="ratebar">
-        <label class="muted small" for="rateIn2">Exchange rate ¥1 = RM</label>
-        <NumInput id="rateIn2" v-model="rateIn" decimal class="fee rateinp" aria-label="Exchange rate, RM for ¥1" />
-        <button class="btn ghost sm" title="Round the rate up to 3 decimals, e.g. 0.026465 becomes 0.027" @click="roundRate">Round up</button>
-        <button v-if="customRate" class="btn ghost sm" @click="customRate = null">Back to {{ rate }}</button>
-      </div>
-      <table v-if="!isLite && pricing.importMyr != null" class="spec bk">
-        <tr><td>Car price<span v-if="pricing.bodyJpy != null" class="yn">¥{{ Math.round(pricing.bodyJpy).toLocaleString('en-US') }}</span></td><td class="r"><span class="cell"><span class="sy">RM</span><span>{{ amt(pricing.bodyMyr) }}</span></span></td></tr>
-        <tr><td>{{ L.agent }}<br /><span v-if="cifIncluded" class="muted small">Already in the CIF price</span><CifField v-else v-model="cifIn" :standard="standardCif" :car-fee="carFee" :label="L.agent" /></td><td class="r"><span class="cell"><span class="sy">RM</span><span>{{ amt(pricing.agentMyr) }}</span></span></td></tr>
-        <tr><td>Customs duty<span v-if="duty?.multiplier" class="muted small"> ({{ Math.round(duty.multiplier * 10000) / 100 }}%)</span></td><td class="r"><span class="cell"><span class="sy">RM</span><span>{{ amt(duty?.dutyMyr) }}</span></span></td></tr>
-        <tr><td>Port clearance</td><td class="r"><span class="inbox"><span class="sy">RM</span><NumInput v-model="port" class="fee" aria-label="Port clearance in RM" /></span></td></tr>
-        <tr><td>{{ L.inland }}</td><td class="r"><span class="inbox"><span class="sy">RM</span><NumInput v-model="inland" class="fee" :aria-label="L.inland + ' in RM'" /></span></td></tr>
-        <tr><td>AP fee</td><td class="r"><span class="inbox"><span class="sy">RM</span><NumInput v-model="apFee" class="fee" aria-label="AP fee in RM" /></span></td></tr>
-        <tr class="sum"><td><b>Import price</b></td><td class="r"><span class="cell b"><span class="sy">RM</span><span>{{ amt(pricing.importMyr) }}</span></span></td></tr>
-      </table>
-      <table v-else-if="pricing.importMyr != null" class="spec">
-        <tr><td>Car price<span v-if="isLite && pricing.bodyJpy != null" class="yn">¥{{ Math.round(pricing.bodyJpy).toLocaleString('en-US') }}</span></td><td class="r" :class="{ feecell: isLite }"><template v-if="isLite"><span>RM</span><span class="amt">{{ amt(pricing.bodyMyr) }}</span></template><template v-else>{{ rmf(pricing.bodyMyr) }}</template></td></tr>
-        <tr><td>{{ L.agent }}<br /><span v-if="cifIncluded" class="muted small">Already in the CIF price</span><CifField v-else v-model="cifIn" :standard="standardCif" :car-fee="carFee" :label="L.agent" /></td><td class="r" :class="{ feecell: isLite }"><template v-if="isLite"><span>RM</span><span class="amt">{{ amt(pricing.agentMyr) }}</span></template><template v-else>{{ rmf(pricing.agentMyr) }}</template></td></tr>
-        <tr><td>Customs duty<span v-if="duty?.multiplier" class="muted small"> ({{ Math.round(duty.multiplier * 10000) / 100 }}%)</span></td><td class="r" :class="{ feecell: isLite }"><template v-if="isLite"><span>RM</span><span class="amt">{{ amt(duty?.dutyMyr) }}</span></template><template v-else>{{ rmf(duty?.dutyMyr) }}</template></td></tr>
-        <tr><td>Port clearance</td><td class="r feecell"><span>RM</span><NumInput v-model="port" class="fee" aria-label="Port clearance in RM" /></td></tr>
-        <tr><td>{{ L.inland }}</td><td class="r feecell"><span>RM</span><NumInput v-model="inland" class="fee" :aria-label="L.inland + ' in RM'" /></td></tr>
-        <tr><td>AP fee</td><td class="r feecell"><span>RM</span><NumInput v-model="apFee" class="fee" aria-label="AP fee in RM" /></td></tr>
-        <tr class="sum"><td><b>Import price</b></td><td class="r" :class="{ feecell: isLite }"><template v-if="isLite"><span>RM</span><b class="amt">{{ amt(pricing.importMyr) }}</b></template><b v-else>{{ rmf(pricing.importMyr) }}</b></td></tr>
-      </table>
-      <div v-else class="muted small" style="margin-top: 10px">{{ !docket ? 'Choose a docket to see the duty and the import price.' : !price ? 'Type the car price.' : !regMonth ? 'Choose the month first registered.' : 'The duty could not be worked out for this docket.' }}</div>
-      <p class="muted small" style="margin-top: 8px">An estimate at ¥1 = RM {{ rateUsed }}. {{ L.agent }}, port, {{ L.inland.toLowerCase() }} and AP fee are yours to change. Recon and prep are not included. The real duty is set by Customs.</p>
     </template>
   </div>
 </template>
@@ -76,7 +58,7 @@ import { calcDuty, offerPricing, agentFeeJpy, typedCif, docketPool, docketBrand,
 
 // The import price of one car: pick the customs docket, the duty is worked out in the browser. Used for One price cars and for cars with no docket yet.
 const emit = defineEmits<{ (e: 'result', v: { importMyr: number | null; rate: number }): void }>()      // the page shows the estimate and the rate used up by the price
-const props = defineProps<{ car: any; priceJpy: number; priceNote?: string; docketId?: string | null; lockPrice?: boolean; onePrice?: boolean; cifIncluded?: boolean }>()      // cifIncluded: a ready stock car sold CIF: the freight and the agent fee are inside its price
+const props = defineProps<{ car: any; priceJpy: number; priceNote?: string; docketId?: string | null; lockPrice?: boolean; onePrice?: boolean; cifIncluded?: boolean; cards?: boolean }>()      // cifIncluded: a ready stock car sold CIF: the freight and the agent fee are inside its price
 const db = useDb()
 const { isStaff } = useAuth()
 const ref_ = ref<{ dockets: Docket[]; rates: DutyRate[]; currencies: any[] } | null>(null)
@@ -95,15 +77,14 @@ async function saveType() {
   } finally { vtBusy.value = false }
 }
 const isLite = useLook().isPartner.value      // the Partner version: its wording and its own import fee defaults
-const L = isLite ? { inland: 'Carrier fee', agent: 'CIF' } : { inland: 'Inland transfer', agent: 'Agent fee & shipping' }
-const amt = (n: number | null | undefined) => rmf(n).replace(/^(RM|¥)\s*/, '')      // the number alone: the RM sits in its own column so every line lines up
+const L = isLite ? { inland: 'Carrier fee' } : { inland: 'Inland transfer' }
+const farJpy = ref<number | null>(0)      // inland charge in Japan for a car far from the port: typed for this car, not saved
 const customRate = ref<number | null>(null)      // a rate typed here (e.g. the rate you really pay); empty = the live rate
 const rateUsed = computed(() => (customRate.value && customRate.value > 0 ? customRate.value : rate.value))
 const rateIn = computed<number | null>({ get: () => rateUsed.value || null, set: (v) => { customRate.value = v && v > 0 && v !== rate.value ? v : null } })
 const roundRate = () => { rateIn.value = Math.ceil(rateUsed.value * 1000 - 1e-9) / 1000 }      // 0.026465 -> 0.027
 const port = ref<number | null>(0), inland = ref<number | null>(0), apFee = ref<number | null>(0)
 const n = (v: unknown) => (v === null || v === undefined ? null : Number(v))
-const rmf = (v: number | null | undefined) => (v == null ? '–' : (v < 0 ? '-RM ' : 'RM ') + Math.abs(Math.round(v)).toLocaleString('en-US'))
 const knownMonth = computed<number | null>(() => props.car?.mfg_month || props.car?.first_reg_month || null)
 const regMonth = computed<number | null>(() => knownMonth.value || monthPick.value || null)
 const regYear = computed<number | null>(() => props.car?.first_reg_year || props.car?.mfg_year || null)
@@ -135,7 +116,10 @@ const standardCif = computed(() => (price.value ? agentFeeJpy(price.value, undef
 const carFee = computed(() => (price.value ? agentFeeJpy(price.value) : null))
 const pricing = computed(() => offerPricing({ agentTiers: typedCif(props.cifIncluded ? 0 : cifIn.value), historyJpy: price.value || null, rate: rateUsed.value, dutyMyr: duty.value?.dutyMyr ?? null, portMyr: Number(port.value || 0), inlandMyr: Number(inland.value || 0), apFeeMyr: Number(apFee.value || 0), onePrice: props.onePrice }))
 
-watch([() => pricing.value.importMyr, rateUsed], ([m, r]) => emit('result', { importMyr: m as number | null, rate: r as number }), { immediate: true })
+const farMyr = computed(() => Math.round((farJpy.value || 0) * rateUsed.value))
+const total = computed(() => (pricing.value.importMyr == null ? null : pricing.value.importMyr + farMyr.value))
+
+watch([total, rateUsed], ([m, r]) => emit('result', { importMyr: m as number | null, rate: r as number }), { immediate: true })
 onMounted(async () => {
   try {
     const { data, error } = await db.rpc('car_duty_reference')
@@ -151,22 +135,18 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.dk { margin-top: 12px; }
+.ic-cards { display: grid; gap: 14px; min-width: 0; }
+.ic-cards > * { min-width: 0; }
+.dk { margin-top: 4px; }
 .vt { display: grid; gap: 4px; margin-top: 12px; } .vt select { width: 100%; }
-.picked { display: flex; justify-content: space-between; align-items: center; gap: 10px; background: var(--s2); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-top: 6px; }
+.picked { display: flex; justify-content: space-between; align-items: center; gap: 10px; background: var(--s2); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-top: 8px; }
 .list { display: grid; gap: 6px; max-height: 240px; overflow: auto; margin: 8px 0; }
 .opt { display: flex; justify-content: space-between; gap: 10px; background: var(--s2); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; cursor: pointer; text-align: left; color: inherit; } .opt:hover { border-color: var(--ac); }
-.spec { width: 100%; border-collapse: collapse; margin-top: 10px; } .spec td { padding: 7px 0; border-bottom: 1px solid var(--line); } .spec td:first-child { color: var(--mu); }
-.r { text-align: right; white-space: nowrap; padding-left: 10px; } .sum td { border-top: 2px solid var(--line); color: inherit !important; }
-.feecell { display: flex; align-items: center; justify-content: flex-end; gap: 6px; } .feecell span { color: var(--mu); } .ratebar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 10px 0 0; } .rateinp { width: 120px; }
-.yn { margin-left: 8px; font-size: 12.5px; color: var(--mu); } .feecell .amt { color: var(--tx); } .amt { display: inline-block; width: 110px; text-align: right; padding-right: 9px; box-sizing: border-box; } .fee { width: 110px; text-align: right; height: 32px; }
-.cell { display: inline-flex; justify-content: space-between; align-items: center; width: 130px; padding: 0 9px; box-sizing: border-box; white-space: nowrap; } .cell .sy { color: var(--mu); } .cell.b, .cell.b .sy { font-weight: 800; color: inherit; }
-.inbox { position: relative; display: inline-block; width: 130px; } .inbox .sy { position: absolute; left: 9px; top: 50%; transform: translateY(-50%); color: var(--mu); pointer-events: none; z-index: 1; }
-.inbox .fee { width: 100%; box-sizing: border-box; padding: 0 9px 0 34px; height: 34px; }
-.inbox.wide { display: block; width: 100%; margin-top: 4px; } .inbox.wide.grow { flex: 1; min-width: 0; margin-top: 0; }
-.inbox.wide .fee { height: 38px; text-align: left; padding-left: 30px; } .inbox.wide .rateinp { padding-left: 160px; } .inbox.wide .sy { font-size: 13px; }
+.ratebar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 10px 0 0; }
+.inbox { position: relative; display: inline-block; } .inbox .sy { position: absolute; left: 9px; top: 50%; transform: translateY(-50%); color: var(--mu); pointer-events: none; z-index: 1; font-size: 13px; }
+.inbox.wide.grow { display: block; flex: 1; min-width: 0; }
+.inbox.wide .fee { width: 100%; box-sizing: border-box; height: 38px; text-align: left; padding: 0 9px 0 160px; }
 .ratebar .tog { flex: none; white-space: nowrap; width: 150px; justify-content: center; text-align: center; }
-.spec.bk td:first-child { width: auto; white-space: nowrap; } .spec.bk td.r { width: 1%; white-space: nowrap; }
-@media (max-width: 560px) { .spec.bk td:first-child { white-space: normal; } .ratebar { flex-wrap: wrap; } .inbox.wide.grow { flex: 1 1 100%; } .ratebar .tog { width: 100%; } }
+@media (max-width: 560px) { .inbox.wide.grow { flex: 1 1 100%; } .ratebar .tog { width: 100%; } }
 .warnbox { background: rgba(255, 170, 0, .12); border: 1px solid rgba(255, 170, 0, .4); border-radius: 8px; padding: 8px 10px; font-size: 13px; }
 </style>

@@ -36,6 +36,7 @@ export function useAuth() {
   const planNow = computed<'free' | 'member' | 'partner'>(() => {
     const end = profile.value?.expires_at
     if (profile.value?.role === 'ap_holder' && end && new Date(end).getTime() <= Date.now()) return 'free'
+    if (['marketing', 'distributor'].includes(profile.value?.role as string)) return 'partner'      // they show a customer everything a dealer can see
     return profile.value?.tier || 'member'
   })
   /** Staff pass every tier; an AP holder needs a tier at least `min` (a missing tier counts as member: the default). */
@@ -143,6 +144,7 @@ export function useAuth() {
 
   async function signOut() {
     // this device only: the default would also sign out the device that is working now
+    if (isPartnerRole.value && user.value) clearDemo(user.value.id)      // practice items do not outlive the sign-in
     await db.auth.signOut({ scope: 'local' })
     device.reset()
     fees.clear()

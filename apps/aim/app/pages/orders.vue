@@ -9,11 +9,11 @@
 
     <div class="grid">
       <div v-for="o in orders" :key="o.id" class="card order">
-        <NuxtLink :to="`/margin?lot=${o.lot_id}`" class="ph"><img v-if="o.lots?.photos?.[0]" :src="o.lots.photos[0]" loading="lazy" alt="" /></NuxtLink>
+        <NuxtLink :to="carLink(o)" class="ph"><img v-if="o.lots?.photos?.[0]" :src="o.lots.photos[0]" loading="lazy" alt="" /></NuxtLink>
         <div style="min-width: 0">
-          <div class="row"><b>{{ o.lots?.brand }} {{ o.lots?.model }}</b><span class="chip" :class="STATUS[o.status]?.cls">{{ STATUS[o.status]?.label || o.status }}</span></div>
-          <div class="muted small">{{ [o.lots?.mfg_year, o.lots?.venue, 'lot ' + o.lots?.lot_no].filter(Boolean).join(' · ') }}</div>
-          <div style="margin-top: 8px">Your highest bid <b>¥{{ Number(o.max_bid_jpy).toLocaleString('en-US') }}</b></div>
+          <div class="row"><b>{{ o.lots?.brand }} {{ o.lots?.model }}</b><span><span v-if="o.demo" class="chip ac">Practice</span> <span class="chip" :class="STATUS[o.status]?.cls">{{ STATUS[o.status]?.label || o.status }}</span></span></div>
+          <div class="muted small">{{ [o.lots?.mfg_year, o.lots?.venue, o.lots?.lot_no && 'lot ' + o.lots.lot_no].filter(Boolean).join(' · ') }}</div>
+          <div style="margin-top: 8px">{{ isBuy(o) ? 'Buy price' : 'Your highest bid' }} <b>¥{{ Number(o.max_bid_jpy).toLocaleString('en-US') }}</b></div>
           <div v-if="o.status === 'won' && o.final_price_jpy" class="up">Won at ¥{{ Number(o.final_price_jpy).toLocaleString('en-US') }}</div>
           <div v-else-if="o.status === 'won' && o.your_price_jpy != null" class="up">Your price ¥{{ Number(o.your_price_jpy).toLocaleString('en-US') }} <span class="muted small">{{ o.cif_included ? 'CIF and shipping included' : 'plus CIF and shipping' }}</span></div>
           <div v-if="o.team_note" class="small" style="margin-top: 6px"><span class="muted">Our team:</span> {{ o.team_note }}</div>
@@ -21,13 +21,17 @@
             <div v-for="u in (steps[o.id] || [])" :key="u.id" class="tlrow"><span class="tdot" /><div><b>{{ STAGE[u.stage] }}</b> <span class="muted small">{{ fmtMytDateTime(u.created_at).slice(0, 11) }}</span><div v-if="u.note" class="small muted">{{ u.note }}</div></div></div>
             <div v-if="!(steps[o.id] || []).length" class="muted small">Our team will post the next steps here: payment, deregistration, shipping.</div>
           </div>
-          <div v-if="o.status === 'pending' && isOpen(o)" class="row wrap" style="gap: 8px; margin-top: 10px; justify-content: flex-start">
-            <NuxtLink :to="`/margin?lot=${o.lot_id}`" class="btn ghost sm" style="display: inline-flex; align-items: center">Change</NuxtLink>
+          <div v-if="o.status === 'pending' && (isBuy(o) || isOpen(o))" class="row wrap" style="gap: 8px; margin-top: 10px; justify-content: flex-start">
+            <NuxtLink :to="carLink(o)" class="btn ghost sm" style="display: inline-flex; align-items: center">{{ isBuy(o) ? 'Open car' : 'Change' }}</NuxtLink>
             <button class="btn ghost sm down" :disabled="busy === o.id" @click="cancel(o)">Cancel</button>
           </div>
-          <div v-if="o.status === 'pending' || o.status === 'placed'" class="muted small" style="margin-top: 6px">{{ isOpen(o) ? 'closes in ' + left(o.lots.bid_deadline) : 'auction closed' }}</div>
+          <div v-if="!isBuy(o) && (o.status === 'pending' || o.status === 'placed')" class="muted small" style="margin-top: 6px">{{ isOpen(o) ? 'closes in ' + left(o.lots.bid_deadline) : 'auction closed' }}</div>
         </div>
         <MyCarShipping v-if="carOf[o.id] && hasMore(carOf[o.id])" class="wide" :car="carOf[o.id]" />
+        <div v-if="o.demo" class="wide ptrack">
+          <span v-for="(t, i) in DEMO_TRACK" :key="t" class="pstep" :class="{ done: i < o.demo.step, now: i === o.demo.step }">{{ i === 0 && isBuy(o) ? 'Buy sent' : t }}</span>
+          <button type="button" class="btn ghost sm" @click="step(o)">{{ o.demo.step < DEMO_TRACK.length - 1 ? 'Show next step' : 'Start again' }}</button>
+        </div>
       </div>
     </div>
 
@@ -65,6 +69,11 @@ const STATUS: Record<string, { label: string; cls: string }> = {
   pending: { label: 'Waiting for our team', cls: 'warn' }, placed: { label: 'Placed at the auction', cls: 'ac' }, won: { label: 'Won', cls: 'ok' },
   lost: { label: 'Not won', cls: '' }, cancelled: { label: 'Cancelled', cls: '' }, rejected: { label: 'Rejected', cls: 'bad' },
 }
+// practice items of a distributor or marketing account (utils/demoDb.ts)
+const { user } = useAuth()
+const isBuy = (o: any) => !!o.demo && o.demo.kind !== 'bid'
+const carLink = (o: any) => (!isBuy(o) ? `/margin?lot=${o.lot_id}` : o.demo.kind === 'stock' ? `/ready-stock/${o.demo.ref}` : `/one-price/${o.demo.ref}`)
+async function step(o: any) { try { demoNext(user.value!.id, o.id); await load() } catch (e: any) { err.value = e.message } }
 const isOpen = (o: any) => new Date(o.lots.bid_deadline).getTime() > now.value
 const left = (iso: string) => timeLeft(iso, now.value).label
 
@@ -89,6 +98,10 @@ onMounted(async () => { try { await load() } catch (e: any) { err.value = e.mess
 <style scoped>
 .order { display: grid; grid-template-columns: 120px 1fr; gap: 14px; align-content: start; }
 .wide { grid-column: 1 / -1; }
+.ptrack { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; border-top: 1px solid var(--line); padding-top: 10px; }
+.pstep { font-size: 12px; padding: 4px 9px; border-radius: 20px; border: 1px solid var(--line); color: var(--mu); }
+.pstep.done { border-color: var(--ok); color: var(--ok); } .pstep.now { background: var(--ac); border-color: var(--ac); color: #1a0b05; font-weight: 700; }
+.ptrack .btn { margin-left: auto; }
 .ph { border-radius: 10px; background: var(--s2); overflow: hidden; aspect-ratio: 4 / 3; align-self: start; display: block; }
 .ph img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .down { color: var(--bad); }

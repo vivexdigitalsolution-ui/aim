@@ -69,12 +69,12 @@ import { fmtMytDateTime } from '@aim/core'
 const db = useDb()
 const route = useRoute()
 const { rate, loadRate, rm } = useRate()
-const { profile, isStaff } = useAuth()
+const { profile, isStaff, isPartnerRole } = useAuth()
 const isHub = useRuntimeConfig().public.hub === true
 const car = ref<any>(null), loading = ref(true), err = ref(''), pi = ref(0), cur = ref<'RM' | 'JPY'>('RM')
 const calc = ref<any>(null), mine = ref<any>(null), note = ref(''), busy = ref(false), askErr = ref('')
 const LABEL: Record<string, string> = { open: 'Waiting for our team', reserved: 'Reserved for you: our team will contact you', closed: 'Closed' }
-const canAsk = computed(() => profile.value?.role === 'ap_holder')
+const canAsk = computed(() => profile.value?.role === 'ap_holder' || isPartnerRole.value)
 const photos = computed<string[]>(() => (Array.isArray(car.value?.photos) ? car.value.photos : []))
 const isPdf = (u: string) => /\.pdf(\?|$)/i.test(u)
 const shown = (jpy: number) => (cur.value === 'JPY' ? '¥' + Math.round(jpy).toLocaleString('en-US') : rm(jpy))

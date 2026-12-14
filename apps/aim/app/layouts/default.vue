@@ -7,11 +7,14 @@
       <NavPill :items="items" />
       <div class="sidefoot">
         <NuxtLink to="/account" class="acctlink"><b>{{ profile?.company_name || profile?.contact_name || profile?.email }}</b><small>My account</small></NuxtLink>
-        {{ isPartnerRole ? roleLabel : profile?.role === 'customer' ? 'Viewing access' : planLabel(planNow) + ' plan' }}
+        {{ profile?.role === 'customer' ? 'Viewing access' : planLabel(planNow) + ' plan' }}
         <div style="margin-top: 8px"><button class="btn ghost sm" @click="logout">Sign out</button></div>
       </div>
     </aside>
-    <main class="main"><slot /></main>
+    <main class="main">
+      <template v-if="isPartnerRole"><MyTabs v-if="onMy" /><DemoBanner v-else /></template>
+      <slot />
+    </main>
     <nav class="tabbar">
       <NavPill :items="barItems" mobile />
       <button v-if="moreItems.length" type="button" class="morebtn" :class="{ on: moreOpen }" @click="moreOpen = !moreOpen">
@@ -37,15 +40,13 @@ const showShell = computed(() => !!user.value && profile.value?.status === 'acti
 const alertCount = useState<number | null>('alert-count', () => null)
 const db = useDb()
 const { cars: myCars, load: loadMyCars } = useMyCars()
-const roleLabel = computed(() => profile.value?.role === 'customer' ? 'Guest' : profile.value?.role === 'distributor' ? 'Distributor' : profile.value?.role === 'marketing' ? 'Marketing' : 'AP holder')
-const partnerItems = computed<NavItem[]>(() => [
-  { to: '/', label: 'Home', short: 'Home', icon: 'home' },
-  ...(profile.value?.role === 'distributor' ? [{ to: '/network', label: 'My network', short: 'Network', icon: 'users' }] : []),
-  { to: '/earnings', label: 'Earnings', short: 'Earnings', icon: 'costing' },
-  ...(profile.value?.role === 'distributor' ? [{ to: '/team', label: 'My team', short: 'Team', icon: 'customers' }] : []),
-  { to: '/demo', label: 'Demo', short: 'Demo', icon: 'cars' },
-])
-const allItems = computed<NavItem[]>(() => isPartnerRole.value ? partnerItems.value : profile.value?.role === 'customer' ? [{ to: '/', label: 'Home', short: 'Home', icon: 'home' }, { to: '/for-you', label: 'Cars for you', short: 'Cars', icon: 'cars' }, { to: '/referrals', label: 'My referrals', short: 'Referrals', icon: 'users' }] : [
+// distributor and marketing show these screens to customers, so nothing on them says what they are
+const roleLabel = computed(() => profile.value?.role === 'customer' ? 'Guest' : 'AP holder')
+// their own screens (invite links, network, earnings, team, account) sit behind one "My" button
+const MY = ['/my', '/network', '/earnings', '/team', '/account']
+const onMy = computed(() => MY.some((p) => route.path === p || route.path.startsWith(p + '/')))
+const NOT_FOR_PARTNER = ['/upgrade', '/my-plan', '/payments', '/referrals']
+const dealerItems = computed<NavItem[]>(() => profile.value?.role === 'customer' ? [{ to: '/', label: 'Home', short: 'Home', icon: 'home' }, { to: '/for-you', label: 'Cars for you', short: 'Cars', icon: 'cars' }, { to: '/referrals', label: 'My referrals', short: 'Referrals', icon: 'users' }] : [
   { to: '/', label: 'Dashboard', short: 'Home', icon: 'home' },
   { to: '/cars', label: 'Cars', short: 'Cars', icon: 'cars' },
   { to: '/ready-stock', label: 'Ready stock', short: 'Stock', icon: 'cars' },
@@ -63,17 +64,20 @@ const allItems = computed<NavItem[]>(() => isPartnerRole.value ? partnerItems.va
   { to: '/referrals', label: 'My referrals', short: 'Referrals', icon: 'users' },
   { to: '/alerts', label: 'Alerts', short: 'Alerts', icon: 'bell', badge: alertCount.value || null },
 ])
+const allItems = computed<NavItem[]>(() => isPartnerRole.value
+  ? [...dealerItems.value.filter((i) => !NOT_FOR_PARTNER.includes(i.to)), { to: '/my', label: 'My', short: 'My', icon: 'account', match: MY }]
+  : dealerItems.value)
 // phone bottom bar: 4 main pages + a More button that opens the rest
 const moreOpen = ref(false)
 watch(() => route.path, () => { moreOpen.value = false })
 // a dealer's version may not have every extra screen (hub > Membership > Versions)
 const items = computed(() => allItems.value.filter((i) => TOOLS.every((t) => t.path !== i.to || toolOn(t.key))))
-const mainTo = computed(() => isPartnerRole.value ? partnerItems.value.map((i) => i.to) : profile.value?.role === 'customer' ? ['/', '/for-you'] : ['/', '/cars', '/watchlist', hasTier('member') ? '/orders' : '/calculator'])
+const mainTo = computed(() => profile.value?.role === 'customer' ? ['/', '/for-you'] : ['/', '/cars', '/watchlist', hasTier('member') ? '/orders' : '/calculator'])
 const barItems = computed(() => mainTo.value.map((t) => items.value.find((i) => i.to === t)).filter(Boolean) as NavItem[])
-const moreItems = computed(() => (profile.value?.role === 'customer' || isPartnerRole.value ? [] : items.value.filter((i) => !mainTo.value.includes(i.to))))
+const moreItems = computed(() => (profile.value?.role === 'customer' ? [] : items.value.filter((i) => !mainTo.value.includes(i.to))))
 // the number on Alerts, refreshed every minute
 async function loadCounts() {
-  if (profile.value?.role === 'customer' || isPartnerRole.value) return
+  if (profile.value?.role === 'customer') return
   const a = await db.from('notifications').select('id', { count: 'exact', head: true }).is('read_at', null)
   if (a.count != null) alertCount.value = a.count
 }

@@ -46,13 +46,22 @@
               <div class="muted small">One price (fixed, no bidding)</div>
               <div class="price" style="margin-top: 0">{{ car.price_jpy > 0 ? yenf(car.price_jpy) : 'Price not open yet' }}<small v-if="car.price_jpy > 0 && rateNow > 0" class="muted rmsmall"> · RM {{ Math.round(car.price_jpy * rateNow).toLocaleString('en-US') }}</small></div>
             </div>
-            <div v-if="car.price_jpy > 0 && calc?.importMyr != null" class="estb" title="Estimated import price at the One price: the car, agent fee and shipping, duty, port, inland and AP fee"><span>Est. import price</span><b>RM {{ Math.round(calc.importMyr).toLocaleString('en-US') }}</b></div>
+            <div v-if="car.price_jpy > 0 && calc?.importMyr != null" class="estb" title="Estimated import price at the One price: the car, CIF, inland charge, duty, port, inland and AP fee"><span>Est. import price</span><b>RM {{ Math.round(calc.importMyr).toLocaleString('en-US') }}</b></div>
           </div>
           <div v-if="!(car.price_jpy > 0) && car.price_reveal" class="muted small" style="margin-top: 4px">The price opens {{ fmtMytDateTime(car.price_reveal) }} MYT.</div>
           <div class="row wrap" style="gap: 6px; margin-top: 10px; justify-content: flex-start"><span v-if="car.deadline" class="chip ac">offer ends {{ fmtMytDateTime(car.deadline) }} MYT</span><span v-if="rateNow > 0" class="chip ac" title="Exchange rate used on this page (change it in the breakdown)">¥1 = RM {{ rateNow }}</span></div>
           </template>
           <div v-if="!(isLite && isStaff)" :class="isLite ? 'row wrap' : 'actrow'" :style="isLite ? 'gap: 8px; margin-top: 10px; justify-content: flex-start' : ''"><button v-if="!isHub" class="btn ghost sm" :class="{ starred: watching, wstar: !isLite, fav: isLite }" @click="star"><StarIcon v-if="!isLite" :filled="watching" /><svg v-else viewBox="0 0 24 24" :fill="watching ? 'currentColor' : 'none'" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20.5S4.5 16 3 11a4.7 4.7 0 0 1 9-2.3A4.7 4.7 0 0 1 21 11c-1.5 5-9 9.5-9 9.5z" /></svg>{{ watching ? (isLite ? 'In your favourites' : 'On your watchlist') : (isLite ? 'Add to favourites' : 'Watch this car') }}</button><button v-if="isStaff && !isLite" class="btn ghost sm" :class="{ starred: recs?.has(car.id) }" @click="recommend">{{ recs?.has(car.id) ? '✔ Recommended' : '＋ Recommend this car' }}</button></div>
-          <p class="muted small" style="margin-top: 10px">One price cars are sold at the listed price to the first buyer.<template v-if="!canAsk && !canStart"> Ask our team to buy one for you.</template></p>
+          <CarSpecs :specs="specs" :equipment="car.equipment" :features="hasFeature('feature_search') ? feats : []" />
+          <SheetNames :info="car.sheet_info" />
+        </div>
+
+        <ImportCalc cards :car="car" one-price @result="calc = $event" :price-jpy="car.price_jpy || 0" :docket-id="car.docket_id" :lock-price="car.price_jpy > 0" :price-note="car.price_jpy > 0 ? '(the One price; it is fixed)' : '(the price is not open yet: type the price you expect)'" />
+
+        <!-- buying comes last, after the price is understood -->
+        <div class="card">
+          <h2>Buy this car</h2>
+          <p class="muted small" style="margin-top: 0">One price cars are sold at the listed price to the first buyer.<template v-if="!canAsk && !canStart"> Ask our team to buy one for you.</template></p>
           <div v-if="canAsk || canStart" class="buybox">
             <template v-if="myBuy">
               <b>{{ canStart ? 'A buy is open for ' + (myBuy.dealers?.name || 'a dealer') : 'You asked to buy this car' }}</b>
@@ -66,27 +75,6 @@
               <div v-if="buyErr" class="err small">{{ buyErr }}</div>
             </template>
             <div v-else class="muted small">The price is not open yet.</div>
-          </div>
-        </div>
-
-        <div class="card">
-          <h2>Import price breakdown</h2>
-          <ImportCalc :car="car" one-price @result="calc = $event" :price-jpy="car.price_jpy || 0" :docket-id="car.docket_id" :lock-price="car.price_jpy > 0" :price-note="car.price_jpy > 0 ? '(the One price; it is fixed)' : '(the price is not open yet: type the price you expect)'" />
-        </div>
-
-        <div class="card">
-          <h2>Details</h2>
-          <table class="spec">
-            <tr v-for="r in specs" :key="r[0]"><td>{{ r[0] }}</td><td class="r">{{ r[1] }}</td></tr>
-          </table>
-          <div v-if="car.equipment" class="small" style="margin-top: 10px"><span class="muted">Equipment</span><br />{{ car.equipment }}</div>
-          <SheetNames :info="car.sheet_info" />
-        </div>
-
-        <div v-if="feats.length && hasFeature('feature_search')" class="card">
-          <h2>On this car</h2>
-          <div class="row wrap" style="gap: 6px; margin-top: 8px; justify-content: flex-start">
-            <span v-for="f in feats" :key="f.key" class="chip" :title="f.evidence || ''">{{ f.label }}</span>
           </div>
         </div>
       </div>
@@ -113,9 +101,9 @@ async function recommend() { try { await recs?.toggle(car.value.id, true) } catc
 async function star() { try { await watch.toggle(car.value.id, true) } catch (e: any) { err.value = e.message } }
 const car = ref<any>(null), loading = ref(true), err = ref(''), pi = ref(0)
 // ── buying: a dealer asks, or hub staff start a buy for a dealer (it lands in Bid & Buy > Buys) ──
-const { profile } = useAuth()
+const { profile, isPartnerRole } = useAuth()
 const BUY_LABEL: Record<string, string> = { to_buy: 'Waiting for our team to buy it', submitted: 'Submitted to the auction', confirmed: 'Confirmed', rejected: 'Not available (sold already)', cancelled: 'Cancelled' }
-const canAsk = computed(() => profile.value?.role === 'ap_holder')
+const canAsk = computed(() => profile.value?.role === 'ap_holder' || isPartnerRole.value)
 const canStart = computed(() => isHub && isStaff.value)
 const myBuy = ref<any>(null), buyDealer = ref<string | null>(null), buyDealers = ref<any[]>([]), buyNote = ref(''), buyBusy = ref(false), buyErr = ref('')
 async function loadBuy(id: string) {

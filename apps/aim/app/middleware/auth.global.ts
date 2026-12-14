@@ -22,11 +22,12 @@ export default defineNuxtRouteMiddleware(async (to) => {
   if (isStaff.value || isJapan.value) { await signOut(); return navigateTo({ path: '/login', query: { staff: '1' } }, { replace: true }) }
   if (to.path === '/login' || to.path === '/register') return navigateTo('/')
 
-  // marketing and distributor: their own few screens only (the database gives them no dealer data at all)
-  if (isPartnerRole.value && profile.value?.status === 'active') {
-    const own = ['/', '/demo', '/earnings', '/account', ...(profile.value.role === 'distributor' ? ['/network', '/team'] : [])]
-    return own.some((p) => to.path === p || to.path.startsWith(p + '/')) ? undefined : navigateTo('/')
-  }
+  // marketing and distributor: the dealer screens (to show a customer, practice only) plus their own under "My".
+  // No plans, membership, payments or referrals; network and team are the distributor's alone.
+  const under = (list: string[]) => list.some((p) => to.path === p || to.path.startsWith(p + '/'))
+  if (isPartnerRole.value && under(['/upgrade', '/my-plan', '/payments', '/checkout', '/referrals'])) return navigateTo('/')
+  if (under(['/network', '/team']) && profile.value?.role !== 'distributor') return navigateTo('/')
+  if (under(['/my', '/earnings']) && !isPartnerRole.value) return navigateTo('/')
   // a suspended Partner dealer still has their payments and invoices
   if (heldDealer(profile.value) && to.path === '/payments') return
   // signed in, but waiting for approval or suspended
