@@ -32,6 +32,16 @@
           <input v-if="i.id in alloc" v-model="alloc[i.id]" class="pyin" inputmode="numeric" :aria-label="'Amount paid on ' + (i.invoice_no || i.no)" />
         </div>
       </div>
+      <div v-if="sendTo.length" class="card" aria-label="Their account">
+        <h2>3. Send it to</h2>
+        <p v-if="sendTo.length > 1" class="pybad small">These invoices are from different venues with different accounts: make a separate transfer for each.</p>
+        <div v-for="g in sendTo" :key="g.venue" class="pyto">
+          <b>{{ g.venue || g.payee }}</b>
+          <p v-if="!g.banks.length" class="pybad small">No account saved for {{ g.venue || g.payee }}. Use the one printed on the invoice, and add it on <NuxtLink to="/payables/payees" class="ac">Payees</NuxtLink>.</p>
+          <p v-for="b in g.banks" :key="b.id" class="small"><span class="muted">{{ b.purpose }}</span><br />{{ [b.bank_name, b.branch, b.account_type, b.account_no].filter(Boolean).join(' · ') }}<br /><span class="muted">{{ b.account_name }}</span></p>
+        </div>
+        <p class="muted small">Check it against the invoice before you send.</p>
+      </div>
       <div class="card pytot"><span>Invoices add up to</span><b>{{ yen(allocTotal) }}</b>
         <span v-if="amountNum > 0" :class="amountNum === allocTotal ? 'pyok' : 'pybad'">{{ amountNum === allocTotal ? 'Matches the slip ✓' : 'The slip says ' + yen(amountNum) + ' (difference ' + yen(allocTotal - amountNum) + ')' }}</span>
         <span v-if="feeNum" class="muted small">+ bank fee {{ yen(feeNum) }} = {{ yen(amountNum + feeNum) }} leaves the account</span></div>
@@ -51,6 +61,18 @@ const loading = ref(true), err = ref(''), busy = ref(false), up = ref(false)
 const payeeOpts = ref<any[]>([]), allInv = ref<Record<string, any[]>>({}), banks = ref<any[]>([])
 const f = ref<any>({ payee_id: '', bank_account_id: '', paid_on: today, amount: '', fee: '', reference: '', slip_path: '', slip_name: '', note: '' })
 const alloc = ref<Record<string, string>>({})
+const saved = ref<any[]>([])      // payees with their venues and bank accounts
+// their account for each venue among the ticked invoices: the venue's own, else the one saved for all venues
+const sendTo = computed(() => {
+  const p = saved.value.find((x) => x.id === f.value.payee_id); if (!p) return []
+  const names = [...new Set(openInv.value.filter((i) => i.id in alloc.value).map((i) => String(i.venue || '')))]
+  return names.map((venue) => {
+    const id = (p.venues || []).find((v: any) => v.name === venue)?.id
+    const active = (p.banks || []).filter((b: any) => b.active)
+    const own = active.filter((b: any) => id && b.venue_id === id)
+    return { venue, payee: p.name, banks: own.length ? own : active.filter((b: any) => !b.venue_id) }
+  })
+})
 const openInv = computed(() => (allInv.value[f.value.payee_id] || []).filter((i) => Number(i.owed) > 0))
 const allocTotal = computed(() => Object.values(alloc.value).reduce((a, v) => a + num(v), 0))
 const amountNum = computed(() => num(f.value.amount)), feeNum = computed(() => num(f.value.fee))
@@ -63,7 +85,8 @@ async function pickSlip(e: Event) {
   up.value = false
 }
 onMounted(async () => {
-  const [l, b] = await Promise.all([db.rpc('pay_list'), db.rpc('bank_accounts_list')])
+  const [l, b, y] = await Promise.all([db.rpc('pay_list'), db.rpc('bank_accounts_list'), db.rpc('pay_payees_list')])
+  saved.value = (y.data as any[]) || []
   loading.value = false
   const e = l.error || b.error
   if (e) { err.value = /pay_list|bank_accounts_list/.test(e.message) ? 'Run supabase/migrations/143_purchase_invoices.sql and 144_payments_out.sql in the Supabase SQL Editor first.' : e.message; return }
@@ -88,6 +111,7 @@ async function save() {
 .pyal.on { border-color: var(--accent, #ff6a33); background: rgba(255, 106, 51, 0.08) }
 .pyck { display: flex; gap: 10px; align-items: flex-start; cursor: pointer } .pyck span { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere }
 .pyin { text-align: right }
+.pyto { padding: 8px 0; border-top: 1px solid var(--line, #333); overflow-wrap: anywhere } .pyto p { margin: 6px 0 0 }
 .pytot { display: flex; gap: 14px; align-items: center; flex-wrap: wrap } .pytot b { font-size: 20px }
 .pyok { color: var(--ok, #4fc27a) } .pybad { color: var(--bad, #ff5a4f) }
 .pyact { display: flex; gap: 10px; margin: 14px 0; flex-wrap: wrap }
