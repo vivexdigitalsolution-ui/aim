@@ -141,6 +141,9 @@
           <label class="f">Contact name<input v-model="nu.contact_name" /></label>
           <label class="f">Phone<input v-model="nu.phone" /></label>
           <label class="f">WhatsApp<input v-model="nu.whatsapp" /></label>
+          <template v-if="versioned && (nu.role === 'marketing' || nu.role === 'distributor')">
+            <label class="f">Version<select v-model="nu.app_version"><option value="aim">AIM</option><option value="partner">Partner (white)</option></select></label>
+          </template>
           <template v-if="nu.role === 'ap_holder'">
             <label v-if="versioned" class="f">Version<select v-model="nu.app_version"><option value="aim">AIM</option><option value="partner">Partner</option></select></label>
             <label class="f">Bid limit per car (¥, 0 = cannot bid yet)<NumInput v-model="nu.bid_limit_jpy" /></label>
@@ -275,7 +278,7 @@ function openAdd() { nu.value = { email: '', role: 'ap_holder', company_name: ''
 async function addUser() {
   busy.value = true; nuErr.value = ''; nuOk.value = ''
   try {
-    const { data, error } = await db.functions.invoke('create-user', { body: { ...nu.value, redirect_to: (nu.value.role === 'ap_holder' ? outsiderUrl(nu.value.app_version) : location.origin) + '/reset' } })      // a dealer chooses the password on the dealers' site, staff on this one
+    const { data, error } = await db.functions.invoke('create-user', { body: { ...nu.value, redirect_to: (['ap_holder', 'marketing', 'distributor'].includes(nu.value.role) ? outsiderUrl(nu.value.app_version) : location.origin) + '/reset' } })      // a dealer chooses the password on the dealers' site, staff on this one
     if (error) { let m = error.message; try { const b = await (error as any).context?.json?.(); if (b?.error) m = b.error } catch { /* keep */ } throw new Error(m) }
     if (data?.error) throw new Error(data.error)
     // an older copy of the account function does not know the Japan role and would make a dealer instead

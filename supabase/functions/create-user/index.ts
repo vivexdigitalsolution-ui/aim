@@ -55,10 +55,15 @@ Deno.serve(async (req) => {
       if (b.contact_name) patch.contact_name = b.contact_name
       if (role === 'marketing') patch.distributor_id = distCaller || b.distributor_id || null
     }
+    // dealers, marketing and distributors each follow a version (AIM black or Partner white); a marketing person a distributor adds gets the distributor's
+    {
+      let v = b.app_version
+      if (distCaller) v = (await admin.from('profiles').select('app_version').eq('id', distCaller).maybeSingle()).data?.app_version
+      if ((role === 'ap_holder' || role === 'marketing' || role === 'distributor') && (v === 'aim' || v === 'partner')) patch.app_version = v
+    }
     if (role === 'ap_holder') {
       if (Number(b.bid_limit_jpy) > 0) patch.bid_limit_jpy = Number(b.bid_limit_jpy)
       if (b.fee_rule_id) patch.fee_rule_id = b.fee_rule_id
-      if (b.app_version === 'aim' || b.app_version === 'partner') patch.app_version = b.app_version
     }
     const up = await admin.from('profiles').update(patch).eq('id', inv.data.user.id)
     if (up.error) return reply(400, { error: 'The invitation was sent but the account could not be set up: ' + up.error.message })

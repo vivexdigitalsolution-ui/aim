@@ -35,7 +35,7 @@ export function useLook() {
     if (cfg.hub === true) return 'aim'
     if (cfg.appKind === 'lite') return 'partner'
     const p = profile.value
-    if (p) return p.role === 'ap_holder' && p.app_version === 'partner' ? 'partner' : 'aim'
+    if (p) return ['ap_holder', 'marketing', 'distributor'].includes(p.role) && p.app_version === 'partner' ? 'partner' : 'aim'      // dealers, marketing and distributors follow the version on their account
     return arrived.value
   })
   const isPartner = computed(() => look.value === 'partner')
