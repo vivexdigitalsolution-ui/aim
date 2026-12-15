@@ -1,6 +1,6 @@
 <template>
   <DashCustomer v-if="profile?.role === 'customer'" />
-  <DashPartner v-else-if="isPartner" />
+  <div v-else-if="isPartner" class="phome"><DashPartner /></div>
   <div v-else><MoneyWarning /><DashAp /></div>
 </template>
 
@@ -10,3 +10,7 @@
 const { profile } = useAuth()
 const { isPartner } = useLook()
 </script>
+
+<style scoped>
+.phome { max-width: 1320px; margin: 0 auto; }
+</style>

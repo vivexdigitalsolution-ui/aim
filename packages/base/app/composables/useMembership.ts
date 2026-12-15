@@ -47,12 +47,13 @@ export function useMembership() {
   // what this dealer's version sells, and for how much. Before database update 88 there are no rules: everything as listed.
   const sold = (id: string) => id === 'free' || !rules.value || rules.value.plans_for_sale.includes(id)
   const yearly = computed(() => rules.value?.yearly_on !== false)
-  const monthPrice = (p: Plan) => Number(rules.value?.month_price ?? p.price_month)
+  // a version's own prices are for Pro; Business sells at its list price
+  const monthPrice = (p: Plan) => Number((p.id === 'member' ? rules.value?.month_price : null) ?? p.price_month)
   /** The first subscription when it differs from a normal month (Partner: 2 months at once). */
   function firstPeriod(p: Plan): { months: number; price: number } | null {
     const r = rules.value
     if (!r || !renewal.value?.first || p.id === 'free' || !sold(p.id)) return null
-    const price = Number(r.first_price ?? monthPrice(p) * r.first_months)
+    const price = Number((p.id === 'member' ? r.first_price : null) ?? monthPrice(p) * r.first_months)
     return r.first_months > 1 || price !== monthPrice(p) ? { months: r.first_months, price } : null
   }
   /** Renewal is shut until a car is bought in the period. */

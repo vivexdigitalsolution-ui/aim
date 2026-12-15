@@ -15,7 +15,7 @@
           <h2>Auction sheet</h2>
           <a :href="car.sheet_url" target="_blank" rel="noopener"><img :src="car.sheet_url" class="sheet" loading="lazy" alt="Auction sheet" /></a>
         </div>
-        <PosterCard v-if="(isLite || isHub) && isStaff" :car="{ ...car, model: fullName, grade: car.auction_grade }" one-price :est="calc?.importMyr ?? null" style="margin-top: 14px; display: block" />
+        <PosterCard v-if="isHub && isStaff" :car="{ ...car, model: fullName, grade: car.auction_grade }" one-price :est="calc?.importMyr ?? null" style="margin-top: 14px; display: block" />
       </div>
 
       <div class="grid" style="align-content: start">
@@ -26,21 +26,6 @@
         <div class="card">
           <div class="muted small">{{ car.venue }}<template v-if="isStaff"> · <b title="Where this car was found (staff only)">{{ car.source === 'asnet' ? 'ASNET' : 'USS' }}</b></template> · One price</div>
           <h1 style="margin-top: 4px">{{ car.brand }} {{ fullName }}</h1>
-          <template v-if="isLite">
-          <div class="toprow">
-            <div v-if="car.price_jpy > 0 && calc?.importMyr != null">
-              <div class="muted small" title="Estimated import price at the One price">Est. import price</div>
-              <div class="price" style="margin-top: 0">RM {{ Math.round(calc.importMyr).toLocaleString('en-US') }}</div>
-              <div class="sp2">One price <span>{{ shown(car.price_jpy) }}</span></div>
-            </div>
-            <div v-else><div class="muted small">One price (fixed, no bidding)</div><div class="price" style="margin-top: 0">{{ car.price_jpy > 0 ? shown(car.price_jpy) : 'Price not open yet' }}</div></div>
-            <div class="cur" role="group" aria-label="Currency"><button :class="{ on: cur === 'RM' }" @click="setCur('RM')">RM</button><button :class="{ on: cur === 'JPY' }" @click="setCur('JPY')">¥</button></div>
-          </div>
-          <div v-if="car.price_jpy > 0" class="muted small">{{ cur === 'JPY' ? rm(car.price_jpy) : '¥' + car.price_jpy.toLocaleString('en-US') }}<template v-if="rate"> at ¥1 = RM {{ rate }}</template></div>
-          <div v-else-if="car.price_reveal" class="muted small">The price opens {{ fmtMytDateTime(car.price_reveal) }} MYT.</div>
-          <div class="row wrap" style="gap: 6px; margin-top: 10px; justify-content: flex-start"><span v-if="car.deadline" class="chip ac">offer ends {{ fmtMytDateTime(car.deadline) }} MYT</span></div>
-          </template>
-          <template v-else>
           <div class="toprow">
             <div>
               <div class="muted small">One price (fixed, no bidding)</div>
@@ -50,8 +35,7 @@
           </div>
           <div v-if="!(car.price_jpy > 0) && car.price_reveal" class="muted small" style="margin-top: 4px">The price opens {{ fmtMytDateTime(car.price_reveal) }} MYT.</div>
           <div class="row wrap" style="gap: 6px; margin-top: 10px; justify-content: flex-start"><span v-if="car.deadline" class="chip ac">offer ends {{ fmtMytDateTime(car.deadline) }} MYT</span><span v-if="rateNow > 0" class="chip ac" title="Exchange rate used on this page (change it in the breakdown)">¥1 = RM {{ rateNow }}</span></div>
-          </template>
-          <div v-if="!(isLite && isStaff)" :class="isLite ? 'row wrap' : 'actrow'" :style="isLite ? 'gap: 8px; margin-top: 10px; justify-content: flex-start' : ''"><button v-if="!isHub && watch.on.value" class="btn ghost sm" :class="{ starred: watching, wstar: !isLite, fav: isLite }" @click="star"><StarIcon v-if="!isLite" :filled="watching" /><svg v-else viewBox="0 0 24 24" :fill="watching ? 'currentColor' : 'none'" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20.5S4.5 16 3 11a4.7 4.7 0 0 1 9-2.3A4.7 4.7 0 0 1 21 11c-1.5 5-9 9.5-9 9.5z" /></svg>{{ watching ? (isLite ? 'In your favourites' : 'On your watchlist') : (isLite ? 'Add to favourites' : 'Watch this car') }}</button><button v-if="isStaff && !isLite" class="btn ghost sm" :class="{ starred: recs?.has(car.id) }" @click="recommend">{{ recs?.has(car.id) ? '✔ Recommended' : '＋ Recommend this car' }}</button></div>
+          <div class="actrow"><button v-if="!isHub && watch.on.value" class="btn ghost sm wstar" :class="{ starred: watching }" @click="star"><StarIcon :filled="watching" />{{ watching ? 'On your watchlist' : 'Watch this car' }}</button><button v-if="isStaff" class="btn ghost sm" :class="{ starred: recs?.has(car.id) }" @click="recommend">{{ recs?.has(car.id) ? '✔ Recommended' : '＋ Recommend this car' }}</button></div>
           <CarSpecs :specs="specs" :equipment="car.equipment" :features="hasFeature('feature_search') ? feats : []" />
           <SheetNames :info="car.sheet_info" />
         </div>
@@ -89,14 +73,13 @@ const db = useDb()
 const route = useRoute()
 const { rate, loadRate, rm } = useRate()
 const { hasFeature, isStaff } = useAuth()
-const isLite = useLook().isPartner.value      // the Partner version: its wording and its own import fee defaults
 const isHub = useRuntimeConfig().public.hub === true
 const watch = useWatch()
 const calc = ref<{ importMyr: number | null; rate: number } | null>(null)      // from the breakdown: the estimate and the rate in use (a typed rate moves every RM figure)
 const rateNow = computed(() => calc.value?.rate || rate.value || 0)
 const yenf = (jpy: number) => '¥' + Math.round(jpy).toLocaleString('en-US')
 const watching = computed(() => !!car.value && watch.has(car.value.id))
-const recs = isStaff.value && !isLite ? useRecommend() : null      // staff, aim only
+const recs = isStaff.value ? useRecommend() : null      // staff, aim only
 async function recommend() { try { await recs?.toggle(car.value.id, true) } catch (e: any) { err.value = e.message } }
 async function star() { try { await watch.toggle(car.value.id, true) } catch (e: any) { err.value = e.message } }
 const car = ref<any>(null), loading = ref(true), err = ref(''), pi = ref(0)

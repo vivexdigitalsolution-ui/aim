@@ -42,14 +42,14 @@
           :car-myr="pricing.bodyMyr" :car-note="priceNote?.replace(/^\(|\)$/g, '')" :car-locked="lockPrice"
           :cif-standard="standardCif" :cif-car-fee="carFee" :cif-myr="pricing.agentMyr" :cif-included="cifIncluded"
           :far-myr="farMyr" :duty-myr="duty?.dutyMyr ?? null" :duty-note="duty?.multiplier ? Math.round(duty.multiplier * 10000) / 100 + '%' : ''"
-          :inland-name="L.inland" :total="total" />
+          inland-name="Inland transfer" :total="total" />
         <div v-if="total == null" class="muted small" style="margin-top: 10px">{{ !docket ? 'Choose a docket to see the duty and the import price.' : !price ? 'Type the car price.' : !regMonth ? 'Choose the month first registered.' : 'The duty could not be worked out for this docket.' }}</div>
         <div class="ratebar">
           <span class="inbox wide grow"><span class="sy">Exchange rate ¥1 = RM</span><NumInput v-model="rateIn" decimal class="fee rateinp" aria-label="Exchange rate, RM for ¥1" /></span>
           <button v-if="!customRate" class="btn ghost sm tog" title="Round the rate up to 3 decimals, e.g. 0.026465 becomes 0.027" @click="roundRate">Round up</button>
           <button v-else class="btn ghost sm tog" @click="customRate = null">Back to {{ rate }}</button>
         </div>
-        <p class="muted small" style="margin-top: 8px">An estimate at ¥1 = RM {{ rateUsed }}. CIF, inland charge, port, {{ L.inland.toLowerCase() }} and AP fee are yours to change. Recon and prep are not included. The real duty is set by Customs.</p>
+        <p class="muted small" style="margin-top: 8px">An estimate at ¥1 = RM {{ rateUsed }}. CIF, inland charge, port, inland transfer and AP fee are yours to change. Recon and prep are not included. The real duty is set by Customs.</p>
       </div>
     </template>
   </div>
@@ -78,8 +78,6 @@ async function saveType() {
     vtNote.value = error ? 'Could not save: ' + error.message : 'Saved for every car of this model. Run node recalc-duty.js to update the saved duty of the open cars.'
   } finally { vtBusy.value = false }
 }
-const isLite = useLook().isPartner.value      // the Partner version: its wording and its own import fee defaults
-const L = isLite ? { inland: 'Carrier fee' } : { inland: 'Inland transfer' }
 const farJpy = ref<number | null>(0)      // inland charge in Japan for a car far from the port: typed for this car, not saved
 const customRate = ref<number | null>(null)      // a rate typed here (e.g. the rate you really pay); empty = the live rate
 const rateUsed = computed(() => (customRate.value && customRate.value > 0 ? customRate.value : rate.value))
@@ -149,7 +147,6 @@ onMounted(async () => {
     if (error) throw error
     ref_.value = { dockets: (data.dockets || []).map((d: any) => ({ ...d, amt_12m_24m: n(d.amt_12m_24m), amt_24m_36m: n(d.amt_24m_36m), amt_36m_48m: n(d.amt_36m_48m), amt_48m_60m: n(d.amt_48m_60m), amt_60m_plus: n(d.amt_60m_plus) })), rates: (data.rates || []).map((r: any) => ({ ...r, multiplier: Number(r.multiplier) })), currencies: data.currencies || [] }
     rate.value = Number(data.jpy_rate) || 0; port.value = Number(data.port_myr) || 0; inland.value = Number(data.inland_myr) || 0; apFee.value = Number(data.ap_fee_myr) || 0
-    if (isLite) { const lf = (await db.rpc('import_fees_lite')).data; if (lf) { port.value = Number(lf.effective.port_myr) || 0; inland.value = Number(lf.effective.inland_myr) || 0; apFee.value = Number(lf.effective.ap_fee_myr) || 0 } }
     const byId = props.docketId ? ref_.value.dockets.find((d) => d.id === props.docketId) : null
     if (byId) docket.value = byId
     else { const p = docketPool(ref_.value.dockets, props.car).pool; if (p.length === 1) docket.value = p[0]!; else picking.value = true }

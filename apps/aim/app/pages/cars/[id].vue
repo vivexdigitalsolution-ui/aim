@@ -42,7 +42,7 @@
           </div>
           <div style="margin-top: 14px">
             <NuxtLink v-if="showMargin" :to="`/margin?lot=${car.id}`" class="btn" style="display: inline-flex; align-items: center; text-decoration: none">See the margin</NuxtLink>
-            <div v-else-if="!isPartner && !hasFeature('margin_tools')" class="muted small">Margin, the Malaysian market price and bidding are part of a paid plan. <NuxtLink to="/upgrade" class="ac">See the plans</NuxtLink></div>
+            <div v-else-if="!hasFeature('margin_tools')" class="muted small">Margin, the Malaysian market price and bidding are part of a paid plan. <NuxtLink to="/upgrade" class="ac">See the plans</NuxtLink></div>
           </div>
           <CarSpecs :specs="specs" :equipment="car.equipment" :features="hasFeature('feature_search') ? features : []" />
           <div v-if="car.notes_en || car.notes" style="margin-top: 12px"><div class="muted small">Seller notes</div><div>{{ car.notes_en || car.notes }}</div></div>
@@ -62,7 +62,7 @@
           </div>
           <div class="muted small">{{ recBid.basis }}. A guide, not a promise: check the sheet for changes made to a car, which past sales do not record.</div>
           <PriceSales v-if="isStaff" :car="car" :rec="recBid" />
-          <NuxtLink v-if="!isPartner && !hasFeature('margin_tools')" to="/upgrade" class="small ac" style="display: inline-block; margin-top: 6px">See the import cost and margin with a paid plan</NuxtLink>
+          <NuxtLink v-if="!hasFeature('margin_tools')" to="/upgrade" class="small ac" style="display: inline-block; margin-top: 6px">See the import cost and margin with a paid plan</NuxtLink>
         </div>
         <div v-else-if="recNone" class="card">
           <h2>Past auction prices</h2>
@@ -70,8 +70,6 @@
           <div class="muted small">No past sale has the same model and trim, chassis code and auction score within 1 year of this car, so no price is suggested.</div>
         </div>
 
-        <!-- Partner without the paid figures: the import price from the car's docket, as in the Partner app -->
-        <ImportCalc v-if="isPartner && !hasFeature('margin_tools')" cards :car="car" :price-jpy="recJpy || (car.start_price_jpy > 0 ? car.start_price_jpy : 0)" :docket-id="null" price-note="(change it to try another price)" />
 
         <template v-if="hasFeature('margin_tools')">
           <template v-if="costMsg || selfCalc">
@@ -116,7 +114,7 @@
               <h2>Import price breakdown</h2>
               <ImportBreakdown v-model:car-jpy="bodyJpy" v-model:cif="cifIn" v-model:far="farJpy" v-model:port="portIn" v-model:inland="inlandIn" v-model:ap-fee="apFeeIn"
                 :car-myr="pricing.bodyMyr" :car-note="priceBasis.replace(/^\(|\)$/g, '')" :cif-standard="standardCif" :cif-myr="pricing.agentMyr"
-                :far-myr="farMyr" :duty-myr="dutyMyr" :inland-name="isPartner ? 'Carrier fee' : 'Inland transfer'" :total="total" :extra="marketRowsShown" />
+                :far-myr="farMyr" :duty-myr="dutyMyr" inland-name="Inland transfer" :total="total" :extra="marketRowsShown" />
               <div class="ratebar">
                 <span class="inbox wide grow"><span class="sy">Exchange rate ¥1 = RM</span><NumInput v-model="rateIn" decimal class="fee rateinp" aria-label="Exchange rate, RM for ¥1" /></span>
                 <button v-if="!customRate" class="btn ghost sm" title="Round the rate up to 3 decimals, e.g. 0.026465 becomes 0.027" @click="roundRate">Round up</button>
@@ -153,12 +151,12 @@ const router = useRouter()
 function back() { if (import.meta.client && (window.history.state as any)?.back) router.back(); else navigateTo('/cars') }
 const now = useNow()
 const { hasFeature, hasTier, isStaff, isPartnerRole, user, profile } = useAuth()
-const { isPartner, toolOn } = useLook()
+const { toolOn } = useLook()
 // margin figures: part of the plan AND switched on for the dealer's version
 const showMargin = computed(() => hasFeature('margin_tools') && toolOn('margin'))
 const isHub = useRuntimeConfig().public.hub === true      // the staff app: no watchlist, and the poster to send out
 // a dealer bids on the car page: every Partner dealer (the database checks the limit), AIM dealers with a paid plan
-const canBid = computed(() => !isHub && useAimAccess().isOpen('orders') && (profile.value?.role === 'ap_holder' || isPartnerRole.value) && (isPartner.value || hasTier('member')))
+const canBid = computed(() => !isHub && useAimAccess().isOpen('orders') && (profile.value?.role === 'ap_holder' || isPartnerRole.value) && hasTier('member'))
 const { rate, loadRate, rm } = useRate()
 const watch = useWatch()
 const watching = computed(() => !!car.value && watch.has(car.value.id))

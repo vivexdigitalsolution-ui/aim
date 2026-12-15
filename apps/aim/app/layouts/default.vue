@@ -1,9 +1,9 @@
 <template>
   <div v-if="!showShell" class="authshell"><slot /></div>
-  <PartnerShell v-else-if="isPartner"><slot /></PartnerShell>
   <div v-else class="shell">
     <aside class="side">
-      <div class="brand"><div class="logo">AIM</div><div><b>Auction Import Margin</b><small>{{ roleLabel }}</small></div></div>
+      <div v-if="isPartner" class="brand"><div class="logo">PAW</div><div><b>PAW-J Partner</b><small>{{ roleLabel }}</small></div></div>
+      <div v-else class="brand"><div class="logo">AIM</div><div><b>Auction Import Margin</b><small>{{ roleLabel }}</small></div></div>
       <NavPill :items="items" />
       <div class="sidefoot">
         <NuxtLink to="/account" class="acctlink"><b>{{ profile?.company_name || profile?.contact_name || profile?.email }}</b><small>My account</small></NuxtLink>
@@ -42,7 +42,7 @@ const alertCount = useState<number | null>('alert-count', () => null)
 const db = useDb()
 const { cars: myCars, load: loadMyCars } = useMyCars()
 // distributor and marketing show these screens to customers, so nothing on them says what they are
-const roleLabel = computed(() => profile.value?.role === 'customer' ? 'Guest' : 'AP holder')
+const roleLabel = computed(() => profile.value?.role === 'customer' ? 'Guest' : isPartner.value ? 'Dealer' : 'AP holder')
 // their own screens (invite links, network, earnings, team, account) sit behind one "My" button
 const MY = ['/my', '/network', '/earnings', '/team', '/account']
 const onMy = computed(() => MY.some((p) => route.path === p || route.path.startsWith(p + '/')))
@@ -64,6 +64,7 @@ const dealerItems = computed<NavItem[]>(() => profile.value?.role === 'customer'
   { to: '/payments', label: 'My payments', short: 'Payments', icon: 'costing' },
   { to: '/referrals', label: 'My referrals', short: 'Referrals', icon: 'users' },
   { to: '/alerts', label: 'Alerts', short: 'Alerts', icon: 'bell', badge: alertCount.value || null },
+  ...(isPartner.value ? [{ to: '/about', label: 'About PAW-J', short: 'About PAW-J', icon: 'info' }] : []),
 ])
 const allItems = computed<NavItem[]>(() => isPartnerRole.value
   ? [...dealerItems.value.filter((i) => !NOT_FOR_PARTNER.includes(i.to)), { to: MY.find(openPath)!, label: 'My', short: 'My', icon: 'account', match: MY }]      // the first of their own screens that is on (Account always is)
@@ -106,10 +107,10 @@ async function logout() { await signOut(); await navigateTo('/login') }
   .moreitem:active { background: var(--s3); } .moreitem.out { color: var(--bad); }
   .moreitem .mi { width: 44px; height: 44px; border-radius: 14px; background: var(--s3); display: grid; place-items: center; color: var(--ac); } .moreitem.out .mi { color: var(--bad); }
   .moreitem .mi :deep(svg) { width: 22px; height: 22px; }
-  .moreitem .mlk { position: absolute; top: 4px; left: calc(50% + 6px); width: 20px; height: 20px; border-radius: 50%; background: var(--ac); color: #1a0b05; display: grid; place-items: center; border: 2px solid var(--s2); }
+  .moreitem .mlk { position: absolute; top: 4px; left: calc(50% + 6px); width: 20px; height: 20px; border-radius: 50%; background: var(--ac); color: var(--onac, #1a0b05); display: grid; place-items: center; border: 2px solid var(--s2); }
   .moreitem .mlk :deep(svg) { width: 11px; height: 11px; stroke-width: 2.4; }
   .moreitem .ml { font-size: 11.5px; line-height: 1.2; color: var(--tx); overflow-wrap: anywhere; }
-  .moreitem .n { position: absolute; top: 4px; right: 14px; font-size: 10px; background: var(--ac); color: #1a0b05; border-radius: 20px; padding: 1px 6px; font-weight: 700; }
+  .moreitem .n { position: absolute; top: 4px; right: 14px; font-size: 10px; background: var(--ac); color: var(--onac, #1a0b05); border-radius: 20px; padding: 1px 6px; font-weight: 700; }
 }
 .acctlink { display: block; text-decoration: none; color: inherit; }
 .acctlink small { display: block; color: var(--mu); font-size: 11px; }

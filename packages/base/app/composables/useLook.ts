@@ -1,4 +1,4 @@
-// One outsider app, two looks. A dealer's look and extra screens follow the version on their account (database updates 88, 89);
+// One outsider app, two looks: the same screens in the AIM colours or in the white Partner colours. A dealer's look follows the version on their account (database updates 88, 89);
 // before signing in, the Partner look is used for visitors who came from partner.paw-j.com. Staff and walk-in viewers see AIM.
 export type Look = 'aim' | 'partner'
 export type Tool = 'today' | 'margin' | 'explorer' | 'history' | 'buylist' | 'preferences' | 'requests' | 'alerts'
@@ -54,8 +54,5 @@ export function useLook() {
     toolsFor.value = key
   }
   const toolOn = (t: Tool) => tools.value === null || tools.value.includes(t)
-  /** The saved import fees of this look: AIM and Partner keep their own shared defaults. */
-  const feesRpc = () => (isPartner.value ? 'import_fees_lite' : 'import_fees')
-
-  return { look, isPartner, tools, loadTools, toolOn, feesRpc }
+  return { look, isPartner, tools, loadTools, toolOn }
 }

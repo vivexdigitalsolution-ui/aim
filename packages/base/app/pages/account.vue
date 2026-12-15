@@ -102,11 +102,9 @@ async function pushOn() { pushBusy.value = true; pushErr.value = ''; try { await
 async function pushOff() { pushBusy.value = true; try { await push.disable() } catch (e: any) { pushErr.value = e.message } finally { pushBusy.value = false } }
 // ── import costs: staff set the team default (calc_presets), an AP holder keeps their own (empty = team default) ──
 const fees = reactive<{ port: number | string | null; inland: number | string | null; apFee: number | string | null }>({ port: null, inland: null, apFee: null })
-const isLite = useLook().isPartner.value      // the Partner version: its wording and its own import fee defaults
-// lite (PAW-J Partner): its own wording, its own shared defaults (all 0 until staff set them) kept apart from the full app's
-const L = isLite ? { inland: 'Carrier fee', agent: 'CIF' } : { inland: 'Inland transfer', agent: 'Agent fee & shipping' }
-const FEE_KEYS = isLite ? ['lite_port_myr', 'lite_inland_myr', 'lite_ap_fee_myr'] : ['offer_port_myr', 'offer_inland_myr', 'offer_ap_fee_myr']
-const FEE_DEF = isLite ? [0, 0, 0] : [2500, 250, 10500]
+const L = { inland: 'Inland transfer', agent: 'Agent fee & shipping' }
+const FEE_KEYS = ['offer_port_myr', 'offer_inland_myr', 'offer_ap_fee_myr']
+const FEE_DEF = [2500, 250, 10500]
 const shared = reactive({ port_myr: FEE_DEF[0]!, inland_myr: FEE_DEF[1]!, ap_fee_myr: FEE_DEF[2]! })
 const busyF = ref(false), msgF = ref(''), okF = ref(false)
 const numOrNull = (v: unknown) => (v === '' || v === null || v === undefined || Number.isNaN(Number(v)) ? null : Number(v))
@@ -116,7 +114,7 @@ async function loadFees() {
     const m = Object.fromEntries((data || []).map((r: any) => [r.preset_key, Number(r.amount)]))
     fees.port = m[FEE_KEYS[0]!] ?? FEE_DEF[0]!; fees.inland = m[FEE_KEYS[1]!] ?? FEE_DEF[1]!; fees.apFee = m[FEE_KEYS[2]!] ?? FEE_DEF[2]!
   } else if (isDealerView.value) {
-    const { data } = await db.rpc(isLite ? 'import_fees_lite' : 'import_fees')
+    const { data } = await db.rpc('import_fees')
     if (data) { Object.assign(shared, data.shared); fees.port = data.mine.port_myr; fees.inland = data.mine.inland_myr; fees.apFee = data.mine.ap_fee_myr }
   }
 }

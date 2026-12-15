@@ -120,7 +120,7 @@ import { trimmedName, featureLabel, CATALOG, timeLeft, closesInfo, closingTimeTe
 const db = useDb()
 const now = useNow()
 const { hasFeature, isStaff, isCustomer } = useAuth()
-const { toolOn, feesRpc } = useLook()
+const { toolOn } = useLook()
 const isHub = useRuntimeConfig().public.hub === true      // the staff app has no watchlist or saved preferences
 const route = useRoute()
 const { rate, loadRate } = useRate()
@@ -190,7 +190,7 @@ const canImp = ref(true), cardTick = ref(0)
 const nn = (v: unknown) => (v === null || v === undefined ? null : Number(v))
 async function loadImpRef() {
   if (dutyRef.value && cardFees.value) return
-  const [r, f] = await Promise.all([db.rpc('car_duty_reference'), db.rpc(feesRpc())])
+  const [r, f] = await Promise.all([db.rpc('car_duty_reference'), db.rpc('import_fees')])
   if (r.error) throw r.error
   const d = r.data
   dutyRef.value = { dockets: (d.dockets || []).map((x: any) => ({ ...x, amt_12m_24m: nn(x.amt_12m_24m), amt_24m_36m: nn(x.amt_24m_36m), amt_36m_48m: nn(x.amt_36m_48m), amt_48m_60m: nn(x.amt_48m_60m), amt_60m_plus: nn(x.amt_60m_plus) })), rates: (d.rates || []).map((x: any) => ({ ...x, multiplier: Number(x.multiplier) })), currencies: d.currencies || [] }

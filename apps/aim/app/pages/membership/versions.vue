@@ -1,7 +1,7 @@
 <template>
   <div style="max-width: 980px">
     <h1>Membership</h1>
-    <p class="sub">AIM is the pro version, Partner the lite version. Changes apply to new periods; paid time is never cut.</p>
+    <p class="sub">The two versions have the same screens in different colours; the membership rules can differ. Changes apply to new periods; paid time is never cut.</p>
     <nav class="mtabs"><NuxtLink to="/membership">Members</NuxtLink><NuxtLink to="/membership/settings">Plan settings</NuxtLink><NuxtLink to="/membership/versions" class="on" aria-current="page">Versions</NuxtLink></nav>
     <div v-if="err" class="err" style="margin-bottom: 12px">{{ err }}</div>
     <div v-if="loading" class="muted"><span class="spin" aria-hidden="true"></span>Loading ...</div>
@@ -18,13 +18,13 @@
               <tr class="group"><td colspan="3"><b>{{ g.title }}</b></td></tr>
               <tr v-for="row in g.rows" :key="row.key">
                 <td>{{ row.label }}<div v-if="row.note" class="muted small">{{ row.note }}</div></td>
-                <td v-for="(v, i) in VERSIONS" :key="v.key" :class="['c' + i, { differs: v.key === 'partner' && differs(row) }]">
+                <td v-if="row.type === 'fee'" colspan="2"><input v-model="fee[row.key]" inputmode="decimal" :aria-label="row.label" /></td>
+                <td v-for="(v, i) in row.type === 'fee' ? [] : VERSIONS" :key="v.key" :class="['c' + i, { differs: v.key === 'partner' && differs(row) }]">
                   <input v-if="row.type === 'tick'" v-model="form[v.key][row.key]" type="checkbox" :aria-label="`${v.name}: ${row.label}`" />
                   <input v-else-if="row.type === 'tool'" type="checkbox" :checked="form[v.key].tools.includes(row.tool)" :aria-label="`${v.name}: ${row.label}`" @change="flip(v.key, row.tool!)" />
-                  <span v-else-if="row.type === 'words'">{{ v.key === 'aim' ? row.aim : row.partner }}</span>
                   <select v-else-if="row.type === 'end'" v-model="form[v.key][row.key]" :aria-label="`${v.name}: ${row.label}`"><option value="free">Move to Free</option><option value="suspend">Suspend account</option></select>
                   <span v-else-if="row.type === 'plans'" class="plans"><label v-for="p in paid" :key="p.id" class="mcheck"><input type="checkbox" :checked="form[v.key].plans_for_sale.includes(p.id)" :aria-label="`${v.name} sells ${p.name}`" @change="sell(v.key, p.id)" />{{ p.name }}</label></span>
-                  <input v-else v-model="form[v.key][row.key]" :inputmode="row.type === 'money' || row.type === 'fee' ? 'decimal' : 'numeric'" :placeholder="row.empty" :aria-label="`${v.name}: ${row.label}`" />
+                  <input v-else v-model="form[v.key][row.key]" :inputmode="row.type === 'money' ? 'decimal' : 'numeric'" :placeholder="row.empty" :aria-label="`${v.name}: ${row.label}`" />
                 </td>
               </tr>
             </template>
@@ -40,12 +40,14 @@
 <script setup lang="ts">
 type Key = 'aim' | 'partner'
 const db = useDb()
+// one set of default fees for everyone
+const fee = reactive<Record<string, string>>({ port: '', inland: '', apFee: '' })
 const { isAdmin, plans, loadPlans } = useAuth()
 const loading = ref(true), busy = ref(false), err = ref(''), done = ref(''), form = ref<any>(null), col = ref(1)
 const appDays = ref('')
 const VERSIONS: { key: Key; name: string }[] = [{ key: 'aim', name: 'AIM' }, { key: 'partner', name: 'Partner' }]
 const paid = computed(() => plans.value.filter((p) => p.id !== 'free'))
-interface Row { key: string; label: string; type: string; empty?: string; note?: string; tool?: string; aim?: string; partner?: string }
+interface Row { key: string; label: string; type: string; empty?: string; note?: string; tool?: string }
 const GROUPS = computed<{ title: string; rows: Row[] }[]>(() => [
   { title: 'Membership', rows: [
     { key: 'trial_on', label: 'Offer a free trial', type: 'tick' },
@@ -54,8 +56,8 @@ const GROUPS = computed<{ title: string; rows: Row[] }[]>(() => [
     { key: 'plans_for_sale', label: 'Plans for sale', type: 'plans' },
     { key: 'yearly_on', label: 'Yearly plan', type: 'tick' },
     { key: 'first_months', label: 'First subscription (months)', type: 'whole', empty: '' },
-    { key: 'first_price', label: 'First subscription price (RM)', type: 'money', empty: 'Monthly × months' },
-    { key: 'month_price', label: 'Monthly price after that (RM)', type: 'money', empty: 'List price' },
+    { key: 'first_price', label: 'Pro: first subscription price (RM)', type: 'money', empty: 'Monthly × months' },
+    { key: 'month_price', label: 'Pro: monthly price after that (RM)', note: 'Business always sells at its list price.', type: 'money', empty: 'List price' },
     { key: 'offer_on', label: 'Launch offer may be used', type: 'tick' },
   ] },
   { title: 'Renewal and suspension', rows: [
@@ -66,22 +68,19 @@ const GROUPS = computed<{ title: string; rows: Row[] }[]>(() => [
     { key: 'inactive_days', label: 'Suspend non-paying dealer after days with no order', type: 'whole', empty: appDays.value ? `${appDays.value} (app setting)` : 'App setting' },
   ] },
   ...(hasTools.value ? [{ title: 'Extra screens', rows: TOOLS.map((t) => ({ key: 'tool_' + t.key, label: t.label, type: 'tool', tool: t.key })) }] : []),
-  { title: 'Fees and wording', rows: [
+  { title: 'Default import fees (both versions)', rows: [
     { key: 'port', label: 'Default port fee (RM)', type: 'fee' },
     { key: 'inland', label: 'Default inland / carrier fee (RM)', type: 'fee' },
     { key: 'apFee', label: 'Default AP fee (RM)', type: 'fee' },
-    { key: 'w1', label: 'Name for the agent fee', type: 'words', aim: 'Agent fee & shipping', partner: 'CIF' },
-    { key: 'w2', label: 'Name for the inland fee', type: 'words', aim: 'Inland transfer', partner: 'Carrier fee' },
   ] },
 ])
 const hasTools = ref(false)
 const FEE: Record<string, string> = { port: 'port_myr', inland: 'inland_myr', apFee: 'ap_fee_myr' }
-const FEE_DEF: Record<Key, Record<string, number>> = { aim: { port: 2500, inland: 250, apFee: 10500 }, partner: { port: 0, inland: 0, apFee: 0 } }
-const preset = (v: Key, k: string) => (v === 'aim' ? 'offer_' : 'lite_') + FEE[k]
+const FEE_DEF: Record<string, number> = { port: 2500, inland: 250, apFee: 10500 }
+const preset = (k: string) => 'offer_' + FEE[k]
 let feesWere = ''
-const feeText = () => JSON.stringify(VERSIONS.map((v) => Object.keys(FEE).map((k) => String(form.value[v.key][k]).trim())))
+const feeText = () => JSON.stringify(Object.keys(FEE).map((k) => String(fee[k]).trim()))
 function differs(row: Row) {
-  if (row.type === 'words') return true
   if (row.type === 'tool') return form.value.aim.tools.includes(row.tool) !== form.value.partner.tools.includes(row.tool)
   return String(form.value.aim[row.key]) !== String(form.value.partner[row.key])
 }
@@ -96,7 +95,7 @@ async function load() {
     db.from('version_settings').select('*'),
     db.from('membership_settings').select('trial_on,trial_days').maybeSingle(),
     db.from('app_settings').select('inactive_suspend_days').maybeSingle(),
-    db.from('calc_presets').select('preset_key,amount').in('preset_key', ['offer_port_myr', 'offer_inland_myr', 'offer_ap_fee_myr', 'lite_port_myr', 'lite_inland_myr', 'lite_ap_fee_myr']),
+    db.from('calc_presets').select('preset_key,amount').in('preset_key', Object.keys(FEE).map(preset)),
   ])
   if (f.error) throw f.error
   const saved = Object.fromEntries(((f.data || []) as any[]).map((r) => [r.preset_key, Number(r.amount)]))
@@ -108,11 +107,11 @@ async function load() {
     const x: any = { ...r, plans_for_sale: [...r.plans_for_sale] }
     if (r.version === 'aim') { x.trial_on = (s.data as any).trial_on; x.trial_days = (s.data as any).trial_days }       // AIM's trial is kept in Plan settings
     for (const k of ['trial_days', 'first_months', 'first_price', 'month_price', 'cars_needed', 'window_months', 'inactive_days']) x[k] = text(x[k])
-    for (const k of Object.keys(FEE)) x[k] = String(saved[preset(r.version, k)] ?? FEE_DEF[r.version as Key][k])
     hasTools.value = Array.isArray(r.tools)
     x.tools = Array.isArray(r.tools) ? [...r.tools] : []
     out[r.version] = x
   }
+  for (const k of Object.keys(FEE)) fee[k] = String(saved[preset(k)] ?? FEE_DEF[k])
   form.value = out
   feesWere = feeText()
 }
@@ -130,15 +129,15 @@ async function save() {
       x[row.key] = Number(raw)
     }
     if (!x.plans_for_sale.length) { err.value = `${v.name}: sell at least one plan.`; return }
-    for (const k of Object.keys(FEE)) { if (!/^\d+(\.\d{1,2})?$/.test(String(x[k]).trim())) { err.value = `${v.name}: enter the three default fees as amounts (0 or more).`; return } delete x[k] }
     if (!hasTools.value) delete x.tools
     p[v.key] = x
   }
+  if (Object.keys(FEE).some((k) => !/^\d+(\.\d{1,2})?$/.test(String(fee[k]).trim()))) { err.value = 'Enter the three default fees as amounts (0 or more).'; return }
   busy.value = true
   const { data, error } = await db.rpc('membership_versions_save', { p })
   let feesChanged = false
   if (!error && feeText() !== feesWere) {
-    const rows = VERSIONS.flatMap((v) => Object.keys(FEE).map((k) => ({ preset_key: preset(v.key, k), amount: Number(form.value[v.key][k]) })))
+    const rows = Object.keys(FEE).map((k) => ({ preset_key: preset(k), amount: Number(fee[k]) }))
     const f = await db.from('calc_presets').upsert(rows, { onConflict: 'preset_key' })
     if (f.error) { busy.value = false; err.value = 'The other settings are saved, but the fees were not: ' + f.error.message; return }
     feesChanged = true
