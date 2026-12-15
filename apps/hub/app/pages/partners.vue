@@ -145,7 +145,7 @@ async function add(kind: 'distributor' | 'marketing') {
   if (!await askYes(`Send an invitation to ${email} as ${kind === 'distributor' ? 'distributor' : 'marketing'} (${who})?`, { title: kind === 'distributor' ? 'Add a distributor' : 'Add a marketing person', ok: 'Send invitation', cancel: 'Not yet' })) return
   busy.value = true
   try {
-    const body: any = { email, role: kind, contact_name: (kind === 'distributor' ? dn.name : mn.name).trim() || null, redirect_to: location.origin + '/reset' }
+    const body: any = { email, role: kind, contact_name: (kind === 'distributor' ? dn.name : mn.name).trim() || null, app_version: 'partner', redirect_to: outsiderUrl('partner') + '/reset' }      // the link opens the dealers' site (white Partner look), never the staff hub behind Cloudflare Access
     if (kind === 'distributor') body.company_name = dn.company.trim()
     else body.distributor_id = mn.under || null
     const { data, error } = await db.functions.invoke('create-user', { body })
