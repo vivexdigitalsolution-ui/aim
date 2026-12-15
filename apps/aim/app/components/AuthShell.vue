@@ -3,7 +3,7 @@
     <!-- the AIM sign-in pages: the brand panel beside the form; on a phone it becomes a header above it.
          Keep this note INSIDE the box: a note above it makes a second top part in the local server, and the page change then stays blank. -->
     <section class="brandside">
-      <div v-if="isPartner" class="who"><span class="mark">PAW</span><span><b>PAW-J Partner</b><small>Japan auction cars for Malaysian dealers</small></span></div>
+      <div v-if="isPartner" class="who"><img src="/paw-j-partner.png" alt="PAW-J Partner" class="plogo" width="560" height="188" /></div>
       <div v-else class="who"><span class="mark">AIM</span><span><b>Auction Import Margin</b><small>For AP holders and car dealers</small></span></div>
 
       <div v-if="isPartner" class="pitch">
@@ -105,6 +105,7 @@ onMounted(() => { if (props.kind === 'signin') load() })
 .brandside { background: var(--s1); border-right: 1px solid var(--line); padding: 40px 56px; display: flex; flex-direction: column; gap: 24px; min-width: 0; }
 .who { display: flex; gap: 12px; align-items: center; }
 .who b { display: block; font-size: 16px; } .who small { display: block; color: var(--mu); font-size: 13px; }
+.plogo { width: 210px; max-width: 100%; height: auto; display: block; }
 .mark { width: 44px; height: 44px; border-radius: 12px; background: var(--ac); color: var(--onac, #1a0b05); display: grid; place-items: center; font-weight: 800; font-size: 15px; flex: none; }
 .pitch { margin-top: auto; max-width: 620px; display: flex; flex-direction: column; gap: 16px; }
 .pitch h2 { font-size: 40px; line-height: 1.14; letter-spacing: -1px; } .pitch h2 span { color: var(--ac2); }
@@ -149,6 +150,7 @@ onMounted(() => { if (props.kind === 'signin') load() })
   .brandside { display: contents; }
   .who { order: 1; background: var(--s1); padding: 20px 20px 12px; padding-top: calc(20px + env(safe-area-inset-top)); }
   .who small { display: none; }
+  .plogo { width: 150px; }
   .mark { width: 38px; height: 38px; border-radius: 10px; font-size: 13px; }
   .pitch { order: 2; background: var(--s1); border-bottom: 1px solid var(--line); margin: 0; max-width: none; padding: 0 20px 20px; gap: 10px; }
   .pitch h2 { font-size: 25px; line-height: 1.2; letter-spacing: -.5px; } .wide { display: none; }

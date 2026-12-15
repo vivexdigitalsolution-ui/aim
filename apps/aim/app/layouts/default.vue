@@ -2,7 +2,7 @@
   <div v-if="!showShell" class="authshell"><slot /></div>
   <div v-else class="shell">
     <aside class="side">
-      <div v-if="isPartner" class="brand"><div class="logo">PAW</div><div><b>PAW-J Partner</b><small>{{ roleLabel }}</small></div></div>
+      <div v-if="isPartner" class="brand pbrand"><img src="/paw-j-partner.png" alt="PAW-J Partner" class="plogo" width="560" height="188" /></div>
       <div v-else class="brand"><div class="logo">AIM</div><div><b>Auction Import Margin</b><small>{{ roleLabel }}</small></div></div>
       <NavPill :items="items" />
       <div class="sidefoot">
@@ -95,6 +95,7 @@ async function logout() { await signOut(); await navigateTo('/login') }
 </script>
 
 <style scoped>
+.pbrand { padding: 6px 8px 14px; } .plogo { width: 100%; max-width: 180px; height: auto; display: block; }
 .morebtn { display: none; }
 .moreback { display: none; }
 @media (max-width: 760px) {
