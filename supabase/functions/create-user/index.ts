@@ -67,6 +67,8 @@ Deno.serve(async (req) => {
     }
     const up = await admin.from('profiles').update(patch).eq('id', inv.data.user.id)
     if (up.error) return reply(400, { error: 'The invitation was sent but the account could not be set up: ' + up.error.message })
+    // a new account starts as a dealer, and the database then makes a dealer record for it; a marketing person, distributor or staff member is not a dealer, so that record goes
+    if (role !== 'ap_holder') await admin.from('dealers').delete().eq('profile_id', inv.data.user.id)
     return reply(200, { ok: true, email, role })
   } catch (e) {
     return reply(500, { error: (e as Error).message })
