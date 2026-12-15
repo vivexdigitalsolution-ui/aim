@@ -22,7 +22,7 @@ Deno.serve(async (req) => {
 
   let b: any
   try { b = await req.json() } catch { return json(400, { error: 'invalid_json' }) }
-  const fn = ({ cars: 'cn_cars', facets: 'cn_facets', history: 'cn_history', prices: 'cn_prices' } as Record<string, string>)[String(b?.action)]
+  const fn = ({ cars: 'cn_cars', facets: 'cn_facets', history: 'cn_history', prices: 'cn_prices', history_facets: 'cn_history_facets' } as Record<string, string>)[String(b?.action)]
   if (!fn) return json(400, { error: 'unknown_action' })
 
   const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false, autoRefreshToken: false } })

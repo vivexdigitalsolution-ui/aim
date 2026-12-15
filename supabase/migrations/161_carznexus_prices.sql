@@ -44,3 +44,21 @@ begin
 end $$;
 revoke all on function public.cn_prices(jsonb) from public, anon, authenticated;
 grant execute on function public.cn_prices(jsonb) to service_role;
+
+-- ── Make and model lists of the sold-price history (the models carry their grade: ALPHARD Z) ──────────────────────
+-- p: { brand? } -> { brands: [...], models: [ {model, n} ... ] } from the sold cars of the last 52 weeks.
+create or replace function public.cn_history_facets(p jsonb) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare v_brand text := nullif(upper(btrim(coalesce(p->>'brand', ''))), '');
+begin
+  return jsonb_build_object(
+    'brands', (select coalesce(jsonb_agg(b order by b), '[]'::jsonb) from (
+        select distinct upper(btrim(brand)) as b from public.lot_history
+         where result = 'sold' and sold_price_jpy > 0 and auction_date >= current_date - 364 and brand is not null and btrim(brand) <> '') x),
+    'models', case when v_brand is null then '[]'::jsonb else (select coalesce(jsonb_agg(jsonb_build_object('model', m, 'n', n) order by m), '[]'::jsonb) from (
+        select btrim(model) as m, count(*) as n from public.lot_history
+         where result = 'sold' and sold_price_jpy > 0 and auction_date >= current_date - 364 and upper(btrim(brand)) = v_brand and model is not null and btrim(model) <> ''
+         group by btrim(model) having count(*) >= 3) y) end);
+end $$;
+revoke all on function public.cn_history_facets(jsonb) from public, anon, authenticated;
+grant execute on function public.cn_history_facets(jsonb) to service_role;

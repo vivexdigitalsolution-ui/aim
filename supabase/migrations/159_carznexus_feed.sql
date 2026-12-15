@@ -156,7 +156,7 @@ grant execute on function public.cn_facets(jsonb) to service_role;
 -- p: { lot_id } or { brand, model, year_min, year_max, grade_min, weeks }
 create or replace function public.cn_history(p jsonb) returns jsonb
 language plpgsql security definer set search_path = public as $$
-declare l public.lots; v_weeks int := least(greatest(coalesce((p->>'weeks')::int, 12), 1), 52); v_brand text; v_model text; v_ymin int; v_ymax int; v_gmin numeric;
+declare l public.lots; v_weeks int := least(greatest(coalesce((p->>'weeks')::int, 12), 1), 52); v_brand text; v_model text; v_ymin int; v_ymax int; v_gmin numeric; v_gmax numeric; v_kmin int; v_kmax int;
   v_sum jsonb; v_week jsonb; v_grade jsonb; v_rows jsonb; v_one boolean := p ? 'lot_id'; v_code text;
 begin
   if v_one then
@@ -166,7 +166,8 @@ begin
     v_code := regexp_replace(regexp_replace(upper(coalesce(l.model_code, '')), '^[0-9A-Z]{2,4}-', ''), '[^A-Z0-9]', '', 'g');
   else
     v_brand := nullif(upper(btrim(coalesce(p->>'brand', ''))), ''); v_model := nullif(upper(btrim(coalesce(p->>'model', ''))), '');
-    v_ymin := nullif(p->>'year_min', '')::int; v_ymax := nullif(p->>'year_max', '')::int; v_gmin := nullif(p->>'grade_min', '')::numeric;
+    v_ymin := nullif(p->>'year_min', '')::int; v_ymax := nullif(p->>'year_max', '')::int; v_gmin := nullif(p->>'grade_min', '')::numeric; v_gmax := nullif(p->>'grade_max', '')::numeric;
+    v_kmin := nullif(p->>'km_min', '')::int; v_kmax := nullif(p->>'km_max', '')::int;
   end if;
   create temp table if not exists _cn_h (d date, venue text, brand text, model text, grade text, gn numeric, yr int, km int, res text, pr numeric) on commit drop;
   truncate _cn_h;
@@ -175,7 +176,8 @@ begin
    where h.auction_date >= current_date - v_weeks * 7
      and (v_brand is null or upper(h.brand) = upper(v_brand)) and (v_model is null or upper(h.model) = upper(v_model))
      and (v_ymin is null or h.mfg_year >= v_ymin) and (v_ymax is null or h.mfg_year <= v_ymax)
-     and (v_gmin is null or h.grade_num >= v_gmin);
+     and (v_gmin is null or h.grade_num >= v_gmin) and (v_gmax is null or h.grade_num <= v_gmax)
+     and (v_kmin is null or h.mileage_km >= v_kmin) and (v_kmax is null or h.mileage_km <= v_kmax);
   select jsonb_build_object('rows', count(*), 'sold', count(*) filter (where res = 'sold' and pr > 0),
            'median', percentile_cont(0.5) within group (order by pr) filter (where res = 'sold' and pr > 0),
            'p25', percentile_cont(0.25) within group (order by pr) filter (where res = 'sold' and pr > 0),
