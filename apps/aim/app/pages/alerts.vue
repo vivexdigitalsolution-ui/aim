@@ -15,7 +15,7 @@
     <div v-if="loading" class="muted"><span class="spin" aria-hidden="true"></span>Loading ...</div>
     <div v-else-if="!rows.length" class="card muted">No alerts yet.</div>
     <div class="grid">
-      <NuxtLink v-for="r in rows" :key="r.id" :to="r.link || '/'" class="card al" :class="{ unread: !r.read_at }" @click="markRead(r)">
+      <NuxtLink v-for="r in rows" :key="r.id" :to="r.link && openPath(r.link) ? r.link : '/alerts'" class="card al" :class="{ unread: !r.read_at }" @click="markRead(r)">
         <span class="dot" :class="kindClass(r.kind)" />
         <div style="min-width: 0">
           <div class="row"><b>{{ r.title }}</b><span class="muted small nowrap">{{ fmtMytDateTime(r.created_at) }}</span></div>
@@ -31,6 +31,7 @@ import { fmtMytDateTime } from '@aim/core'
 
 const db = useDb()
 const { profile, isStaff, loadProfile } = useAuth()
+const { openPath } = useAimAccess()      // an alert about a switched-off screen still shows, it only goes nowhere
 const unread = useState<number | null>('alert-count', () => null)
 const rows = ref<any[]>([]), loading = ref(true), err = ref('')
 const prefs = reactive({ notify_email: true, notify_whatsapp: false })

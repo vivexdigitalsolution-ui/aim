@@ -81,7 +81,7 @@
         <div v-if="isOpen('alerts')" class="card">
           <div class="row between"><h2>Alerts</h2><NuxtLink to="/alerts" class="small">All alerts</NuxtLink></div>
           <div v-if="!notes.length" class="muted small" style="margin-top: 8px">Nothing new.</div>
-          <NuxtLink v-for="a in notes" :key="a.id" :to="a.link || '/alerts'" class="al"><b :class="{ dim: a.read_at }">{{ a.title }}</b><small class="muted">{{ ago(a.created_at) }}</small></NuxtLink>
+          <NuxtLink v-for="a in notes" :key="a.id" :to="a.link && openPath(a.link) ? a.link : '/alerts'" class="al"><b :class="{ dim: a.read_at }">{{ a.title }}</b><small class="muted">{{ ago(a.created_at) }}</small></NuxtLink>
         </div>
       </div>
     </section>
@@ -97,7 +97,7 @@ const { user, profile, planNow, planLabel, hasFeature } = useAuth()
 const bd = useBiddingDay()
 const board = useMarginBoard()
 const watch = useWatch()
-const { isOpen } = useAimAccess()
+const { isOpen, openPath } = useAimAccess()
 const err = ref(''), marginLoading = ref(true)
 const todayLabel = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Kuala_Lumpur' })
 const hour = Number(new Date().toLocaleTimeString('en-GB', { hour: '2-digit', hour12: false, timeZone: 'Asia/Kuala_Lumpur' }).slice(0, 2))

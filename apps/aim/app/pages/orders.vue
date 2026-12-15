@@ -5,11 +5,11 @@
     <p class="sub">Your orders and what happened to them.</p>
     <div v-if="err" class="err">{{ err }}</div>
     <div v-if="loading" class="muted"><span class="spin" aria-hidden="true"></span>Loading ...</div>
-    <div v-else-if="!orders.length && !others.length" class="card muted">No bid orders yet. Open a car in <NuxtLink to="/today" class="ac">Today for you</NuxtLink> and place one.</div>
+    <div v-else-if="!orders.length && !others.length" class="card muted">No bid orders yet. Open a car in <NuxtLink :to="isOpen2('today') ? '/today' : '/cars'" class="ac">{{ isOpen2('today') ? 'Today for you' : 'Cars' }}</NuxtLink> and place one.</div>
 
     <div class="grid">
       <div v-for="o in orders" :key="o.id" class="card order">
-        <NuxtLink :to="carLink(o)" class="ph"><img v-if="o.lots?.photos?.[0]" :src="o.lots.photos[0]" loading="lazy" alt="" /></NuxtLink>
+        <NuxtLink :to="carLink(o)" class="ph"><img v-if="o.lots?.photos?.[0]" :src="o.lots.photos[0]" loading="lazy" alt="" /><span v-else>no photo</span></NuxtLink>
         <div style="min-width: 0">
           <div class="row"><b>{{ o.lots?.brand }} {{ o.lots?.model }}</b><span><span v-if="o.demo" class="chip ac">Practice</span> <span class="chip" :class="STATUS[o.status]?.cls">{{ STATUS[o.status]?.label || o.status }}</span></span></div>
           <div class="muted small">{{ [o.lots?.mfg_year, o.lots?.venue, o.lots?.lot_no && 'lot ' + o.lots.lot_no].filter(Boolean).join(' · ') }}</div>
@@ -72,7 +72,8 @@ const STATUS: Record<string, { label: string; cls: string }> = {
 // practice items of a distributor or marketing account (utils/demoDb.ts)
 const { user } = useAuth()
 const isBuy = (o: any) => !!o.demo && o.demo.kind !== 'bid'
-const carLink = (o: any) => (!isBuy(o) ? `/margin?lot=${o.lot_id}` : o.demo.kind === 'stock' ? `/ready-stock/${o.demo.ref}` : `/one-price/${o.demo.ref}`)
+const { isOpen: isOpen2 } = useAimAccess()      // a link to a screen that is switched off is hidden, photo and all: go to the car page instead
+const carLink = (o: any) => (!isBuy(o) ? (isOpen2('margin') ? `/margin?lot=${o.lot_id}` : `/cars/${o.lot_id}`) : o.demo.kind === 'stock' ? `/ready-stock/${o.demo.ref}` : `/one-price/${o.demo.ref}`)
 async function step(o: any) { try { demoNext(user.value!.id, o.id); await load() } catch (e: any) { err.value = e.message } }
 const isOpen = (o: any) => new Date(o.lots.bid_deadline).getTime() > now.value
 const left = (iso: string) => timeLeft(iso, now.value).label
@@ -102,7 +103,7 @@ onMounted(async () => { try { await load() } catch (e: any) { err.value = e.mess
 .pstep { font-size: 12px; padding: 4px 9px; border-radius: 20px; border: 1px solid var(--line); color: var(--mu); }
 .pstep.done { border-color: var(--ok); color: var(--ok); } .pstep.now { background: var(--ac); border-color: var(--ac); color: #1a0b05; font-weight: 700; }
 .ptrack .btn { margin-left: auto; }
-.ph { border-radius: 10px; background: var(--s2); overflow: hidden; aspect-ratio: 4 / 3; align-self: start; display: block; }
+.ph { border-radius: 10px; background: var(--s2); overflow: hidden; aspect-ratio: 4 / 3; align-self: start; display: grid; place-items: center; color: var(--mu2); font-size: 11px; text-decoration: none; }
 .ph img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .down { color: var(--bad); }
 .tl { margin-top: 10px; display: grid; gap: 8px; border-left: 2px solid var(--line); padding-left: 12px; }

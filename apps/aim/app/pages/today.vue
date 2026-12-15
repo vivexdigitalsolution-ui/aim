@@ -29,7 +29,7 @@
       <div v-if="!ranked.length" class="card muted">None of the open cars has both a market price and a docket yet.</div>
 
       <div class="grid cars">
-        <NuxtLink v-for="c in shown" :key="c.id" :to="`/margin?lot=${c.id}`" class="card car">
+        <NuxtLink v-for="c in shown" :key="c.id" :to="openPath('/margin') ? `/margin?lot=${c.id}` : `/cars/${c.id}`" class="card car">
           <div class="pcol">
             <div class="ph"><img v-if="c.photos?.[0]" :src="c.photos[0]" loading="lazy" alt="" /><span v-else>no photo</span></div>
             <div class="mg" :class="mgClass(c)">
@@ -67,6 +67,7 @@
 
 <script setup lang="ts">
 const { load, lots, evaluate, stats, marketAsOf, fees, rate } = useMarginBoard()
+const { openPath } = useAimAccess()      // Margin analysis switched off: the card opens the car page (a link to a closed screen is hidden)
 // no repair / prep cost: repairs are unknown until the car is seen. The only extra Japan cost is the inland transfer when the car is far from the port (yen).
 const targetPct = ref(12), japanInlandJpy = ref<number | null>(0), portMyr = ref<number | null>(2500), inlandMyr = ref<number | null>(250), apFeeMyr = ref(10500), loading = ref(true), err = ref(''), limit = ref(30)
 const now = useNow()

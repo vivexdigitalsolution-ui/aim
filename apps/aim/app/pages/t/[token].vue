@@ -56,7 +56,7 @@ const left = (iso: string) => timeLeft(iso, now.value).label
 const rm = (jpy: number | null, rate: number | null) => (jpy && rate ? 'RM ' + n(jpy * rate) : '')
 
 async function track(event: string, lot: string | null) { try { await db.rpc('dealer_list_event', { p_token: token, p_event: event, p_lot: lot }) } catch { /* tracking never blocks the dealer */ } }
-async function go(event: string, lot: string) { await track(event, lot); await navigateTo(`/margin?lot=${lot}`) }
+async function go(event: string, lot: string) { await track(event, lot); await navigateTo(useAimAccess().openPath('/margin') ? `/margin?lot=${lot}` : `/cars/${lot}`) }
 async function sheet(lot: string) { asked.value = new Set([...asked.value, lot]); await track('request_sheet', lot) }
 
 onMounted(async () => {
