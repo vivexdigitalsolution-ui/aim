@@ -17,6 +17,8 @@
         <div class="card tile"><span class="muted small">Reconciled, last 30 days</span><b>{{ yen(done30) }}</b><span class="muted small">{{ done30n }} line{{ done30n === 1 ? '' : 's' }}</span></div>
       </div>
 
+      <p v-if="backs.length" class="card backs">{{ backs.length }} refund receipt{{ backs.length === 1 ? '' : 's' }} ({{ yen(backs.reduce((a: number, x: any) => a + Number(x.amount), 0)) }}) waiting for the bank. <NuxtLink :to="'/reconciliation/match?a=' + acct" class="ac">Match side by side</NuxtLink></p>
+
       <div v-if="acct" class="goes">
         <NuxtLink :to="'/reconciliation/match?a=' + acct" class="btn omb">Match side by side</NuxtLink>
         <NuxtLink :to="'/reconciliation/upload?a=' + acct" class="btn ghost omb">Upload a statement</NuxtLink>
@@ -90,6 +92,9 @@ const db = useDb()
 const yen = (n: unknown) => '¥' + Math.round(Number(n) || 0).toLocaleString('en-US')
 const allQueue = ref<any[]>([]), allDone = ref<any[]>([]), banks = ref<any[]>([]), acct = ref(''), recon = ref<any>(null)
 const route = useRoute(), router = useRouter()
+// refunds recorded with a receipt, not yet matched
+const refunds = ref<any[]>([])
+const backs = computed(() => refunds.value.filter((x) => x.status === 'recorded' && x.bank_account_id === acct.value))
 const queue = computed(() => (acct.value ? allQueue.value.filter((p) => p.bank_account_id === acct.value) : allQueue.value))
 const done = computed(() => (acct.value ? allDone.value.filter((p) => p.bank_account_id === acct.value) : allDone.value))
 const today = ref(''), loading = ref(true), err = ref(''), msg = ref(''), busy = ref(''), tab = ref<'todo' | 'done' | 'stmts'>('todo'), q = ref('')
@@ -126,6 +131,7 @@ async function load() {
   if (error) { err.value = error.message; return }
   const x = data as any
   today.value = x.today
+  db.rpc('refund_receipts_list').then((r: any) => { refunds.value = r.error ? [] : r.data || [] })
   allQueue.value = x.queue || []; allDone.value = x.done || []
   if (acct.value) { const r = await db.rpc('bank_recon_data', { p_account: acct.value }); recon.value = r.error ? null : r.data }
 }
@@ -145,6 +151,7 @@ onMounted(load)
 .accts { display: flex; gap: 8px; overflow-x: auto; overflow-y: hidden; padding-bottom: 4px; margin-bottom: 12px; }
 .accts button { flex: 0 0 auto; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; background: var(--s1); border: 1px solid var(--line); color: var(--tx); border-radius: 12px; padding: 9px 14px; cursor: pointer; font: inherit; text-align: left; min-height: 44px; }
 .accts button.on { border-color: var(--ac); box-shadow: inset 0 0 0 1px var(--ac); }
+.backs { margin-bottom: 12px; border-color: var(--warn); }
 .goes { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
 .stlist { display: grid; gap: 10px; } .st { text-decoration: none; color: inherit; cursor: pointer; } .st:hover { border-color: var(--mu); } .st { display: flex; flex-direction: column; gap: 8px; } .sttop { display: flex; flex-direction: column; gap: 2px; }
 .stnums { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; } .stnums > span { display: flex; flex-direction: column; } .stnums b { font-variant-numeric: tabular-nums; }

@@ -46,7 +46,7 @@
               <td class="r" :data-l="t('Amount', '金額')">{{ yen(l.amount) }}</td>
               <td :data-l="t('Comes back', '還付')">
                 <span v-if="l.refundable"><b :class="l.refund_status === 'returned' ? 'good' : l.refund_status === 'lost' ? 'muted' : 'warnc'">{{ yen(l.refundable) }}</b>
-                  <small>{{ l.refund_status === 'returned' ? t('Came back', '還付済み') + (l.refund_received ? ' ' + day(l.refund_received) : '') : l.refund_status === 'lost' ? t('Will not come back', '戻らない') : t('Waiting', '還付待ち') }}</small></span>
+                  <small>{{ l.refund_status === 'returned' ? t('Came back', '還付済み') + (l.refund_received ? ' ' + day(l.refund_received) : '') : l.refund_status === 'lost' ? t('Will not come back', '戻らない') : t('Waiting', '還付待ち') }}</small><small v-if="l.refund_status === 'returned' && l.amount > l.refundable" class="cstloss">{{ t('Loss', '損失') }} {{ yen(l.amount - l.refundable) }}</small></span>
                 <span v-else class="muted">—</span>
               </td>
               <td :data-l="t('Payment', '支払')">
@@ -176,6 +176,7 @@ onMounted(load)
 </script>
 
 <style scoped>
+.cost small.cstloss { color: var(--bad); }
 .grid { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
 .sum { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
 .tile { background: var(--s1); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; }

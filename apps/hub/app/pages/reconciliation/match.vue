@@ -2,7 +2,7 @@
   <div class="om mt">
     <BackLink :to="'/reconciliation' + (acct ? '?a=' + acct : '')">Bank reconciliation</BackLink>
     <h1>Match side by side</h1>
-    <p class="sub">Left: money that really arrived, from the bank statement. Right: what the dealers told us they sent. Pick a bank line, tick what it pays, then reconcile. The statement date and amount are used, so nothing is typed.</p>
+    <p class="sub">Left: money that really arrived, from the bank statement. Right: what the dealers told us they sent, and refunds recorded with their receipt. Pick a bank line, tick what it pays, then reconcile. The statement date and amount are used, so nothing is typed.</p>
     <div v-if="err" class="err" role="alert" style="margin-bottom: 10px">{{ err }}</div>
     <div v-if="msg" class="okmsg" role="status" style="margin-bottom: 10px">{{ msg }}</div>
     <div v-if="loading" class="muted"><span class="spin" aria-hidden="true"></span>Loading ...</div>
@@ -28,7 +28,7 @@
                 <div class="r1"><span class="sdate">{{ omDay(l.tx_date) }}</span><b class="amt">{{ yen(l.in_amt) }}</b></div>
                 <div class="sdesc">{{ l.description }}</div>
                 <div v-if="l.fee" class="muted small">Bank charge for this transfer: {{ yen(l.fee) }} (becomes a cost of the car)</div>
-                <div v-if="line?.id === l.id" class="rowbtn"><button type="button" class="linkbtn small" @click.stop="setAside(l)">Not a dealer payment: set aside</button></div>
+                <div v-if="line?.id === l.id" class="rowbtn"><button type="button" class="linkbtn small" @click.stop="setAside(l)">Not a dealer payment or refund: set aside</button></div>
                 <div v-else-if="hint(l)" class="muted small hint">{{ hint(l) }}</div>
               </article>
             </div>
@@ -36,8 +36,9 @@
 
           <section class="mcol" aria-label="Dealer transfers">
             <h2>Dealer transfers <span class="muted small">told us, waiting for the bank</span></h2>
-            <p v-if="!groups.length" class="card muted">Nothing is waiting for this account.</p>
-            <p v-else-if="!line" class="muted small">Choose a bank line on the left. Suggestions are shown first.</p>
+            <p v-if="!groups.length && !waitingRefunds.length" class="card muted">Nothing is waiting for this account.</p>
+            <p v-if="!groups.length && waitingRefunds.length" class="muted small">No dealer transfer is waiting.</p>
+            <p v-else-if="groups.length && !line" class="muted small">Choose a bank line on the left. Suggestions are shown first.</p>
             <div class="stack">
               <article v-for="g in sortedGroups" :key="g.key" class="item rec" :class="{ sel: picked[g.key], sug: line && g.total === Number(line.in_amt) }" @click="toggle(g)">
                 <label class="ck" @click.stop><input type="checkbox" :checked="!!picked[g.key]" :disabled="!line" :aria-label="'Pick ' + g.party" @change="toggle(g)" /></label>
@@ -48,6 +49,18 @@
                 <button v-if="g.slip_path" type="button" class="linkbtn small" @click.stop="view(g.slip_path)">View slip</button>
               </article>
             </div>
+            <template v-if="waitingRefunds.length">
+              <h2 class="rfh">Refunds <span class="muted small">recorded with a receipt, waiting for the bank</span></h2>
+              <div class="stack">
+                <article v-for="x in waitingRefunds" :key="x.id" class="item rec" :class="{ sel: pickedRefund?.id === x.id, sug: line && Number(x.amount) === Number(line.in_amt) }" @click="toggleRefund(x)">
+                  <label class="ck" @click.stop><input type="checkbox" :checked="pickedRefund?.id === x.id" :disabled="!line" :aria-label="'Pick ' + x.no" @change="toggleRefund(x)" /></label>
+                  <div class="r1"><b class="who">{{ x.payer }}</b><b class="amt">{{ yen(x.amount) }}</b></div>
+                  <div class="muted small">{{ x.no }} · {{ carsOf(x) }} · received {{ omDay(x.received_on) }}</div>
+                  <div v-if="line && Number(x.amount) === Number(line.in_amt)" class="tagsug">Same amount</div>
+                  <button type="button" class="linkbtn small" @click.stop="viewReceipt(x.file_path)">View receipt</button>
+                </article>
+              </div>
+            </template>
           </section>
         </div>
 
@@ -58,7 +71,7 @@
               <span>Records <b>{{ yen(pickedTotal) }}</b></span>
               <span class="res" :class="resCls">{{ resText }}</span>
             </div>
-            <button class="btn omb" :disabled="!pickedIds.length || !!busy" @click="reconcile">{{ busy ? 'Reconciling ...' : 'Reconcile' }}</button>
+            <button class="btn omb" :disabled="!(pickedIds.length || (pickedRefund && gap === 0)) || !!busy" @click="reconcile">{{ busy ? 'Reconciling ...' : 'Reconcile' }}</button>
           </template>
           <span v-else class="muted small">Choose a bank line to start.</span>
         </div>
@@ -73,6 +86,7 @@
               <div class="sdesc">{{ l.description }}</div>
               <div v-if="l.status === 'ignored'" class="muted small">Set aside: {{ l.note }}<template v-if="l.matched_name"> · {{ l.matched_name }}</template> <button type="button" class="linkbtn small" @click="reopen(l)">Reopen</button></div>
               <div v-for="m in l.matches" :key="m.payment_id" class="muted small">→ {{ m.party }} · {{ m.no }} {{ omWhat[m.kind] }} {{ yen(m.amount) }}<template v-if="m.receipt_no"> · {{ m.receipt_no }}</template></div>
+              <div v-if="refundOf(l)" class="muted small">→ {{ l.note }} · {{ carsOf(refundOf(l)) }} <button type="button" class="linkbtn small" :disabled="busy" @click="unmatchRefund(refundOf(l))">Undo</button></div>
               <div v-if="l.fee" class="muted small">Bank charge {{ yen(l.fee) }} booked as a cost</div>
               <div v-if="l.matched_name && l.status === 'matched'" class="muted small">Matched by {{ l.matched_name }}</div>
             </article>
@@ -111,12 +125,19 @@
 
 <script setup lang="ts">
 import { omDay, omWhat, omOpenFile } from '../../../../../packages/base/app/utils/orderMoney'
+import { payFileOpen } from '../../../../../packages/base/app/utils/payFile'
 const db = useDb(), route = useRoute(), router = useRouter()
 const yen = (n: unknown) => '¥' + Math.round(Number(n) || 0).toLocaleString('en-US')
 const loading = ref(true), err = ref(''), msg = ref(''), busy = ref(false)
 const banks = ref<any[]>([]), acct = ref(''), recon = ref<any>(null), openLines = ref<any[]>([]), doneLines = ref<any[] | null>(null), outLines = ref<any[] | null>(null)
 const outSel = ref(''), outPays = ref<any[]>([])
 const tab = ref<'open' | 'done' | 'out'>('open'), line = ref<any>(null), picked = ref<Record<string, boolean>>({})
+// refunds that came back, recorded with their receipt: one receipt is one bank line
+const refunds = ref<any[]>([]), pickedRefund = ref<any>(null)
+const waitingRefunds = computed(() => refunds.value.filter((x) => x.status === 'recorded' && x.bank_account_id === acct.value))
+const refundOf = (l: any) => refunds.value.find((x) => x.status === 'cleared' && x.bank_line_id === l.id) || null
+const carsOf = (x: any) => [...new Set((x.lines || []).map((l: any) => l.car))].join(', ')
+function toggleRefund(x: any) { if (!line.value) return; pickedRefund.value = pickedRefund.value?.id === x.id ? null : x; picked.value = {} }
 
 // our records, one item per transfer (a combined transfer is one item that pays several invoices)
 const groups = computed(() => {
@@ -138,25 +159,28 @@ const sortedGroups = computed(() => {
 })
 const pickedGroups = computed(() => groups.value.filter((g) => picked.value[g.key]))
 const pickedIds = computed(() => pickedGroups.value.flatMap((g) => g.ids))
-const pickedTotal = computed(() => pickedGroups.value.reduce((a, g) => a + g.total, 0))
+const pickedTotal = computed(() => (pickedRefund.value ? Number(pickedRefund.value.amount) : pickedGroups.value.reduce((a, g) => a + g.total, 0)))
 const gap = computed(() => (line.value ? Number(line.value.in_amt) - pickedTotal.value : 0))
-const resText = computed(() => (!pickedIds.value.length ? 'Tick what this money pays' : gap.value === 0 ? '✓ Matches' : gap.value < 0 ? 'Short ' + yen(-gap.value) : 'Over ' + yen(gap.value)))
-const resCls = computed(() => (!pickedIds.value.length ? '' : gap.value === 0 ? 'good' : 'warnc'))
-const hint = (l: any) => { const n = groups.value.filter((g) => g.total === Number(l.in_amt)).length; return n === 1 ? 'A dealer transfer of the same amount is waiting' : n > 1 ? n + ' dealer transfers of the same amount are waiting' : '' }
+const resText = computed(() => (!pickedIds.value.length && !pickedRefund.value ? 'Tick what this money pays' : gap.value === 0 ? '✓ Matches' : gap.value < 0 ? 'Short ' + yen(-gap.value) : 'Over ' + yen(gap.value)))
+const resCls = computed(() => (!pickedIds.value.length && !pickedRefund.value ? '' : gap.value === 0 ? 'good' : 'warnc'))
+const hint = (l: any) => { if (waitingRefunds.value.some((x) => Number(x.amount) === Number(l.in_amt))) return 'A refund of the same amount is waiting'; const n = groups.value.filter((g) => g.total === Number(l.in_amt)).length; return n === 1 ? 'A dealer transfer of the same amount is waiting' : n > 1 ? n + ' dealer transfers of the same amount are waiting' : '' }
 
 function choose(l: any) {
-  line.value = l; picked.value = {}
+  line.value = l; picked.value = {}; pickedRefund.value = null
+  const back = waitingRefunds.value.filter((x) => Number(x.amount) === Number(l.in_amt))
+  if (back.length === 1 && !groups.value.some((g) => g.total === Number(l.in_amt))) { pickedRefund.value = back[0]; return }
   const same = groups.value.filter((g) => g.total === Number(l.in_amt))
   if (same.length === 1) picked.value = { [same[0].key]: true }      // exactly one with the same amount: ready to reconcile
 
 }
-function toggle(g: any) { if (!line.value) return; picked.value = { ...picked.value, [g.key]: !picked.value[g.key] } }
+function toggle(g: any) { if (!line.value) return; pickedRefund.value = null; picked.value = { ...picked.value, [g.key]: !picked.value[g.key] } }
 
 async function loadAll() {
   err.value = ''
   const [r, l] = await Promise.all([db.rpc('bank_recon_data', { p_account: acct.value }), db.rpc('bank_lines_list', { p_account: acct.value, p_view: 'in_open' })])
   if (r.error || l.error) { err.value = (r.error || l.error)!.message; return }
   recon.value = r.data; openLines.value = (l.data as any[]) || []
+  const x = await db.rpc('refund_receipts_list'); refunds.value = x.error ? [] : (x.data as any[]) || []; pickedRefund.value = null
   doneLines.value = null; outLines.value = null
   if (line.value && !openLines.value.some((x) => x.id === line.value.id)) { line.value = null; picked.value = {} }
 }
@@ -164,7 +188,7 @@ async function ensure(v: 'done' | 'out') {
   if (v === 'done' && doneLines.value === null) { const r = await db.rpc('bank_lines_list', { p_account: acct.value, p_view: 'in_done' }); if (r.error) err.value = r.error.message; else doneLines.value = (r.data as any[]) || [] }
   if (v === 'out' && outLines.value === null) { const [r, w] = await Promise.all([db.rpc('pay_out_lines', { p_account: acct.value }), db.rpc('pay_open_payments', { p_account: acct.value })]); if (r.error || w.error) err.value = /pay_out_lines|pay_open_payments/.test((r.error || w.error)!.message) ? 'Run supabase/migrations/144_payments_out.sql in the Supabase SQL Editor first.' : (r.error || w.error)!.message; else { outLines.value = (r.data as any[]) || []; outPays.value = (w.data as any[]) || [] } }
 }
-async function pickAcct(id: string) { acct.value = id; router.replace({ query: { a: id } }); line.value = null; picked.value = {}; msg.value = ''; await loadAll(); if (tab.value !== 'open') await ensure(tab.value) }
+async function pickAcct(id: string) { acct.value = id; router.replace({ query: { a: id } }); line.value = null; picked.value = {}; pickedRefund.value = null; msg.value = ''; await loadAll(); if (tab.value !== 'open') await ensure(tab.value) }
 async function matchOut(l: any, x: any) {
   busy.value = true; err.value = ''; msg.value = ''
   const { error } = await db.rpc('pay_bank_match', { p_line: l.id, p_payment: x.id })
@@ -181,8 +205,26 @@ async function unmatchOut(id: string) {
   if (error) { err.value = error.message; return }
   outLines.value = null; await ensure('out')
 }
+async function unmatchRefund(x: any) {
+  if (!(await askYes(`Undo this match? The refunds of ${x.no} go back to waiting for the bank.`, { ok: 'Undo match', danger: true }))) return
+  busy.value = true; err.value = ''
+  const { error } = await db.rpc('refund_bank_unmatch', { p_receipt: x.id })
+  busy.value = false
+  if (error) { err.value = error.message; return }
+  await loadAll(); await ensure('done')
+}
+async function viewReceipt(path: string) { try { await payFileOpen(db, path) } catch (e: any) { err.value = e.message } }
 async function reconcile() {
   const l = line.value
+  if (l && pickedRefund.value) {
+    const x = pickedRefund.value
+    busy.value = true; err.value = ''; msg.value = ''
+    const { error } = await db.rpc('refund_bank_match', { p_line: l.id, p_receipt: x.id })
+    busy.value = false
+    if (error) { err.value = error.message; return }
+    msg.value = `Reconciled ${yen(l.in_amt)} from ${omDay(l.tx_date)}: refund ${x.no} from ${x.payer}.`
+    line.value = null; await loadAll(); return
+  }
   if (!l || !pickedIds.value.length) return
   if (gap.value !== 0 && !await askYes(`The bank shows ${yen(l.in_amt)} but the dealer transfers add up to ${yen(pickedTotal.value)} (${gap.value < 0 ? 'short ' + yen(-gap.value) + ', the rest stays outstanding on the invoice' : 'over ' + yen(gap.value) + ', the extra is added to the first record'}). Reconcile with the bank amount?`, { title: 'Amount differs', ok: 'Reconcile' })) return
   busy.value = true; err.value = ''; msg.value = ''
@@ -249,6 +291,7 @@ onMounted(async () => {
 @media (max-width: 760px) {
   .actbar { bottom: calc(76px + env(safe-area-inset-bottom)); border: 1px solid var(--line); border-radius: 12px; margin: 0 0 12px; }
 }
+.rfh { margin-top: 16px !important; }
 .mlink { background: none; border: 0; cursor: pointer; font: inherit; padding: 4px 0 }
 .mpick { display: flex; flex-direction: column; gap: 6px; margin-top: 6px }
 .mpay { display: flex; justify-content: space-between; gap: 12px; text-align: left; padding: 10px 12px; border: 1px solid var(--line, #333); border-radius: 10px; background: transparent; color: inherit; font: inherit; cursor: pointer }
