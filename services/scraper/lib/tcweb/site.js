@@ -157,7 +157,11 @@ async function readDetail(page, n, { download = false, first = [] } = {}) {
       const SIZED = /_\d\.jpg$/
       const big = async (path, n) => { const got = SIZED.test(path) ? await grabTry('/app/common/carImageFile.do?path=' + path.replace(SIZED, `_${n}.jpg`)) : null; return isPicture(got) ? got : null }
       let bigOk = 0
-      for (const path of [...new Set([...first, ...info.photos])]) {
+      const seenPic = new Set()      // the list's cover (..._3.jpg) and the car page's own first thumbnail (..._1.jpg) are the same picture: only the letter and number before the size count
+      for (const path of [...first, ...info.photos]) {
+        const same = path.replace(/_\d\.jpg$/, '')
+        if (seenPic.has(same)) continue
+        seenPic.add(same)
         let data = await big(path, 6)
         if (data) bigOk++
         else data = await grab(path)      // the thumbnail itself
