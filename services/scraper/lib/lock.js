@@ -17,8 +17,9 @@ const PAGE_SIZE    = 1000      // Supabase's default maximum rows per request
  *   0 = only targets that never ran; N = never ran, or last ran N or more days ago.
  * @param {Set<string>|null} skipIds  targets that already failed in this run (not offered again)
  * @param {Iterable<string>|null} onlyModels  "maker|car" keys: claim only these models, even if done today
+ * @param {'uss'|'asnet'} source  whose targets: USS (default) or ASNET. The USS-only rules (skip-brand list, offer list) do not apply to ASNET.
  */
-async function claimTarget(lotType, minDays = null, skipIds = null, onlyModels = null) {
+async function claimTarget(lotType, minDays = null, skipIds = null, onlyModels = null, source = 'uss') {
   if (!['bid', 'history', 'one_price'].includes(lotType)) throw new Error(`claimTarget: lotType must be 'bid', 'history' or 'one_price', got: ${lotType}`)
 
   const now        = new Date()
@@ -31,7 +32,7 @@ async function claimTarget(lotType, minDays = null, skipIds = null, onlyModels =
   for (let from = 0; ; from += PAGE_SIZE) {
     const { data, error } = await supabase
       .from('scrape_targets').select('*')
-      .eq('enabled', true).eq('lot_type', lotType).eq('source', 'uss')
+      .eq('enabled', true).eq('lot_type', lotType).eq('source', source)
       .order('priority', { ascending: true }).order('id', { ascending: true })
       .range(from, from + PAGE_SIZE - 1)
     if (error) { console.log(`[LOCK] fetch error: ${error.message}`); return null }
@@ -41,8 +42,9 @@ async function claimTarget(lotType, minDays = null, skipIds = null, onlyModels =
   if (all.length === 0) return null
 
   // offer mode (offer.js): only the models of the offer report, whatever the skip list or today's runs say
+  const isUss = source === 'uss'
   let offerSet = onlyModels ? new Set(onlyModels) : null      // onlyModels: "maker|car" keys (the photo repair of a combined run)
-  if (!offerSet && config.offerOnly) {
+  if (!offerSet && isUss && config.offerOnly) {
     if (process.env.OFFER_MODELS) offerSet = new Set(process.env.OFFER_MODELS.split(',').filter(Boolean))      // offer.js --new: just these models
     else {
       const { data: om } = await supabase.from('offer_models').select('maker_code,car_code')
@@ -61,7 +63,7 @@ async function claimTarget(lotType, minDays = null, skipIds = null, onlyModels =
     if (wantModel && !norm(t.model_name).includes(wantModel)) return false
     if (wantBrand && !norm(t.brand_name).includes(wantBrand)) return false
     if (offerSet) { if (!offerSet.has(t.maker_code + '|' + t.car_code)) return false }
-    else if (!modelSel && config.skipBrandCodes.has(String(t.maker_code).toUpperCase())) return false     // brands we never scrape (.env SKIP_BRAND_CODES)
+    else if (isUss && !modelSel && config.skipBrandCodes.has(String(t.maker_code).toUpperCase())) return false     // brands we never scrape (.env SKIP_BRAND_CODES)
     if (minDays == null) {
       if (!offerSet && !modelSel && t.completed_at && t.completed_at >= (process.env.SKIP_DONE_SINCE || todayStart)) return false      // daily.js: done since THIS run began (a run passes midnight)
     } else {
@@ -110,4 +112,15 @@ async function completeTarget(targetId, runId) {
   if (error) console.log(`[LOCK] complete error: ${error.message}`)
 }
 
-module.exports = { claimTarget, releaseTarget, completeTarget, INSTANCE_ID }
+/**
+ * Keeps our lock on a target alive while a long job runs on it (a lock not touched for LOCK_TIMEOUT_MIN minutes counts as stale and another PC may take it).
+ * @returns {Promise<boolean>} false when the lock is no longer ours (another PC took it): stop working on the target
+ */
+async function touchTarget(targetId) {
+  const { data, error } = await supabase.from('scrape_targets')
+    .update({ locked_at: new Date().toISOString() }).eq('id', targetId).eq('locked_by', INSTANCE_ID).select('id')
+  if (error) return true      // a network hiccup is not proof that the lock is lost: the next touch tells
+  return !!(data && data.length)
+}
+
+module.exports = { claimTarget, releaseTarget, completeTarget, touchTarget, INSTANCE_ID }

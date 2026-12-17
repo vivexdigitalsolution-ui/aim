@@ -9,7 +9,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
 
 const rows = []
 for (let i = 0; i < 1262; i++) {
-  rows.push({ id: 'id' + String(i).padStart(5, '0'), lot_type: 'bid', enabled: true, priority: 100, maker_code: '01', car_code: String(i), locked_by: null, locked_at: null, completed_at: null, last_run_at: null, run_count: 0 })
+  rows.push({ id: 'id' + String(i).padStart(5, '0'), lot_type: 'bid', source: 'uss', enabled: true, priority: 100, maker_code: '01', car_code: String(i), locked_by: null, locked_at: null, completed_at: null, last_run_at: null, run_count: 0 })
 }
 // the first 1000 have already run once (yesterday), the last 262 never ran: they must be claimed first
 for (let i = 0; i < 1000; i++) Object.assign(rows[i], { run_count: 1, last_run_at: '2020-01-01T00:00:00Z', completed_at: '2020-01-01T00:00:00Z' })

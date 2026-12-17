@@ -11,6 +11,8 @@
  *   ... add --write to really save (cars and photos). Without --write NOTHING is written and no photo is downloaded.
  *       --max-cars 3     save only the first 3 cars of each model (a small first test; nothing is removed)
  *       --remove-many    allow removing more than half of a model's saved cars in one run
+ *       --again          also run the models that already finished today (a --write run skips them, so it can be started again after a stop)
+ *   A --from-db --write run CLAIMS one model at a time in the database (lib/lock.js, the same as USS): two PCs never read the same model.
  *   node asnet.js --inspect --maker 1010 --car 12345   record how the result page loads and what Next does (out/asnet-inspect/), saves no cars
  *
  * A fixed-price car has no end date. It stays until a later --from-db --write run reads the WHOLE list of its model and no longer finds it.
@@ -31,6 +33,7 @@ const { readAllPages } = require('./lib/asnet/read')
 const { inspect } = require('./lib/asnet/inspect')
 const { codeMatches } = require('./lib/filters')
 const { saveCar, removeGone } = require('./lib/asnet/save')
+const { claimTarget, releaseTarget, completeTarget, touchTarget } = require('./lib/lock')
 const { findPhotos, withoutRepeats, inGroups } = require('./lib/asnet/photos')
 const storage = require('./lib/asnet/storage')
 const { detailReader } = require('./lib/asnet/detail')
@@ -292,15 +295,28 @@ async function equipmentReader(target) {
   })
 }
 
+/**
+ * Reads one model and saves its cars.
+ * @returns {Promise<boolean>} true when the model was done completely (whole list read, no car failed): only then is it marked done for today
+ */
 async function scrapeTarget(page, target, counters) {
   console.log(`\n=== ${target.label} ===`)
+  const failedBefore = counters.failed
+  // a claimed model keeps its lock alive while it runs (a lock untouched for LOCK_TIMEOUT_MIN minutes is free for another PC);
+  // if another PC has taken it anyway, this one stops at once
+  let lastTouch = Date.now()
+  const stillMine = async () => {
+    if (!target.claimed || Date.now() - lastTouch < 60000) return
+    lastTouch = Date.now()
+    if (!(await touchTarget(target.id))) throw new Error('another PC took this model (the lock was lost): stopped here')
+  }
   try { await search(page, target) }
   catch (e) {
     // the site's own "no vehicle was found" page: the model has nothing listed
     if (!e.isNoResults) throw e
     console.log('  no results')
     if (REMOVES && target.car_code) await removeSold(target, new Set(), counters)
-    return
+    return counters.failed === failedBefore
   }
   const details = await equipmentReader(target)
   const turn = watchPageTurn(page)
@@ -331,6 +347,7 @@ async function scrapeTarget(page, target, counters) {
     if (!codeMatches(target, car.model_code)) { counters.filtered++; console.log(`  - ${line}   (model code not on the target list)`); continue }
     if (!wantedScore(target, car.auction_grade)) { counters.filtered++; console.log(`  - ${line}   (score not ticked on the target)`); continue }
     if (MAX_CARS && done_ >= MAX_CARS) continue
+    await stillMine()
     done_++
     if (row.equipment !== undefined) car.equipment = row.equipment
     if (WRITE && !target.car_code) throw new Error('--write needs one model: add --car <code>')
@@ -346,9 +363,46 @@ async function scrapeTarget(page, target, counters) {
   }
 
   console.log(list.complete ? `  whole list read: ${seen.size} car(s)` : `  list NOT fully read: ${list.why}`)
-  if (!REMOVES || !target.car_code) return
-  if (!list.complete) { counters.incomplete++; console.log('  no car is removed after an incomplete read'); return }
+  if (!list.complete) { if (REMOVES && target.car_code) { counters.incomplete++; console.log('  no car is removed after an incomplete read') } return false }
+  if (!REMOVES || !target.car_code) return counters.failed === failedBefore
   await removeSold(target, seen, counters)
+  return counters.failed === failedBefore
+}
+
+/** a row of scrape_targets -> what scrapeTarget needs. The ASNET form has one minimum score, so the lowest ticked number is set there. R (repaired) has no number: with R ticked the site filter is left open */
+function toTarget(r) {
+  const nums = (r.scores || []).map(Number).filter((n) => Number.isFinite(n))
+  const open = (r.scores || []).includes('R')
+  return { id: r.id, label: r.label, maker_code: r.maker_code, car_code: r.car_code, model_codes: r.model_codes, year_from: r.year_from, scores: r.scores, score_min: open ? null : nums.length ? Math.min(...nums) : r.score_min }
+}
+
+/** --year-from and --score-min on the command line win over the target's own settings */
+function adjust(t) {
+  t.year_from = arg('--year-from') ? Number(arg('--year-from')) : (t.year_from ?? null)
+  t.score_min = arg('--score-min') ? Number(arg('--score-min')) : (t.score_min ?? null)
+  return t
+}
+
+/**
+ * A real run of the saved targets: claim one model at a time (lib/lock.js), so two PCs never read the same model.
+ * A model is marked done for today only when it was done completely, and never in a --max-cars test: such a run must not hide the model from the full run.
+ */
+async function claimedRun(page, counters) {
+  const tried = new Set()      // every model this run has already claimed, done or failed: not offered again
+  if (has('--again')) process.env.SKIP_DONE_SINCE = '9999-12-31T00:00:00Z'      // lib/lock.js: nothing counts as done today
+  for (;;) {
+    const row = await claimTarget('one_price', null, tried, null, 'asnet')
+    if (!row) break
+    tried.add(row.id)
+    const t = adjust({ ...toTarget(row), claimed: true })
+    let done = false
+    try { done = await scrapeTarget(page, t, counters) }
+    catch (e) { counters.failed++; console.log('  target failed: ' + e.message) }
+    // complete only while the lock is still ours; otherwise just let go of it
+    if (done && !MAX_CARS && await touchTarget(row.id)) await completeTarget(row.id, null)
+    else await releaseTarget(row.id)
+  }
+  console.log(`\n${tried.size} model(s) claimed by this PC` + (has('--again') ? '' : ' (models finished earlier today are skipped; --again runs them too)'))
 }
 
 async function main() {
@@ -363,20 +417,12 @@ async function main() {
     const supabase = require('./lib/db')
     const { data, error } = await supabase.from('scrape_targets').select('*').eq('source', 'asnet').eq('lot_type', 'one_price').eq('enabled', true).order('priority')
     if (error) throw new Error('targets: ' + error.message)
-    for (const r of data || []) {
-      // the ASNET form has one minimum score, so the lowest ticked number is set there. R (repaired) has no number: with R ticked the site filter is left open
-      const nums = (r.scores || []).map(Number).filter((n) => Number.isFinite(n))
-      const open = (r.scores || []).includes('R')
-      targets.push({ label: r.label, maker_code: r.maker_code, car_code: r.car_code, model_codes: r.model_codes, year_from: r.year_from, scores: r.scores, score_min: open ? null : nums.length ? Math.min(...nums) : r.score_min })
-    }
-    console.log(`${targets.length} ASNET target(s) from the database`)
+    for (const r of data || []) targets.push(toTarget(r))
+    console.log(`${targets.length} ASNET target(s) switched on in the database`)
   } else if (arg('--maker')) {
     targets = [{ label: `maker ${arg('--maker')}${arg('--car') ? ' model ' + arg('--car') : ''}`, maker_code: arg('--maker'), car_code: arg('--car') || null, form_code: arg('--form') || null }]
   } else throw new Error('Say what to read: --probe, --maker <code> [--car <code>], or --from-codes')
-  for (const t of targets) {
-    t.year_from = arg('--year-from') ? Number(arg('--year-from')) : (t.year_from ?? null)
-    t.score_min = arg('--score-min') ? Number(arg('--score-min')) : (t.score_min ?? null)
-  }
+  for (const t of targets) adjust(t)
   console.log(WRITE ? 'WRITE mode: cars and photos will be saved' : 'DRY RUN: nothing is saved (add --write to save)')
   if (WRITE) {
     const col = await supabase.from('one_price_lots').select('source').limit(1)
@@ -398,7 +444,8 @@ async function main() {
   const { browser, page } = await open()
   const counters = { seen: 0, would: 0, saved: 0, updated: 0, repaired: 0, taken: 0, filtered: 0, wrong_type: 0, unusable: 0, removed: 0, incomplete: 0, removal_blocked: 0, failed: 0 }
   try {
-    for (const t of targets) {
+    if (WRITE && has('--from-db')) await claimedRun(page, counters)
+    else for (const t of targets) {      // a dry run saves nothing, so it needs no claim
       try { await scrapeTarget(page, t, counters) }
       catch (e) { counters.failed++; console.log('  target failed: ' + e.message) }
     }

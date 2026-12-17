@@ -38,6 +38,7 @@ Saves the first 3 cars of each target. Nothing is removed. Check them in the app
 ```
 node asnet.js --from-db --write
 ```
+- **Two PCs never read the same model.** A `--from-db --write` run claims one model at a time in the database (`locked_by`, `locked_at` on `scrape_targets`, the same as USS). A second PC takes another model. The lock is kept alive while a model runs; if a PC dies, its lock is free for others after 2 hours (`LOCK_TIMEOUT_MIN`). A model that finished completely is marked done for today and skipped by later runs today, so a stopped run can simply be started again. `--again` runs them anyway. A model that failed, or whose list was not fully read, is not marked done. A `--max-cars` test never marks a model done. A dry run (no `--write`) claims nothing. Check with `node test-asnet-lock.js`.
 - **Reading comes first:** every result page is read, then the cars are saved.
 - **New cars** are saved with photos and the auction sheet. **Saved cars** get the new price, place and "last seen" time; what the sheet reading filled in is left alone.
 - **Removing sold cars:** ASNET's list gives no end date. A car stays until a later full run of its target no longer finds it. Removing a car also removes its favourites, recommendation and poster.
