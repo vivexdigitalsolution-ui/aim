@@ -403,8 +403,25 @@ async function claimedRun(page, counters) {
   const tried = new Set()      // every model this run has already claimed, done or failed: not offered again
   console.log(`This run is "${INSTANCE_ID}": it claims one model at a time; a model claimed or finished by another PC is skipped`)
   if (has('--again')) process.env.SKIP_DONE_SINCE = '9999-12-31T00:00:00Z'      // lib/lock.js: nothing counts as done today
+  // models that an earlier, stopped run already saved cars for (but never marked done) wait until the untouched ones are done
+  let later = new Set()
+  if (!has('--again')) try {
+    const sb = require('./lib/db'), seen = new Set()
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await sb.from('one_price_lots').select('maker_code,car_code').eq('source', 'asnet').range(from, from + 999)
+      if (error) throw new Error(error.message)
+      for (const r of data) seen.add(r.maker_code + '|' + r.car_code)
+      if (data.length < 1000) break
+    }
+    const { data: ts } = await sb.from('scrape_targets').select('id,maker_code,car_code,completed_at').eq('source', 'asnet').eq('lot_type', 'one_price').eq('enabled', true)
+    const today = new Date(); today.setHours(0, 0, 0, 0)
+    later = new Set((ts || []).filter((x) => seen.has(x.maker_code + '|' + x.car_code) && !(x.completed_at && x.completed_at >= today.toISOString())).map((x) => x.id))
+    if (later.size) console.log(`${later.size} model(s) already have cars saved from an earlier run but were not finished: they go after the untouched models`)
+  } catch (e) { console.log('  order by earlier work skipped: ' + e.message) }
+  let phase2 = false
   for (;;) {
-    const row = await claimTarget('one_price', null, tried, null, 'asnet')
+    let row = await claimTarget('one_price', null, phase2 ? tried : new Set([...tried, ...later]), null, 'asnet')
+    if (!row && !phase2 && later.size) { phase2 = true; console.log('\nUntouched models are done: now the unfinished ones'); row = await claimTarget('one_price', null, tried, null, 'asnet') }
     if (!row) break
     tried.add(row.id)
     current = row.id
