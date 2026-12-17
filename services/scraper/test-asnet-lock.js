@@ -7,7 +7,7 @@ const { execFileSync } = require('child_process')
 let fails = 0
 const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++ }
 const run = (who, code) => {
-  const out = execFileSync(process.execPath, ['-e', `const L=require('./lib/lock');(async()=>{${code}})().then(()=>setTimeout(()=>process.exit(0),200))`], { cwd: __dirname, env: { ...process.env, INSTANCE_ID: who }, encoding: 'utf8' })
+  const out = execFileSync(process.execPath, ['-e', `const L=require('./lib/lock');(async()=>{${code}})().then(()=>setTimeout(()=>process.exit(0),200))`], { cwd: __dirname, env: { ...process.env, INSTANCE_ID: who, LOCK_NO_SUFFIX: '1' }, encoding: 'utf8' })
   return out.trim().split('\n').pop()
 }
 

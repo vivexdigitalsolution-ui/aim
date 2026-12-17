@@ -33,7 +33,7 @@ const { readAllPages } = require('./lib/asnet/read')
 const { inspect } = require('./lib/asnet/inspect')
 const { codeMatches } = require('./lib/filters')
 const { saveCar, removeGone } = require('./lib/asnet/save')
-const { claimTarget, releaseTarget, completeTarget, touchTarget } = require('./lib/lock')
+const { claimTarget, releaseTarget, completeTarget, touchTarget, INSTANCE_ID } = require('./lib/lock')
 const { findPhotos, withoutRepeats, inGroups } = require('./lib/asnet/photos')
 const storage = require('./lib/asnet/storage')
 const { detailReader } = require('./lib/asnet/detail')
@@ -249,7 +249,15 @@ function watchPageTurn(page) {
 /** Opens the search form and searches. ASNET sometimes answers "The search timed out": the same search is asked again, twice at most. */
 async function search(page, target) {
   for (let attempt = 1; ; attempt++) {
-    await goToSearchPage(page)
+    try { await goToSearchPage(page) }
+    catch (e) {
+      // the search form never came: most often ASNET has signed this browser out (a long run, or the same ASNET account opened on another PC)
+      const onLogin = /login/i.test(page.url()) || await page.$('#MemberAccount').catch(() => null)
+      if (!onLogin || attempt >= 2) throw new Error(`${e.message.split('\n')[0]} (page now: ${page.url()}${onLogin ? ', the sign-in page: ASNET signed this browser out' : ''})`)
+      console.log('  ASNET signed this browser out: signing in again')
+      await login(page)
+      continue
+    }
     try { return await applyFilters(page, target) }
     catch (e) {
       if (!e.isSearchTimeout || attempt >= 3) throw e
@@ -388,19 +396,28 @@ function adjust(t) {
  * A model is marked done for today only when it was done completely, and never in a --max-cars test: such a run must not hide the model from the full run.
  */
 async function claimedRun(page, counters) {
+  let failedInRow = 0, current = null
+  // Ctrl+C: let go of the model being read, so the next start can take it at once (otherwise it stays locked for 2 hours)
+  const stop = async () => { try { if (current) await releaseTarget(current) } catch {} ; setTimeout(() => process.exit(130), 200) }
+  process.once('SIGINT', stop); process.once('SIGTERM', stop)
   const tried = new Set()      // every model this run has already claimed, done or failed: not offered again
+  console.log(`This run is "${INSTANCE_ID}": it claims one model at a time; a model claimed or finished by another PC is skipped`)
   if (has('--again')) process.env.SKIP_DONE_SINCE = '9999-12-31T00:00:00Z'      // lib/lock.js: nothing counts as done today
   for (;;) {
     const row = await claimTarget('one_price', null, tried, null, 'asnet')
     if (!row) break
     tried.add(row.id)
+    current = row.id
     const t = adjust({ ...toTarget(row), claimed: true })
+    console.log(`\n[claimed by ${INSTANCE_ID}] ${row.label}`)
     let done = false
     try { done = await scrapeTarget(page, t, counters) }
     catch (e) { counters.failed++; console.log('  target failed: ' + e.message) }
+    failedInRow = done ? 0 : failedInRow + 1
     // complete only while the lock is still ours; otherwise just let go of it
     if (done && !MAX_CARS && await touchTarget(row.id)) await completeTarget(row.id, null)
     else await releaseTarget(row.id)
+    if (failedInRow >= 3) { console.log('\nStopped: 3 models in a row failed, so every other model would fail the same way. Check the ASNET sign-in (is this account open on another PC?) and start again.'); break }
   }
   console.log(`\n${tried.size} model(s) claimed by this PC` + (has('--again') ? '' : ' (models finished earlier today are skipped; --again runs them too)'))
 }

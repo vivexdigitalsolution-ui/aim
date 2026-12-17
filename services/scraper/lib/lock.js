@@ -7,7 +7,9 @@
 
 const supabase     = require('./db')
 const config       = require('./config')
-const INSTANCE_ID  = process.env.INSTANCE_ID || require('os').hostname()
+// Who holds a lock. Every run gets its OWN id: the PC's name (INSTANCE_ID in .env, else the host name) plus a random tag. A copied .env gives
+// two PCs the same name, and with the same id a PC could not tell its own locks from the other PC's (touch, release, complete). LOCK_NO_SUFFIX=1 (tests) keeps the plain name.
+const INSTANCE_ID  = (process.env.INSTANCE_ID || require('os').hostname()) + (process.env.LOCK_NO_SUFFIX === '1' ? '' : '#' + require('crypto').randomBytes(2).toString('hex'))
 const LOCK_TIMEOUT = parseInt(process.env.LOCK_TIMEOUT_MIN || '120', 10)
 const PAGE_SIZE    = 1000      // Supabase's default maximum rows per request
 
@@ -89,6 +91,8 @@ async function claimTarget(lotType, minDays = null, skipIds = null, onlyModels =
       .update({ locked_by: INSTANCE_ID, locked_at: now.toISOString(), completed_at: null })
       .eq('id', c.id)
     q = stale ? q.lt('locked_at', staleTime) : q.is('locked_by', null)
+    // the list above was read a moment ago: another PC may have claimed, finished and marked this model done since. Only take it if it still is as we saw it.
+    q = c.completed_at ? q.eq('completed_at', c.completed_at) : q.is('completed_at', null)
     const { data: claimed, error: claimErr } = await q.select().single()
     if (claimErr || !claimed) continue          // another PC got it first
     if (stale) console.log(`[LOCK] Reclaimed stale lock on "${claimed.label}" (was: ${c.locked_by})`)

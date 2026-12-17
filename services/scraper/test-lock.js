@@ -14,6 +14,7 @@ for (let i = 0; i < 1262; i++) {
 // the first 1000 have already run once (yesterday), the last 262 never ran: they must be claimed first
 for (let i = 0; i < 1000; i++) Object.assign(rows[i], { run_count: 1, last_run_at: '2020-01-01T00:00:00Z', completed_at: '2020-01-01T00:00:00Z' })
 
+let afterRead = null      // called once, right after the list of targets was read (lets a test change a row before the claim)
 class Query {
   constructor(table) { this.filters = []; this.sorts = []; this.patch = null; this.rangeArgs = null }
   select() { return this }
@@ -22,7 +23,7 @@ class Query {
   is(c, v) { this.filters.push((r) => r[c] === v); return this }
   lt(c, v) { this.filters.push((r) => r[c] < v); return this }
   order(c, o) { this.sorts.push([c, o.ascending]); return this }
-  range(a, b) { this.rangeArgs = [a, b]; return Promise.resolve(this.run()) }
+  range(a, b) { this.rangeArgs = [a, b]; const res = this.run(); if (afterRead) { const f = afterRead; afterRead = null; f() } return Promise.resolve(res) }
   then(res, rej) { return Promise.resolve(this.run()).then(res, rej) }   // a query with no .range() is awaitable too (returns the first 1000 rows)
   single() { const d = this.run().data; return Promise.resolve({ data: d[0] || null, error: d.length ? null : { message: 'no row' } }) }
   run() {
@@ -49,6 +50,14 @@ require.cache[dbPath] = { id: dbPath, filename: dbPath, loaded: true, exports: f
 
   const next = await claimTarget('bid')
   ok(next && Number(next.car_code) < 1000, 'after them the earlier targets come up again (car_code ' + (next && next.car_code) + ')')
+
+  // the race: this PC reads the list (a model is free), another PC then claims it, finishes it and marks it done: this PC must NOT take it again
+  rows.push({ id: 'asnet-race', lot_type: 'one_price', source: 'asnet', enabled: true, priority: 100, maker_code: '9', car_code: '9', locked_by: null, locked_at: null, completed_at: null, last_run_at: null, run_count: 0 })
+  afterRead = () => { const r = rows.find((x) => x.id === 'asnet-race'); Object.assign(r, { locked_by: null, locked_at: null, completed_at: new Date().toISOString(), run_count: 1 }) }
+  const raced = await claimTarget('one_price', null, null, null, 'asnet')
+  ok(raced === null, 'a model another PC finished a moment ago is not claimed again (' + (raced ? 'it WAS claimed' : 'skipped') + ')')
+  const done = rows.find((x) => x.id === 'asnet-race')
+  ok(done.completed_at && !done.locked_by, 'and its done mark is still there')
 
   console.log(fails ? `\n${fails} FAILED` : '\nALL PASSED')
   process.exit(fails ? 1 : 0)
