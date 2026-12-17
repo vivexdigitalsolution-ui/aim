@@ -248,22 +248,25 @@ function watchPageTurn(page) {
 
 /** Opens the search form and searches. ASNET sometimes answers "The search timed out": the same search is asked again, twice at most. */
 async function search(page, target) {
+  // ASNET signs a browser out (after a time, or when the same account opens on another PC). That shows up either when the search form never comes
+  // or later, when the maker box is not on the page (the sign-in page is). Both are checked: sign in again, then the same search is asked again (twice at most).
+  const signedOut = async () => /login|authentication/i.test(page.url()) || !!(await page.$('#MemberAccount').catch(() => null))
+  let relogins = 0
   for (let attempt = 1; ; attempt++) {
-    try { await goToSearchPage(page) }
-    catch (e) {
-      // the search form never came: most often ASNET has signed this browser out (a long run, or the same ASNET account opened on another PC)
-      const onLogin = /login/i.test(page.url()) || await page.$('#MemberAccount').catch(() => null)
-      if (!onLogin || attempt >= 2) throw new Error(`${e.message.split('\n')[0]} (page now: ${page.url()}${onLogin ? ', the sign-in page: ASNET signed this browser out' : ''})`)
+    let failed = null
+    try { await goToSearchPage(page); return await applyFilters(page, target) }
+    catch (e) { failed = e }
+    if (await signedOut()) {
+      if (relogins >= 2) throw new Error(`${failed.message.split('\n')[0]} (page now: ${page.url()}, the sign-in page: ASNET keeps signing this browser out)`)
+      relogins++
       console.log('  ASNET signed this browser out: signing in again')
       await login(page)
+      attempt--      // signing in again is not a failed try
       continue
     }
-    try { return await applyFilters(page, target) }
-    catch (e) {
-      if (!e.isSearchTimeout || attempt >= 3) throw e
-      console.log(`  ${e.message}: trying again in 20 seconds (${attempt + 1} of 3)`)
-      await sleep(20000)
-    }
+    if (!failed.isSearchTimeout || attempt >= 3) throw failed
+    console.log(`  ${failed.message}: trying again in 20 seconds (${attempt + 1} of 3)`)
+    await sleep(20000)
   }
 }
 
