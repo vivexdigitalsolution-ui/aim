@@ -14,6 +14,7 @@
     <div class="card filters">
       <div class="sbox"><input v-model="q" placeholder="Search make or model" @keyup.enter="reload" /><button v-if="q" class="clr" type="button" aria-label="Clear the search" title="Clear" @click="clearQ"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" /></svg></button></div>
       <select v-model="kind" aria-label="Type of sale" @change="kindChanged"><option value="bidding">Bidding</option><option value="one_price">One price</option></select>
+      <select v-model="platform" aria-label="Platform" title="Which auction platform the car comes from" @change="reload"><option value="">All platforms</option><option v-for="p in PLATFORMS" :key="p.key" :value="p.key">{{ p.label }}</option></select>
       <select v-model="brand" aria-label="Make" @change="brandChanged"><option value="">All makes</option><option v-for="b in brandOptions" :key="b" :value="b">{{ b }}</option></select>
       <select v-model="model" aria-label="Model" :disabled="!brand" :title="brand ? '' : 'Choose a make first'" @change="reload"><option value="">{{ !brand ? 'Select a make first' : modelsLoading ? 'Loading models ...' : 'All models' }}</option><option v-for="m in modelOptions" :key="m" :value="m">{{ m }}</option></select>
       <select v-model.number="yearFrom" aria-label="Year from" @change="reload"><option :value="0">Year from</option><option v-for="y in years" :key="y" :value="y">{{ y }}</option></select>
@@ -158,11 +159,11 @@ const marginMap = computed(() => {
   return m
 })
 const marginOf = (id: string) => (toolOn('margin') ? marginMap.value.get(id) ?? null : null)
-const q = ref(''), brand = ref(''), model = ref(''), yearFrom = ref(0), yearTo = ref(0), kind = ref('bidding'), maxRm = ref<number | null>(null), sort = ref('closing')
+const q = ref(''), brand = ref(''), model = ref(''), yearFrom = ref(0), yearTo = ref(0), kind = ref('bidding'), platform = ref(''), maxRm = ref<number | null>(null), sort = ref('closing')
 const prefId = ref(''), hide = ref(0), feat = ref(''), ftext = ref('')
 const viewed = useViewed()
 const flags = useCarFlags()
-const url = useUrlFilters('cars', { q, brand, model, kind, yearFrom, yearTo, maxRm, sort, pref: prefId, hide, feat, ftext }, { sort: 'closing' })
+const url = useUrlFilters('cars', { q, brand, model, kind, platform, yearFrom, yearTo, maxRm, sort, pref: prefId, hide, feat, ftext }, { sort: 'closing' })
 const cars = ref<any[]>([]), total = ref(0), loading = ref(true), reloading = ref(true), err = ref('')
 // the make and model lists come from the open cars of the chosen type of sale
 const { brands, models, modelsLoading, modelColumn, loadBrands, loadModels } = useCarFilterOptions()
@@ -180,6 +181,8 @@ async function kindChanged() {
   await reload()
 }
 const PAGE = 24
+// the platform a car was read from: USS, TAA (the TC-web site: TAA, CAA and the other AA houses) or ASNET. Their cars are told apart by the `source` column.
+const PLATFORMS = [{ key: 'uss', label: 'USS' }, { key: 'tcweb', label: 'TAA' }, { key: 'asnet', label: 'ASNET' }]
 // ── Est. import price (shows over the photo when the card is hovered) ──
 // Duty: the saved duty of the car, or the one docket the car page would pick. Car price: the suggested bid from the sold history (One price car: its fixed price).
 // Fees: the same as the car page. Customers (not allowed to see import prices) and cars with no suggested price or no single docket show nothing.
@@ -325,6 +328,7 @@ function applySearch(query: any, cols: string[]) {
 }
 async function fetchOnePrice(from: number) {
   let query = openOffers(db.from('one_price_lots').select('id,brand,model,grade,auction_grade,mfg_year,mfg_month,mileage_km,venue,price_jpy,photos,deadline,needs_review,docket_id,engine_cc,transmission', { count: 'exact' }))
+  if (platform.value) query = query.eq('source', platform.value)
   if (brand.value) query = query.eq('brand', brand.value)
   if (brand.value && model.value) query = query.eq(modelColumn(kind.value), model.value)
   query = applySearch(query, ['model', 'brand', 'grade', 'model_code', 'chassis_no'])      // One price keeps the trim ("TYPE R ...") in its own column
@@ -358,6 +362,7 @@ async function fetchPage(from: number) {
     if (ap.max_price_myr && rate.value > 0) query = query.lte('start_price_jpy', Math.round(Number(ap.max_price_myr) / rate.value))
     if (ap.min_score != null) { const min = Number(ap.min_score); query = query.in('grade', SCORE_ORDER.filter((s) => (s === 'S' ? 7 : Number(s)) >= min)) }
   }
+  if (platform.value) query = query.eq('source', platform.value)
   if (brand.value) query = query.eq('brand', brand.value)
   if (brand.value && model.value) query = query.eq(modelColumn(kind.value), model.value)
   query = applySearch(query, ['model', 'brand', 'model_code', 'chassis_no'])

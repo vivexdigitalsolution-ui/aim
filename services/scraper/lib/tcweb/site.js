@@ -150,7 +150,22 @@ async function readDetail(page, n, { download = false, first = [] } = {}) {
       }
       info.sheetData = info.sheet ? await grab(info.sheet) : null
       info.photoData = []
-      for (const path of [...new Set([...first, ...info.photos])]) { const data = await grab(path); if (data) info.photoData.push({ path, data }) }
+      // The page shows 93x70 thumbnails (..._1.jpg). The big viewer of the site loads the same picture as ..._6.jpg (1024x768) and the sheet as ..._7.jpg (800x800),
+      // both through the carImageFile address. A missing file is answered with a few bytes and status 200, so only a real picture counts; if there is none the small file is kept.
+      const grabTry = async (u) => { try { return await grab(u) } catch { return null } }
+      const isPicture = (b) => !!b && b.length > 1500 && b[0] === 0xff && b[1] === 0xd8
+      const SIZED = /_\d\.jpg$/
+      const big = async (path, n) => { const got = SIZED.test(path) ? await grabTry('/app/common/carImageFile.do?path=' + path.replace(SIZED, `_${n}.jpg`)) : null; return isPicture(got) ? got : null }
+      let bigOk = 0
+      for (const path of [...new Set([...first, ...info.photos])]) {
+        let data = await big(path, 6)
+        if (data) bigOk++
+        else data = await grab(path)      // the thumbnail itself
+        if (data) info.photoData.push({ path, data })
+      }
+      const largeSheet = info.sheet ? await big(info.sheet.replace(/^.*path=/, ''), 7) : null
+      if (largeSheet) info.sheetData = largeSheet
+      info.sizeUsed = bigOk ? `large (${bigOk} of ${info.photoData.length} pictures)` : 'thumbnail'
     }
     return info
   } finally { await pop.close().catch(() => {}) }

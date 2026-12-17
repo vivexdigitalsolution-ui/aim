@@ -29,6 +29,7 @@ const { saveCar, removeGone } = require('./lib/tcweb/save')
 const has = (f) => process.argv.includes(f)
 const arg = (f) => { const i = process.argv.indexOf(f); return i > -1 ? process.argv[i + 1] : null }
 const WRITE = has('--write')
+const REDO_PICS = has('--redo-pictures')      // fetch the pictures of cars already saved again (the bigger files), not only of new cars
 const KINDS = { aa: ['bid'], one: ['one_price'], all: ['bid', 'one_price'] }
 const TYPE = arg('--type') || 'all'
 const MAX_CARS = Number(arg('--max-cars')) || 0
@@ -48,6 +49,7 @@ let r2, storage
  * Opens the car, takes its pictures and the auction sheet (fetched by the car window itself: a request from outside gets 403) and puts them in R2.
  * AA auction cars go under "l/" (R2 deletes those after a few days, as for USS); One-Priced cars under "a/" (kept; deleted with the car).
  */
+let sizeSaid = false
 async function fetchPhotos(page, car) {
   const keys = []
   try {
@@ -59,6 +61,7 @@ async function fetchPhotos(page, car) {
     }
     let sheet = null
     if (d.sheetData) { const { key, url } = await r2.uploadImage(keyFor('sheet'), d.sheetData); keys.push(key); sheet = url }
+    if (!sizeSaid) { sizeSaid = true; console.log(`      [pictures: file size used = ${d.sizeUsed}]`) }
     return { photos, sheet, seats: d.seats, keys, error: null }
   } catch (e) { if (keys.length) await r2.deleteObjects(keys); return { photos: [], sheet: null, keys: [], error: e.message } }
 }
@@ -104,7 +107,7 @@ async function scrapeModel(page, t, counters, db) {
         if (!KINDS[TYPE].includes(c.kind)) continue
         if (MAX_CARS && kept >= MAX_CARS) continue
         kept++
-        const res = await saveCar({ db, car: c, write: WRITE, fetchPhotos: () => fetchPhotos(page, c) })
+        const res = await saveCar({ db, car: c, write: WRITE, fetchPhotos: () => fetchPhotos(page, c), force: REDO_PICS })
         if (res.status === 'failed') counters.failed++
         else counters[res.status] = (counters[res.status] || 0) + 1
         console.log(line(c, res) + (res.message ? `\n      ${res.message}` : ''))
@@ -192,7 +195,13 @@ async function main() {
       const t = { maker: arg('--maker'), model: arg('--model'), year_from: arg('--year-from'), year_to: arg('--year-to'), score_from: arg('--score-from') }
       try { await scrapeModel(page, t, counters, db) } catch (e) { counters.failed++; console.log('  failed: ' + e.message) }
       if (arg('--detail') && !WRITE) {
-        const d = await site.readDetail(page, Number(arg('--detail')))
+        const d = await site.readDetail(page, Number(arg('--detail')), { download: true })
+        const dir = require('path').join(__dirname, 'out', 'tcweb', 'pics'); require('fs').mkdirSync(dir, { recursive: true })
+        const sharp = require('sharp')
+        console.log(`picture file size used: ${d.sizeUsed}; ${d.photoData.length} picture(s), sheet ${d.sheetData ? 'yes' : 'no'}`)
+        for (const [i, f] of d.photoData.entries()) { require('fs').writeFileSync(require('path').join(dir, `p${i + 1}.jpg`), f.data); const m = await sharp(f.data).metadata().catch(() => ({})); console.log(`  ${f.path}  ${m.width}x${m.height}  ${f.data.length} bytes`) }
+        if (d.sheetData) { const m = await sharp(d.sheetData).metadata(); console.log(`  sheet ${m.width}x${m.height}  ${d.sheetData.length} bytes`) }
+        delete d.photoData; delete d.sheetData
         console.log(`\ncar ${arg('--detail')} detail: sheet ${d.sheet ? 'yes' : 'NO'}, ${d.photos.length} picture(s), seats ${d.seats ?? '-'}, recycle ${d.recycle ?? '-'}`)
         console.log(JSON.stringify(d))
       }

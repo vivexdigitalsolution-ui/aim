@@ -32,7 +32,7 @@ function fullModel(model, grade) {
 function lotRecord(car) {
   return {
     ex_key: car.ex_key, venue: car.venue, auction_date: car.auction_date, lot_no: car.lot_no, bid_deadline: deadlineOf(car),
-    brand: car.brand, maker_code: car.maker_code, car_code: car.car_code, model: fullModel(car.model, car.grade), model_code: car.model_code,
+    brand: car.brand, maker_code: car.maker_code, car_code: car.car_code, model: fullModel(car.model, car.grade), model_family: car.model, model_code: car.model_code,
     grade: car.auction_grade, grade_num: car.grade_num, interior_grade: car.interior_grade, mfg_year: car.mfg_year, mfg_month: car.mfg_month,
     mileage_km: car.mileage_km, engine_cc: car.engine_cc, transmission: car.transmission, color: car.color, start_price_jpy: car.price_jpy,
     equipment: car.equipment, seats: car.seats ?? null, sales_points: car.sales_points, inspection_until: car.inspection_until, source: 'tcweb',
@@ -42,7 +42,7 @@ function lotRecord(car) {
 function onePriceRecord(car) {
   return {
     ex_key: car.ex_key, venue: car.venue, deadline: deadlineOf(car),
-    brand: car.brand, maker_code: car.maker_code, car_code: car.car_code, model: fullModel(car.model, car.grade), grade: car.grade, model_code: car.model_code,
+    brand: car.brand, maker_code: car.maker_code, car_code: car.car_code, model: String(car.model || '').trim() || fullModel(car.model, car.grade), grade: car.grade, model_code: car.model_code,
     mfg_year: car.mfg_year, mfg_month: car.mfg_month, mileage_km: car.mileage_km, engine_cc: car.engine_cc, transmission: car.transmission, color: car.color,
     auction_grade: car.auction_grade, price_jpy: car.price_jpy, price_masked: false, equipment: car.equipment, seats: car.seats ?? null,
     sales_points: car.sales_points, inspection_until: car.inspection_until, source: 'tcweb',
@@ -63,7 +63,7 @@ async function coverGone(url, get = fetch) {
  * @param {(url:string) => Promise<boolean>} [o.isGone]
  * @returns {Promise<{status:'would'|'saved'|'updated'|'taken'|'failed', message?:string}>}
  */
-async function saveCar({ db, car, write, fetchPhotos, isGone = coverGone }) {
+async function saveCar({ db, car, write, fetchPhotos, isGone = coverGone, force = false }) {
   if (!write) return { status: 'would' }
   const one = car.kind === 'one_price'
   const table = one ? 'one_price_lots' : 'lots'
@@ -74,14 +74,14 @@ async function saveCar({ db, car, write, fetchPhotos, isGone = coverGone }) {
   if (old && old.source !== 'tcweb') return { status: 'taken', message: `a ${old.source} car holds this place` }
 
   const has = Array.isArray(old?.photos) && old.photos.length > 0
-  const need = !has || await isGone(old.photos[0])
+  const need = force || !has || await isGone(old.photos[0])
   const fresh = need ? await fetchPhotos() : null
   const pics = fresh && !fresh.error ? { photos: fresh.photos, sheet_url: fresh.sheet } : {}
   const live = one ? { price_jpy: car.price_jpy, deadline: deadlineOf(car), last_seen_at: new Date().toISOString() } : { start_price_jpy: car.price_jpy, bid_deadline: deadlineOf(car) }
   const seats = fresh?.seats != null ? { seats: fresh.seats } : {}
 
   if (old) {
-    const { error } = await db.from(table).update({ ...live, maker_code: car.maker_code, car_code: car.car_code, ...pics, ...seats }).eq('id', old.id).eq('source', 'tcweb')
+    const { error } = await db.from(table).update({ ...live, maker_code: car.maker_code, car_code: car.car_code, ...(one ? { model: String(car.model || '').trim() || undefined } : { model_family: car.model }), ...pics, ...seats }).eq('id', old.id).eq('source', 'tcweb')
     if (error) return { status: 'failed', message: 'database: ' + error.message }
     return { status: 'updated', ...(fresh?.error ? { message: 'pictures not fetched: ' + fresh.error } : {}) }
   }
