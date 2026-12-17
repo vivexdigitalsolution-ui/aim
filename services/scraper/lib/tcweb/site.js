@@ -60,7 +60,8 @@ const listMakers = (page) => page.evaluate(() => [...document.querySelectorAll('
 const listModels = (page) => page.evaluate(() => [...document.querySelectorAll('input[name="syasyu2"]')].map((i) => {
   // the Search page's model boxes have no alt text: the name is the label, "NX (749)" = name and number of cars
   const label = i.parentElement.textContent.replace(/\s+/g, ' ').trim()
-  return { code: i.value, name: (i.getAttribute('alt') || label.replace(/\s*\(\d+\)\s*$/, '')).trim(), label }
+  const count = label.match(/\((\d+)\)\s*$/)
+  return { code: i.value, name: (i.getAttribute('alt') || label.replace(/\s*\(\d+\)\s*$/, '')).trim(), label, count: count ? Number(count[1]) : null }      // count = cars of this model under the filters set so far
 }))
 
 async function chooseMake(page, { code, name }) {

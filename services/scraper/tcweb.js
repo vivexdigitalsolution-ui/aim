@@ -75,9 +75,21 @@ async function scrapeModel(page, t, counters, db) {
   const make = await site.chooseMake(page, { code: t.maker_code, name: t.maker })
   const model = await site.chooseModel(page, { code: t.car_code, name: t.model })
   console.log(`SEARCH ${make.name} / ${model.name}  (all AA sites, One-Priced on, Stock off${t.year_from ? ', year from ' + t.year_from : ''})`)
-  const pages = await site.search(page)
-  if (!pages) { console.log('  nothing found'); return true }
   const target = { brand: t.brand || make.name, model: t.saved_model || model.name, maker_code: make.code, car_code: model.code }
+  // the model list shows how many cars the model has under the filters just set: 0 = nothing to search, so the search (and its "No search result" page) is skipped
+  const none = model.count === 0
+  const pages = none ? 0 : await site.search(page)
+  if (!pages) {
+    console.log(none ? '  0 cars listed for this model: search skipped' : '  nothing found')
+    // an empty list is a complete read: One-Priced cars saved earlier for this model are gone from TC-web (the usual safety stop applies)
+    if (WRITE && KINDS[TYPE].includes('one_price') && !MAX_CARS && !arg('--pages')) {
+      const g = await removeGone({ db, target, seen: new Set(), write: true, yearFrom: t.year_from, allowMany: has('--remove-many') })
+      if (g.error) { counters.failed++; console.log('  removal check failed: ' + g.error); return false }
+      if (g.blocked) { counters.removal_blocked = (counters.removal_blocked || 0) + 1; console.log(`  ${g.gone.length} of ${g.saved} saved One-Priced cars are not listed any more: NOT removed (--remove-many removes them)`) }
+      else if (g.removed) { counters.removed = (counters.removed || 0) + g.removed; console.log(`  removed ${g.removed} One-Priced car(s) TC-web no longer lists`) }
+    }
+    return true
+  }
   const failedBefore = counters.failed
   const seenOne = new Set()
   let kept = 0
