@@ -43,5 +43,8 @@ begin
     dist := nullif(p ->> 'distributor_id', '')::uuid;
     if dist is not null and not exists (select 1 from public.profiles d where d.id = dist and d.role = 'distributor') then raise exception 'Choose a distributor from the list'; end if;
   end if;
+  -- the guard of file 88 lets a version change through only when this switch is on (it is off again at the end of the statement's transaction)
+  if av is distinct from t.app_version then perform set_config('aim.version', 'on', true); end if;
   update public.profiles set company_name = co, contact_name = ct, phone = ph, whatsapp = wa, distributor_id = dist, app_version = av where id = t.id;
+  perform set_config('aim.version', '', true);
 end $$;
