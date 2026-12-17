@@ -88,6 +88,7 @@
           <label class="f wide">{{ ed.kind === 'distributor' ? "Owner's name" : 'Name' }}<input v-model="ed.contact_name" autocomplete="off" /></label>
           <label class="f">Phone<input v-model="ed.phone" type="tel" autocomplete="off" /></label>
           <label class="f">WhatsApp<input v-model="ed.whatsapp" type="tel" autocomplete="off" /></label>
+          <label class="f wide">Version<select v-model="ed.app_version"><option value="aim">AIM (dark colours)</option><option value="partner">Partner (white colours)</option></select></label>
           <label v-if="ed.kind === 'marketing'" class="f wide">Works for<select v-model="ed.under"><option value="">{{ coName }}</option><option v-for="x in d?.distributors || []" :key="x.id" :value="x.id">{{ x.name }}</option></select></label>
         </div>
         <div v-if="err" class="err" role="alert" style="margin: 0 0 12px">{{ err }}</div>
@@ -196,7 +197,7 @@ async function move() {
 }
 function startEdit(x: any, kind: 'distributor' | 'marketing') {
   ok.value = ''; err.value = ''
-  ed.value = { id: x.id, kind, email: x.email, company_name: x.company_name || '', contact_name: x.contact_name || '', phone: x.phone || '', whatsapp: x.whatsapp || '', under: x.under || '' }
+  ed.value = { id: x.id, kind, email: x.email, company_name: x.company_name || '', contact_name: x.contact_name || '', phone: x.phone || '', whatsapp: x.whatsapp || '', under: x.under || '', app_version: x.app_version === 'aim' ? 'aim' : 'partner' }
   nextTick(() => document.querySelector('[aria-label="Edit details"]')?.scrollIntoView?.({ behavior: 'smooth', block: 'center' }))
 }
 async function saveEdit() {
@@ -205,7 +206,7 @@ async function saveEdit() {
   if (e.kind === 'marketing' && !e.contact_name.trim()) { err.value = 'Type the name'; return }
   if (!await askYes(`Save the new details of ${e.company_name.trim() || e.contact_name.trim()}?`, { title: 'Save changes', ok: 'Save', cancel: 'Not yet' })) return
   err.value = ''; ok.value = ''; busy.value = true
-  const p: any = { company_name: e.company_name, contact_name: e.contact_name, phone: e.phone, whatsapp: e.whatsapp }
+  const p: any = { company_name: e.company_name, contact_name: e.contact_name, phone: e.phone, whatsapp: e.whatsapp, app_version: e.app_version }
   if (e.kind === 'marketing') p.distributor_id = e.under || null
   const { error } = await db.rpc('partner_edit', { p_id: e.id, p })
   busy.value = false
