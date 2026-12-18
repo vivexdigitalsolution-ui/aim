@@ -68,6 +68,8 @@ declare
   -- every word typed must be found in the make, model, grade or chassis code
   v_qw text[] := coalesce(regexp_split_to_array(nullif(regexp_replace(lower(btrim(coalesce(p->>'q', ''))), '[%_\\]', '', 'g'), ''), '\s+'), '{}');
   v_sort text := coalesce(p->>'sort', 'closing');
+  -- the platform a car was read from: uss, tcweb (TAA) or asnet; empty = all
+  v_plat text := case when p->>'platform' in ('uss', 'tcweb', 'asnet') then p->>'platform' end;
   v_feat text[] := coalesce((select array_agg(x) from jsonb_array_elements_text(coalesce(p->'feat', '[]'::jsonb)) x), '{}');
   v_ids uuid[] := coalesce((select array_agg(x::uuid) from jsonb_array_elements_text(coalesce(p->'ids', '[]'::jsonb)) x), '{}');
   v_per int := least(greatest(coalesce((p->>'per')::int, 24), 1), 48);
@@ -75,7 +77,7 @@ declare
   v_total int; v_rows jsonb;
 begin
   create temp table if not exists _cn_page (id uuid, kind text, brand text, model text, trim text, grade text, yr int, mo int, km int, cc int, trans text,
-    colour text, venue text, deadline timestamptz, photos jsonb, sheet text, start_jpy numeric, code text, docket_id uuid, equip text) on commit drop;
+    colour text, venue text, deadline timestamptz, photos jsonb, sheet text, start_jpy numeric, code text, docket_id uuid, equip text, src text) on commit drop;
   truncate _cn_page;
   if v_kind = 'bid' then
     insert into _cn_page
@@ -83,10 +85,11 @@ begin
            coalesce(l.photos, '[]'::jsonb), l.sheet_url, l.start_price_jpy, l.model_code,
            coalesce((select c.docket_id from public.lot_costs c where c.lot_id = l.id and c.docket_id is not null),
                     (select d.docket_id from public.lot_docket_decisions d where d.lot_id = l.id and d.status in ('confirmed', 'trusted') and d.docket_id is not null)),
-           l.equipment
+           l.equipment, l.source
       from public.lots l
      where l.bid_deadline > now() and l.my_eligible and l.start_price_jpy > 0
        and (cardinality(v_ids) = 0 or l.id = any(v_ids))
+       and (v_plat is null or l.source = v_plat)
        and (v_make is null or upper(l.brand) = v_make)
        and (v_model is null or upper(coalesce(nullif(btrim(l.model_family), ''), split_part(l.model, ' ', 1))) = v_model)
        and (v_year is null or l.mfg_year >= v_year) and (v_yto is null or l.mfg_year <= v_yto)
@@ -98,10 +101,11 @@ begin
     select o.id, 'one', o.brand, o.model, o.grade, o.auction_grade, o.mfg_year, null, o.mileage_km, o.engine_cc, o.transmission, o.color, o.venue, o.deadline,
            to_jsonb(coalesce(o.photos, '{}'::text[])), o.sheet_url, o.price_jpy, o.model_code,
            case when o.docket_status in ('confirmed', 'trusted') then o.docket_id end,
-           o.equipment
+           o.equipment, o.source
       from public.one_price_lots o
      where (o.deadline is null or o.deadline > now()) and o.price_jpy > 0
        and (cardinality(v_ids) = 0 or o.id = any(v_ids))
+       and (v_plat is null or o.source = v_plat)
        and (v_make is null or upper(o.brand) = v_make) and (v_model is null or upper(o.model) = v_model)
        and (v_year is null or o.mfg_year >= v_year) and (v_yto is null or o.mfg_year <= v_yto)
        and (v_kmf is null or o.mileage_km >= v_kmf) and (v_kmt is null or o.mileage_km <= v_kmt)
@@ -115,7 +119,7 @@ begin
              'id', g.id, 'kind', g.kind, 'brand', g.brand, 'model', g.model, 'trim', g.trim, 'grade', g.grade, 'year', g.yr, 'month', g.mo, 'km', g.km, 'cc', g.cc,
              'transmission', g.trans, 'colour', g.colour, 'venue', g.venue, 'deadline', g.deadline, 'start_jpy', g.start_jpy, 'model_code', g.code,
              'photos', (select coalesce(jsonb_agg(x), '[]'::jsonb) from (select x from jsonb_array_elements(g.photos) x limit 12) s),
-             'sheet_url', g.sheet, 'equipment', g.equip,
+             'sheet_url', g.sheet, 'equipment', g.equip, 'platform', g.src,
              'docket', (select jsonb_build_object('brand', d.brand, 'model', d.model, 'cc', d.cc) from public.custom_dockets d where d.id = g.docket_id),
              'bid', case when g.kind = 'bid' then public.cn_bid_in(g.id, null) end,
              'features', case when g.kind = 'bid' then (select coalesce(jsonb_agg(jsonb_build_object('key', f.key, 'label', f.label, 'source', f.source) order by f.grp, f.label), '[]'::jsonb)
@@ -137,17 +141,18 @@ grant execute on function public.cn_cars(jsonb) to service_role;
 create or replace function public.cn_facets(p jsonb) returns jsonb
 language plpgsql stable security definer set search_path = public as $$
 declare v_kind text := case when p->>'kind' = 'one' then 'one' else 'bid' end; v_make text := nullif(upper(btrim(coalesce(p->>'make', ''))), '');
+  v_plat text := case when p->>'platform' in ('uss', 'tcweb', 'asnet') then p->>'platform' end;
 begin
   return jsonb_build_object(
     'makes', (select coalesce(jsonb_agg(b order by b), '[]'::jsonb) from (
-        select distinct brand as b from public.lots where v_kind = 'bid' and bid_deadline > now() and my_eligible
-        union select distinct brand from public.one_price_lots where v_kind = 'one' and (deadline is null or deadline > now()) and price_jpy > 0) x),
+        select distinct brand as b from public.lots where v_kind = 'bid' and bid_deadline > now() and my_eligible and (v_plat is null or source = v_plat)
+        union select distinct brand from public.one_price_lots where v_kind = 'one' and (deadline is null or deadline > now()) and price_jpy > 0 and (v_plat is null or source = v_plat)) x),
     'models', case when v_make is null then '[]'::jsonb else (select coalesce(jsonb_agg(m order by m), '[]'::jsonb) from (
-        select distinct coalesce(nullif(btrim(model_family), ''), split_part(model, ' ', 1)) as m from public.lots where v_kind = 'bid' and bid_deadline > now() and my_eligible and upper(brand) = v_make
-        union select distinct model from public.one_price_lots where v_kind = 'one' and (deadline is null or deadline > now()) and price_jpy > 0 and upper(brand) = v_make) y) end,
+        select distinct coalesce(nullif(btrim(model_family), ''), split_part(model, ' ', 1)) as m from public.lots where v_kind = 'bid' and bid_deadline > now() and my_eligible and (v_plat is null or source = v_plat) and upper(brand) = v_make
+        union select distinct model from public.one_price_lots where v_kind = 'one' and (deadline is null or deadline > now()) and price_jpy > 0 and (v_plat is null or source = v_plat) and upper(brand) = v_make) y) end,
     'features', (select coalesce(jsonb_agg(jsonb_build_object('key', k, 'label', lb, 'n', n) order by n desc), '[]'::jsonb) from (
         select f.key as k, min(f.label) as lb, count(*) as n from public.lot_features f join public.lots l on l.id = f.lot_id
-         where l.bid_deadline > now() and l.my_eligible group by f.key order by count(*) desc limit 60) z));
+         where l.bid_deadline > now() and l.my_eligible and (v_plat is null or l.source = v_plat) group by f.key order by count(*) desc limit 60) z));
 end $$;
 revoke all on function public.cn_facets(jsonb) from public, anon, authenticated;
 grant execute on function public.cn_facets(jsonb) to service_role;
