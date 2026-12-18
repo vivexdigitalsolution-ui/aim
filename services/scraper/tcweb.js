@@ -25,6 +25,7 @@ const { chromium } = require('playwright')
 const site = require('./lib/tcweb/site')
 const { rowToCar } = require('./lib/tcweb/map')
 const { saveCar, removeGone } = require('./lib/tcweb/save')
+const { runModel, isNetwork, stopText } = require('./lib/modelrun')
 
 const has = (f) => process.argv.includes(f)
 const arg = (f) => { const i = process.argv.indexOf(f); return i > -1 ? process.argv[i + 1] : null }
@@ -108,7 +109,7 @@ async function scrapeModel(page, t, counters, db) {
         if (MAX_CARS && kept >= MAX_CARS) continue
         kept++
         const res = await saveCar({ db, car: c, write: WRITE, fetchPhotos: () => fetchPhotos(page, c), force: REDO_PICS })
-        if (res.status === 'failed') counters.failed++
+        if (res.status === 'failed') { counters.failed++; if (isNetwork(res.message)) t.network = true }      // lib/modelrun.js: a network trouble is waited out, not counted toward the stop
         else counters[res.status] = (counters[res.status] || 0) + 1
         console.log(line(c, res) + (res.message ? `\n      ${res.message}` : ''))
       }
@@ -151,7 +152,7 @@ async function progress(db) {
 
 async function claimedRun(page, counters, db) {
   const { claimTarget, releaseTarget, completeTarget, touchTarget, INSTANCE_ID } = require('./lib/lock')
-  let failedInRow = 0, current = null
+  let failedInRow = 0, current = null, lastWhy = 'failed'
   const stop = async () => { try { if (current) await releaseTarget(current) } catch {} ; setTimeout(() => process.exit(130), 200) }
   process.once('SIGINT', stop); process.once('SIGTERM', stop)
   if (has('--again')) process.env.SKIP_DONE_SINCE = '9999-12-31T00:00:00Z'
@@ -162,13 +163,13 @@ async function claimedRun(page, counters, db) {
     if (!row) break
     tried.add(row.id); current = row.id
     console.log(`\n[${clock()}] [claimed by ${INSTANCE_ID}] ${row.label}   — ${await progress(db)}`)
-    let done = false
-    try { done = await scrapeModel(page, toTarget(row), counters, db) }
-    catch (e) { counters.failed++; console.log('  target failed: ' + e.message) }
-    failedInRow = done ? 0 : failedInRow + 1
+    const tgt = toTarget(row)
+    const res = await runModel({ run: () => scrapeModel(page, tgt, counters, db), target: tgt, counters })
+    const done = res.done
+    if (done) failedInRow = 0; else { failedInRow++; lastWhy = res.why }
     if (done && !MAX_CARS && await touchTarget(row.id)) await completeTarget(row.id, null)
     else await releaseTarget(row.id)
-    if (failedInRow >= 3) { console.log('\nStopped: 3 models in a row failed. Check the TC-web sign-in (was the ID used on another PC?) and start again.'); break }
+    if (failedInRow >= 3) { console.log('\n' + stopText(lastWhy, 'TC-web').replace('(is this account open on another PC?)', '(was the ID used on another PC?)')); break }
   }
   console.log(`\n[${clock()}] FINISHED: ${tried.size} model(s) claimed by this PC. ${await progress(db)}`)
 }

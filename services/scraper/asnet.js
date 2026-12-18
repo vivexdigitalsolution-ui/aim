@@ -32,6 +32,7 @@ const { rowToCar, exKey, isAsOne, nameKey, matchModels, onAsnet } = require('./l
 const { readAllPages } = require('./lib/asnet/read')
 const { inspect } = require('./lib/asnet/inspect')
 const { codeMatches } = require('./lib/filters')
+const { runModel, isNetwork, stopText } = require('./lib/modelrun')
 const { saveCar, removeGone } = require('./lib/asnet/save')
 const { claimTarget, releaseTarget, completeTarget, touchTarget, INSTANCE_ID } = require('./lib/lock')
 const { findPhotos, withoutRepeats, inGroups } = require('./lib/asnet/photos')
@@ -368,13 +369,14 @@ async function scrapeTarget(page, target, counters) {
       removePhotos: (keys) => require('./lib/r2').deleteObjects(keys), cleanup,
     })
     counters[done.status]++
+    if (done.status === 'failed' && isNetwork(done.message)) target.network = true      // lib/modelrun.js: a network trouble is waited out, not counted toward the stop
     if (done.repaired) counters.repaired++
     const mark = { would: '+', saved: '✓', updated: '↻', taken: '=', failed: '!' }[done.status]
     console.log(`  ${mark} ${line}${done.repaired ? '   (missing photos fetched again)' : ''}${done.message ? `\n      ${done.message}` : ''}`)
   }
 
   console.log(list.complete ? `  whole list read: ${seen.size} car(s)` : `  list NOT fully read: ${list.why}`)
-  if (!list.complete) { if (REMOVES && target.car_code) { counters.incomplete++; console.log('  no car is removed after an incomplete read') } return false }
+  if (!list.complete) { target.outcome = /changed while/.test(list.why || '') ? 'incomplete' : null; if (REMOVES && target.car_code) { counters.incomplete++; console.log('  no car is removed after an incomplete read') } return false }
   if (!REMOVES || !target.car_code) return counters.failed === failedBefore
   await removeSold(target, seen, counters)
   return counters.failed === failedBefore
@@ -399,7 +401,7 @@ function adjust(t) {
  * A model is marked done for today only when it was done completely, and never in a --max-cars test: such a run must not hide the model from the full run.
  */
 async function claimedRun(page, counters) {
-  let failedInRow = 0, current = null
+  let failedInRow = 0, current = null, lastWhy = 'failed'
   // Ctrl+C: let go of the model being read, so the next start can take it at once (otherwise it stays locked for 2 hours)
   const stop = async () => { try { if (current) await releaseTarget(current) } catch {} ; setTimeout(() => process.exit(130), 200) }
   process.once('SIGINT', stop); process.once('SIGTERM', stop)
@@ -430,14 +432,14 @@ async function claimedRun(page, counters) {
     current = row.id
     const t = adjust({ ...toTarget(row), claimed: true })
     console.log(`\n[claimed by ${INSTANCE_ID}] ${row.label}`)
-    let done = false
-    try { done = await scrapeTarget(page, t, counters) }
-    catch (e) { counters.failed++; console.log('  target failed: ' + e.message) }
-    failedInRow = done ? 0 : failedInRow + 1
+    const res = await runModel({ run: () => scrapeTarget(page, t, counters), target: t, counters })
+    const done = res.done
+    if (done) failedInRow = 0
+    else if (res.why !== 'incomplete') { failedInRow++; lastWhy = res.why }      // a list that changed while it was read is not a failure: it is tried again at the next run
     // complete only while the lock is still ours; otherwise just let go of it
     if (done && !MAX_CARS && await touchTarget(row.id)) await completeTarget(row.id, null)
     else await releaseTarget(row.id)
-    if (failedInRow >= 3) { console.log('\nStopped: 3 models in a row failed, so every other model would fail the same way. Check the ASNET sign-in (is this account open on another PC?) and start again.'); break }
+    if (failedInRow >= 3) { console.log('\n' + stopText(lastWhy, 'ASNET')); break }
   }
   console.log(`\n${tried.size} model(s) claimed by this PC` + (has('--again') ? '' : ' (models finished earlier today are skipped; --again runs them too)'))
 }
