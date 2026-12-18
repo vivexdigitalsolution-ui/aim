@@ -24,21 +24,22 @@ Cars are saved with `source = 'tcweb'`: AA auction cars in `lots`, One-Priced ca
 - Enrich (Claude) will treat the new cars like any other: it costs Claude credit per new car.
 
 ## Daily automatic run (Windows Task Scheduler)
-`services/scraper/run-tcweb.bat` runs `node tcweb.js --from-db --write --take-over` and appends everything to `services/scraper/logs/tcweb.log`.
+`services/scraper/run-tcweb.bat` starts `run-tcweb.ps1`, which runs `node tcweb.js --from-db --write --take-over`. A window opens and shows it live: the time, which model it is on and "12 of 474 models done in this round", and what was saved. The same lines are appended to `services/scraper/logs/tcweb.log`. The window title says it is running; the last line says FINISHED.
 It is its own task, not a step of `daily.js` (the USS job): TC-web has its own ID and its own browser, and it can run on the same PC or another one.
 
 Schedule it once. Open **Windows PowerShell** (normal, not administrator), paste these four lines, press Enter:
 ```
 $a = New-ScheduledTaskAction -Execute "C:\Users\Alex\Projects\aim\services\scraper\run-tcweb.bat"
-$t = New-ScheduledTaskTrigger -Daily -At 6:00AM
-$t.Repetition = (New-ScheduledTaskTrigger -Once -At 6:00AM -RepetitionInterval (New-TimeSpan -Hours 2) -RepetitionDuration (New-TimeSpan -Hours 14)).Repetition
-$s = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Hours 13)
+$t = New-ScheduledTaskTrigger -Daily -At 7:30PM
+$t.Repetition = (New-ScheduledTaskTrigger -Once -At 7:30PM -RepetitionInterval (New-TimeSpan -Hours 2) -RepetitionDuration (New-TimeSpan -Hours 12)).Repetition
+$s = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Hours 11)
 Register-ScheduledTask -TaskName "AIM TC-web scrape" -Action $a -Trigger $t -Settings $s -Force
 ```
-- **When:** every day at 6:00 am, and again every 2 hours until 8:00 pm. A start while the earlier one is still running is ignored (`-MultipleInstances IgnoreNew`). A start after a finished run finds every model done today and ends at once. A start after an interrupted run (PC asleep, network, stop after 3 failed models) continues with the models left. A missed start runs when the PC wakes (`-StartWhenAvailable`).
-- **Why 6:00 am to 8:00 pm:** the whole run stays inside one calendar day, because "done today" is by the PC's date. A run that crossed midnight would read every model again.
-- **Chrome opens on screen:** the PC must be switched on and signed in to Windows (a locked screen is fine). Do not close the Chrome window it opens.
+- **When:** every day at 7:30 pm (Malaysia time, the PC's clock), and again every 2 hours until 7:30 am. A start while the earlier one is still running is ignored (`-MultipleInstances IgnoreNew`). A start after a finished run finds every model done in this round and ends at once. A start after an interrupted run (PC asleep, network, stop after 3 failed models) continues with the models left. A missed start runs when the PC wakes (`-StartWhenAvailable`).
+- **Rounds, not days:** a round starts at 7:00 pm and runs to the next 7:00 pm, so a run that passes midnight does not read every model again. The script sets this itself (`SKIP_DONE_SINCE`).
+- **Already scheduled the old way (6:00 am)?** Paste the four lines again: `-Force` replaces the task. If one is running now, let it finish or close its window first.
+- **Windows open on screen:** the PC must be switched on and signed in to Windows (a locked screen is fine). Two windows open: the progress window and the Chrome it drives. Do not close them.
 - **The TC-web ID:** while the task runs, nobody may use the same ID by hand, and no other PC may run TC-web. Each start signs out any other browser (`--take-over`).
-- **Check it:** `services/scraper/logs/tcweb.log` (read the end of it), or in Supabase: `select count(*) filter (where completed_at::date = current_date) from scrape_targets where source = 'tcweb'`.
+- **Check it:** `services/scraper/logs/tcweb.log` (read the end of it), or in Supabase: `select count(*) filter (where completed_at >= now() - interval '24 hours') from scrape_targets where source = 'tcweb'`.
 - **Stop or remove it:** `Disable-ScheduledTask -TaskName "AIM TC-web scrape"` / `Unregister-ScheduledTask -TaskName "AIM TC-web scrape" -Confirm:$false`. Run it now by hand: `Start-ScheduledTask -TaskName "AIM TC-web scrape"`.
 - Changing the path: edit the first line if the project is not in `C:\Users\Alex\Projects\aim`.

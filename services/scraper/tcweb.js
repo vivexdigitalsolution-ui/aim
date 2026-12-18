@@ -137,6 +137,18 @@ function scoreFrom(r) {
   return nums.length ? Math.round(Math.min(...nums) * 10) : null
 }
 
+const clock = () => new Date().toLocaleTimeString('en-GB')
+/** "12 of 474 models done in this round": shown on every model line, so a window left open shows how far the run is */
+async function progress(db) {
+  try {
+    const since = process.env.SKIP_DONE_SINCE || new Date(new Date().getFullYear(), new Date().getMonth(), new Date().getDate()).toISOString()
+    const all = await db.from('scrape_targets').select('id', { count: 'exact', head: true }).eq('source', 'tcweb').eq('enabled', true)
+    const done = await db.from('scrape_targets').select('id', { count: 'exact', head: true }).eq('source', 'tcweb').eq('enabled', true).gte('completed_at', since)
+    if (all.error || done.error) return 'progress unknown'
+    return `${done.count} of ${all.count} models done in this round`
+  } catch { return 'progress unknown' }
+}
+
 async function claimedRun(page, counters, db) {
   const { claimTarget, releaseTarget, completeTarget, touchTarget, INSTANCE_ID } = require('./lib/lock')
   let failedInRow = 0, current = null
@@ -149,7 +161,7 @@ async function claimedRun(page, counters, db) {
     const row = await claimTarget('bid', null, tried, null, 'tcweb')
     if (!row) break
     tried.add(row.id); current = row.id
-    console.log(`\n[claimed by ${INSTANCE_ID}] ${row.label}`)
+    console.log(`\n[${clock()}] [claimed by ${INSTANCE_ID}] ${row.label}   — ${await progress(db)}`)
     let done = false
     try { done = await scrapeModel(page, toTarget(row), counters, db) }
     catch (e) { counters.failed++; console.log('  target failed: ' + e.message) }
@@ -158,7 +170,7 @@ async function claimedRun(page, counters, db) {
     else await releaseTarget(row.id)
     if (failedInRow >= 3) { console.log('\nStopped: 3 models in a row failed. Check the TC-web sign-in (was the ID used on another PC?) and start again.'); break }
   }
-  console.log(`\n${tried.size} model(s) claimed by this PC`)
+  console.log(`\n[${clock()}] FINISHED: ${tried.size} model(s) claimed by this PC. ${await progress(db)}`)
 }
 
 async function main() {
