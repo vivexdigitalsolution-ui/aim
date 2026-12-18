@@ -66,7 +66,7 @@
           <label v-if="kind === 'dealer'" class="f">Order came from<select v-model="form.source"><option value="whatsapp">WhatsApp</option><option value="phone">Phone</option></select></label>
           <template v-if="kind === 'dealer'">
             <label class="f nwwide">Dealer<select v-model="form.dealer_id" @change="pickDealer"><option :value="null">Choose</option><option v-for="d in dealers" :key="d.id" :value="d.id">{{ d.name }}</option></select>
-              <span class="muted small">Not in the list? <NuxtLink to="/aps?tab=dealers" class="ac">Add the dealer first</NuxtLink></span></label>
+              <span class="muted small">Not in the list? <NuxtLink to="/aps" class="ac">Add the dealer first</NuxtLink></span></label>
             <label class="f">Dealer's highest offer<span class="nwcur"><i>¥</i><NumInput v-model="form.offer_jpy" /></span></label>
             <label class="f">The offer is<select v-model="form.deal_basis"><option value="bid_plus_fixed">Excluding CIF</option><option value="cif">Including CIF</option></select></label>
           </template>

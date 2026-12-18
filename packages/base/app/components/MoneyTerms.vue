@@ -1,7 +1,7 @@
 <template>
   <div class="mterms" aria-label="Payment terms">
     <div class="mthead"><b>Payment terms</b><button v-if="!form" type="button" class="btn ghost sm" @click="startNew">+ Add a term</button></div>
-    <p v-if="missing" class="muted small">To keep several terms for a dealer, run supabase/migrations/122_dealer_payment_terms.sql in the Supabase SQL Editor.</p>
+    <p v-if="missing" class="muted small">To keep terms on the dealer, run supabase/migrations/166_dealer_terms_ship_to_invite.sql in the Supabase SQL Editor.</p>
     <div v-if="err" class="err" role="alert" style="margin: 6px 0">{{ err }}</div>
     <p v-if="!missing && loaded && !terms.length && !form" class="muted small">No term yet. The first one you add is the main term, used on every new invoice.</p>
     <div v-for="t in terms" :key="t.id" class="mtrow">
@@ -31,7 +31,7 @@
 
 <script setup lang="ts">
 import { OM_TERM_PCTS, OM_DEFAULT_DAYS, omTermLabel, omTermName } from '../utils/orderMoney'
-const props = defineProps<{ apId: string }>()
+const props = defineProps<{ dealerId?: string; apId?: string }>()      // a dealer (with or without a login); apId is the old way, by login
 const emit = defineEmits<{ changed: []; missing: [boolean] }>()
 const db = useDb()
 const terms = ref<any[]>([]), loaded = ref(false), missing = ref(false), err = ref(''), busy = ref(false)
@@ -45,7 +45,8 @@ const describe = (t: any) => Number(t.deposit_pct) >= 100
   : `Deposit due ${t.deposit_days} day${t.deposit_days === 1 ? '' : 's'} after the invoice, balance due ${t.balance_days} day${t.balance_days === 1 ? '' : 's'} before the ETA`
 
 async function load() {
-  const r = await db.from('dealer_pay_terms').select('*').eq('ap_id', props.apId).order('is_main', { ascending: false }).order('deposit_pct')
+  if (!props.dealerId && !props.apId) { terms.value = []; loaded.value = true; return }
+  const r = await db.from('dealer_pay_terms').select('*').eq(props.dealerId ? 'dealer_id' : 'ap_id', (props.dealerId || props.apId)!).order('is_main', { ascending: false }).order('deposit_pct')
   loaded.value = true
   if (r.error) { missing.value = true; terms.value = []; emit('missing', true); return }
   missing.value = false; terms.value = r.data || []; emit('missing', false)
@@ -63,14 +64,17 @@ async function save() {
   const f = form.value
   const dep = Number(f.depDays), bal = f.pct >= 100 ? 0 : Number(f.balDays)
   if (!(dep >= 0 && dep <= 90 && bal >= 0 && bal <= 90)) { err.value = 'Days are between 0 and 90.'; return }
-  if (await call('dealer_term_save', { p_ap: props.apId, p_id: f.id, p_name: omTermName(Number(f.pct), dep, bal), p_pct: Number(f.pct), p_dep_days: dep, p_bal_days: bal, p_main: !!f.makeMain })) form.value = null
+  if (await call(termFn(), { ...termWho(), p_id: f.id, p_name: omTermName(Number(f.pct), dep, bal), p_pct: Number(f.pct), p_dep_days: dep, p_bal_days: bal, p_main: !!f.makeMain })) form.value = null
 }
-const makeMain = (t: any) => call('dealer_term_save', { p_ap: props.apId, p_id: t.id, p_name: t.name, p_pct: Number(t.deposit_pct), p_dep_days: t.deposit_days, p_bal_days: t.balance_days, p_main: true })
+const makeMain = (t: any) => call(termFn(), { ...termWho(), p_id: t.id, p_name: t.name, p_pct: Number(t.deposit_pct), p_dep_days: t.deposit_days, p_bal_days: t.balance_days, p_main: true })
 async function remove(t: any) {
   if (!await askYes(`Delete the term "${omTermLabel(t.deposit_pct)}"? Invoices already issued keep what they were issued with.`, { title: 'Delete term', ok: 'Delete', danger: true })) return
   await call('dealer_term_delete', { p_id: t.id })
 }
-watch(() => props.apId, load)
+// by dealer (file 166), or by login (the old way)
+const termFn = () => (props.dealerId ? 'dealer_term_set' : 'dealer_term_save')
+const termWho = () => (props.dealerId ? { p_dealer: props.dealerId } : { p_ap: props.apId })
+watch(() => [props.apId, props.dealerId], load)
 onMounted(load)
 </script>
 

@@ -8,7 +8,7 @@ export const SCREENS: Screen[] = [
   { key: "requests", label: "Sourcing requests", group: "Orders", to: "/requests", def: "MS" },
   { key: "orders_money", label: "Sales orders", group: "Orders", to: "/sales-orders", def: "MSA" },
   { key: "japan_files", label: "Car progress", group: "Japan", to: "/car-progress", def: "MSAJ" },
-  { key: "dealers", label: "AP holders", group: "Dealers", to: "/aps", def: "MS" },
+  { key: "dealers", label: "Dealers", group: "Dealers", to: "/aps", def: "MS" },
   { key: "membership", label: "Membership", group: "Dealers", to: "/membership", def: "M" },
   { key: "introducers", label: "Introducers", group: "Dealers", to: "/introducers", def: "M" },
   { key: "dealer_lists", label: "Buyer lists", group: "Marketing", to: "/buyer-lists", def: "MSJ" },

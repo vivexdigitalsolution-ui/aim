@@ -1,7 +1,7 @@
 <template>
   <div>
-    <h1>AP holders</h1>
-    <p class="sub">Approve dealers, set bid limits and agent fee. Plans are in Membership. Fee rules and settings can be changed by an admin only.</p>
+    <h1>Dealers</h1>
+    <p class="sub">One list of every dealer, with or without a login. Approve dealers, set bid limits and agent fee, keep their AP companies, where documents go and (staff app) payment terms. Plans are in Membership. Fee rules and settings can be changed by an admin only.</p>
 
     <div class="row wrap" style="gap: 8px; margin-bottom: 14px">
       <span v-for="t in tabs" :key="t.key" class="chip tag" :class="{ on: tab === t.key }" @click="tab = t.key">{{ t.label }}</span>
@@ -18,7 +18,8 @@
         </template>
         <span class="grow" />
         <input v-model="search" class="sinput" placeholder="Search company, name, phone, email" />
-        <button class="btn addbtn" @click="openAdd">+ Add user</button>
+        <button class="btn ghost addbtn" @click="openAdd">+ Add user</button>
+        <button class="btn addbtn" @click="dsel = { id: null, name: '', phone: '', whatsapp: '', email: '', notes: '', profile_id: null }">+ Add dealer</button>
       </div>
       <div class="card tcard">
         <table class="t">
@@ -36,13 +37,23 @@
             <td data-label="Won">{{ stat(a).won || '—' }}</td>
             <td class="small" data-label="Last order">{{ a.last_order_at ? fmtMytDateTime(a.last_order_at) : 'never' }}</td>
           </tr>
-          <tr v-if="!shown.length"><td colspan="11" class="muted" style="padding: 18px 4px">No one here.</td></tr>
+          <tr v-for="d in shownNoLogin" :key="d.id" class="click" tabindex="0" @click="dsel = { ...d }" @keydown.enter="dsel = { ...d }">
+            <td class="ttl"><b>{{ d.name }}</b></td>
+            <td data-label="Contact"><span class="stack">{{ [d.phone, d.whatsapp ? 'WhatsApp ' + d.whatsapp : null].filter(Boolean).join(' · ') || 'No phone' }}<span class="small muted">{{ d.email }}</span></span></td>
+            <td data-label="Status"><span class="chip warn">no login yet</span></td>
+            <td v-if="versioned" data-label="Version">—</td>
+            <td data-label="Plan">—</td>
+            <td v-if="versioned" data-label="Paid until">—</td>
+            <td v-if="versioned" data-label="Cars this period">—</td>
+            <td class="r" data-label="Bid limit">—</td>
+            <td class="r" data-label="Open orders">—</td>
+            <td data-label="Won">—</td>
+            <td class="small" data-label="Last order">—</td>
+          </tr>
+          <tr v-if="!shown.length && !shownNoLogin.length"><td colspan="11" class="muted" style="padding: 18px 4px">No one here.</td></tr>
         </table>
       </div>
     </template>
-
-    <!-- ── DEALERS AND THEIR COMPANIES ── -->
-    <DealerBook v-if="tab === 'dealers'" />
 
     <!-- ── AGENT FEES ── -->
     <template v-if="tab === 'fees'">
@@ -192,9 +203,9 @@
 
         <DealerCif :ap-id="sel.id" />
 
-        <div v-if="isHubApp" class="payterms"><MoneyTerms :ap-id="sel.id" /></div>
-
         <ApInvoiceDetails :ap="sel" />
+
+        <DealerParts v-if="dealerOf(sel)" :dealer-id="dealerOf(sel).id" />
 
         <ApDevices :ap-id="sel.id" :status="sel.status" />
 
@@ -212,6 +223,9 @@
         </div>
       </div>
     </div>
+
+    <!-- ── A DEALER WITH NO LOGIN YET, OR A NEW DEALER ── -->
+    <DealerBox v-if="dsel" :key="dsel.id || 'new'" :dealer="dsel" :versioned="versioned" @close="dsel = null" @changed="loadDealers" />
 
     <!-- ONE SERVICE LEVEL -->
     <div v-if="lvForm" class="overlay" @click.self="lvForm = null">
@@ -257,8 +271,7 @@ const { isAdmin, planLabel } = useAuth()
 /** The plan that counts today: past its end date it is Free. */
 const planToday = (a: any) => (a?.expires_at && new Date(a.expires_at).getTime() <= Date.now() ? 'free' : a?.tier || 'free')
 const fmtMytDate = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kuala_Lumpur' })
-const isHubApp = useRuntimeConfig().public.hub === true      // payment terms are for the staff app
-const tabs = [{ key: 'aps', label: 'AP holders' }, { key: 'dealers', label: 'Dealers & companies' },{ key: 'fees', label: 'Agent fees' }, { key: 'levels', label: 'Service levels' }, { key: 'rebates', label: 'Volume rebate' }, { key: 'settings', label: 'Settings' }]
+const tabs = [{ key: 'aps', label: 'Dealers' }, { key: 'fees', label: 'Agent fees' }, { key: 'levels', label: 'Service levels' }, { key: 'rebates', label: 'Volume rebate' }, { key: 'settings', label: 'Settings' }]
 const route = useRoute()
 const tab = ref(tabs.some((x) => x.key === route.query.tab) ? String(route.query.tab) : 'aps'), err = ref(''), msg = ref(''), busy = ref(false)
 const levels = ref<any[]>([]), rebates = ref<any[]>([]), lvForm = ref<any>(null), lvErr = ref(''), rb = reactive({ min_units: null as number | null, rebate_pct: null as number | null })
@@ -290,13 +303,29 @@ async function addUser() {
 const countries = ref<any[]>([])
 const sel = ref<any>(null), edit = reactive<any>({}), contacts = ref<any[]>([]), nc = reactive({ name: '', position: '', phone: '' })
 const form = ref<any>(null), formErr = ref('')
-const statuses = [{ key: 'all', label: 'All' }, { key: 'pending', label: 'Waiting approval' }, { key: 'active', label: 'Active' }, { key: 'suspended', label: 'Suspended' }]
+const statuses = [{ key: 'all', label: 'All' }, { key: 'pending', label: 'Waiting approval' }, { key: 'active', label: 'Active' }, { key: 'suspended', label: 'Suspended' }, { key: 'nologin', label: 'No login yet' }]
 const yen = (n: unknown) => (n == null || n === '' ? '—' : '¥' + Math.round(Number(n)).toLocaleString('en-US'))
 
-const countOf = (k: string) => (k === 'all' ? aps.value.length : aps.value.filter((a) => a.status === k).length)
+// every dealer is one record (dealers); a dealer with a login also has a profile (aps). The ones with no login yet are listed with the others.
+const dealers = ref<any[]>([]), dsel = ref<any>(null)
+const dealerOf = (a: any) => dealers.value.find((d) => d.profile_id === a?.id) || null
+const noLogin = computed(() => dealers.value.filter((d) => !d.profile_id))
+const countOf = (k: string) => (k === 'all' ? aps.value.length + noLogin.value.length : k === 'nologin' ? noLogin.value.length : aps.value.filter((a) => a.status === k).length)
+const shownNoLogin = computed(() => {
+  if (!(filter.value === 'all' || filter.value === 'nologin') || version.value !== 'all') return []
+  const s = search.value.trim().toLowerCase()
+  return noLogin.value.filter((d) => !s || [d.name, d.phone, d.whatsapp, d.email].some((x) => String(x || '').toLowerCase().includes(s)))
+})
+async function loadDealers() {
+  const r = await db.from('dealers').select('*').order('name').limit(3000)
+  if (r.error) { dealers.value = []; return }      // before file 99
+  dealers.value = r.data || []
+  if (dsel.value?.id) { const d = dealers.value.find((x) => x.id === dsel.value.id); if (d) dsel.value = { ...d } }
+}
 const shown = computed(() => {
   const s = search.value.trim().toLowerCase()
   const v = versionTabs.find((x) => x.key === version.value)!
+  if (filter.value === 'nologin') return []
   return aps.value.filter((a) => v.fits(a) && (filter.value === 'all' || a.status === filter.value) && (!s || [a.company_name, a.contact_name, a.phone, a.email].some((v) => (v || '').toLowerCase().includes(s))))
 })
 const statMap = computed(() => {
@@ -421,7 +450,7 @@ async function runHousekeeping() {
   if (error) { err.value = error.message; return }
   hk.value = data
 }
-onMounted(load)
+onMounted(() => { load(); loadDealers() })
 </script>
 
 <style scoped>

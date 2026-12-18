@@ -164,17 +164,17 @@
         </div>
 
         <div style="min-width: 0">
-          <div v-if="isDealer && o.ap_id" class="card" aria-label="Dealer deposit and rating">
+          <div v-if="isDealer && (o.ap_id || o.dealer_id)" class="card" aria-label="Dealer deposit and rating">
             <h2>Dealer terms and rating</h2>
             <template v-if="d.rating"><span class="chip" :class="omRating[d.rating.rating]?.cls">{{ omRating[d.rating.rating]?.label }}</span>
               <p class="small">{{ d.rating.lates }} late in 12 months · longest {{ d.rating.longest }} days<template v-if="d.rating.late_now"> · {{ d.rating.late_now }} days late now</template></p></template>
-            <MoneyTerms :ap-id="o.ap_id" @missing="termsMissing = $event" @changed="termsStamp++; load()" />
-            <template v-if="termsMissing">
+            <MoneyTerms :dealer-id="o.dealer_id || undefined" :ap-id="o.dealer_id ? undefined : o.ap_id" @missing="termsMissing = $event" @changed="termsStamp++; load()" />
+            <template v-if="termsMissing && o.ap_id">
               <label class="f">Deposit for all this dealer's orders (20 to 50)<OmNum v-model="pct" suf="%" min="20" max="50" /></label>
               <button type="button" class="btn ghost omb" style="margin-top: 8px" :disabled="busy || !pct" @click="run('dealer_deposit_set', { p_ap: o.ap_id, p_pct: Number(pct) }, 'Saved. It applies to invoices issued from now on.')">Save %</button>
             </template>
             <p v-if="o.invoiced_on" class="muted small">This invoice keeps the {{ o.dep_value }}% it was issued with.</p>
-            <p class="small" style="margin-bottom: 0"><NuxtLink to="/aps" class="ac">AP holders</NuxtLink>: suspend or end a dealer there.<template v-if="d.dealer_status && d.dealer_status !== 'active'"> This dealer is {{ d.dealer_status }}.</template></p>
+            <p class="small" style="margin-bottom: 0"><NuxtLink to="/aps" class="ac">Dealers</NuxtLink>: suspend or end a dealer there.<template v-if="d.dealer_status && d.dealer_status !== 'active'"> This dealer is {{ d.dealer_status }}.</template></p>
           </div>
           <div class="card" aria-label="Close the order">
             <h2>{{ isStock ? 'Finish or cancel' : isDealer ? 'Finish, or the dealer refuses' : 'Finish, cancel and refund' }}</h2>

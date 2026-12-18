@@ -3,7 +3,7 @@
     <h2>Invoice details<template v-if="order.invoice_no"> · {{ order.invoice_no }}</template></h2>
     <p class="muted small">Filled from the auction data where it is known. Check every line against the export papers before the invoice goes out.<template v-if="!order.invoiced_on && info.next_no"> It will be numbered <b>{{ info.next_no }}</b>.</template></p>
     <p v-if="!info.company_ok" class="warnline">The company or bank information is not filled in yet: <NuxtLink to="/company" class="ac">Company profile</NuxtLink>.</p>
-    <p v-if="missing.length" class="warnline">Not filled in: {{ missing.join(', ') }}. The dealer's own details are not typed here: add them under <NuxtLink :to="co?.companies?.length ? '/aps?tab=dealers' : '/aps'" class="ac">AP holders</NuxtLink>. The colour code is optional and is left off the invoice when empty.</p>
+    <p v-if="missing.length" class="warnline">Not filled in: {{ missing.join(', ') }}. The dealer's own details are not typed here: add them under <NuxtLink :to="co?.companies?.length ? '/aps' : '/aps'" class="ac">AP holders</NuxtLink>. The colour code is optional and is left off the invoice when empty.</p>
     <p v-if="fileId" class="muted small">The car information is typed once, on the car file, and only shown here. Anything missing is filled in on Car progress.<template v-if="hub"> To change them: <NuxtLink :to="'/japan/' + fileId" class="ac">Car progress</NuxtLink>.</template></p>
     <p v-if="info.same_chassis.length" class="err">The same chassis number is also on: {{ info.same_chassis.join(', ') }}.</p>
     <div class="omgrid">
@@ -23,7 +23,7 @@
       <p v-if="co.needs_pick" class="warnline">This dealer has several companies. Pick the one for this invoice before it is issued.</p>
       <p v-if="coErr" class="err">{{ coErr }}</p>
     </div>
-    <p class="muted small billed">Billed to: <b>{{ info.buyer.company }}</b>. Their address, registration number, contact and phone are changed in <template v-if="co?.companies?.length"><NuxtLink to="/aps?tab=dealers" class="ac">Dealers &amp; companies</NuxtLink></template><NuxtLink v-else to="/aps" class="ac">AP holders</NuxtLink>.</p>
+    <p class="muted small billed">Billed to: <b>{{ info.buyer.company }}</b>. Their address, registration number, contact and phone are changed in <template v-if="co?.companies?.length"><NuxtLink to="/aps" class="ac">Dealers</NuxtLink></template><NuxtLink v-else to="/aps" class="ac">Dealers</NuxtLink>.</p>
     <label v-if="!locked && order.invoiced_on" class="omrow small" style="margin-bottom: 10px"><input v-model="latest" type="checkbox" /> also take the latest Japan company details, logo and signature</label>
     <div class="omrow omactions">
       <button v-if="!locked" class="btn omb" :disabled="busy || (!changed && !order.invoiced_on)">Save invoice</button>

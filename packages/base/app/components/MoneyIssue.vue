@@ -13,7 +13,7 @@
         </label>
         <label class="f">Payment term
           <select v-model="key"><option v-if="!key" value="" disabled>Choose a term</option><option v-for="o in options" :key="o.key" :value="o.key">{{ o.label }}</option></select>
-          <span class="muted small">{{ hasAccount && !terms.length ? 'No saved term for this dealer yet. Save one in AP holders > payment terms, or choose here.' : 'The dealer\'s main term is chosen first.' }}</span>
+          <span class="muted small">{{ (hasAccount || order.dealer_id) && !terms.length ? 'No saved term for this dealer yet. Save one on the dealer\'s page (Dealers, payment terms), or choose here.' : 'The dealer\'s main term is chosen first.' }}</span>
         </label>
         <label class="f">{{ pct >= 100 ? 'Payment due' : 'Deposit due' }}, days after the invoice
           <input v-model.number="depDays" inputmode="numeric" />
@@ -56,8 +56,8 @@ const pct = computed(() => chosen.value?.pct ?? 0)
 const savedTerm = computed(() => terms.value.find((t) => t.id === chosen.value?.termId) || null)
 
 async function loadTerms() {
-  if (hasAccount.value) {
-    const r = await db.from('dealer_pay_terms').select('*').eq('ap_id', props.order.ap_id).order('is_main', { ascending: false }).order('deposit_pct')
+  if (props.order.dealer_id || hasAccount.value) {
+    const r = await db.from('dealer_pay_terms').select('*').eq(props.order.dealer_id ? 'dealer_id' : 'ap_id', props.order.dealer_id || props.order.ap_id).order('is_main', { ascending: false }).order('deposit_pct')
     if (r.error) { plain.value = true; return }      // before file 122
     terms.value = r.data || []
   }
